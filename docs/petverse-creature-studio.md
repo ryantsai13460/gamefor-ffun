@@ -10,7 +10,11 @@ The explorer now wears a modeled jacket, backpack, boots, and facial details. Th
 
 ## Save management
 
-Open **Settings → Save Management** to create or switch between up to five solo adventures. Each slot saves its own tutorial progress and can export a JSON copy. The first slot automatically carries forward an existing solo save. Permanent deletion requires confirmation. Private-room profiles continue to save on the Petverse server.
+Open **Settings → Save Management** to create or switch between up to five solo adventures. Each slot saves its own tutorial progress and can export a JSON copy. The first slot automatically carries forward an existing solo save. Private-room profiles continue to save on the Petverse server.
+
+Choose **Restart Entire Adventure** in a slot’s card to erase its gameplay progress and start that slot again. The confirmation offers **Export Save** for a JSON backup and requires the exact word `RESTART`. The restarted slot opens the Wayline cinematic and then the Sunstep Research Lab. After you choose a companion, Guided Mode begins at the first step. A refresh during setup resumes the current step. Other slots and device settings carry forward.
+
+Use **Restart Tutorial Only** to return to the first Guided Mode step with your progress intact. **Reset Settings Only** restores settings defaults. **Delete save** removes the slot itself.
 
 Choose **Watch opening** on the welcome screen or under **Settings → General** to see the old Wayline, its crystal fracture, and Professor Pebble in Sunstep. You can skip the opening or step through it manually. Reduced motion starts with still camera views, and the original music is opt-in.
 

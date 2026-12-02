@@ -25,8 +25,10 @@ function readState(storage) {
   if (state?.schema !== schema || !count(state.nextId) || !Array.isArray(state.slots) || !state.slots.length ||
       state.slots.length > maxSaveSlots) throw new Error('Invalid save slots');
   for (const slot of state.slots) {
+    const restartStage = slot?.restartStage;
     if (!count(slot?.id) || slot.id < 1 || slot.id >= state.nextId || ids.has(slot.id) || !count(slot.revision) ||
-        !count(slot.savedAt) || slot.savedAt > 8.64e15 || !record(slot.guide) || slot.progress !== null && !record(slot.progress)) {
+        !count(slot.savedAt) || slot.savedAt > 8.64e15 || !record(slot.guide) || slot.progress !== null && !record(slot.progress) ||
+        restartStage !== undefined && (slot.progress !== null || !['opening', 'starter'].includes(restartStage))) {
       throw new Error('Invalid save slot');
     }
     ids.add(slot.id);
@@ -75,22 +77,44 @@ export function openSaveSlots(storage, { initialGuide, now = Date.now } = {}) {
     } catch { return false; }
   }
 
-  function updateSlot(data, options) {
-    return transact((state, slot) => ({ ...state, slots: state.slots.map(item => item === slot ?
-      { ...slot, ...data, revision: slot.revision + 1, savedAt: now() } : item) }), options);
+  function updateSlot(change, options) {
+    return transact((state, slot) => {
+      const fields = change(slot);
+      if (!fields) return null;
+      return { ...state, slots: state.slots.map(item => item === slot ?
+        { ...slot, ...fields, revision: slot.revision + 1, savedAt: now() } : item) };
+    }, options);
   }
 
   return {
     get activeId() { return current.activeId; },
     getProgress() { return current.slots.find(slot => slot.id === current.activeId).progress; },
     getGuide() { return cleanGuide(current.slots.find(slot => slot.id === current.activeId).guide); },
+    getRestartStage() { return current.slots.find(slot => slot.id === current.activeId).restartStage; },
     list() {
       return current.slots.map(({ id, savedAt, progress }) => ({ id, savedAt,
         pets: progress?.inventory?.length || 0, gold: progress?.wallet?.sunbeams || 0,
         rebirths: progress?.rebirths || 0, started: Boolean(progress) }));
     },
-    saveProgress(progress) { return updateSlot({ progress }, { mirrorProgress: true }); },
-    saveGuide(guide) { return updateSlot({ guide: cleanGuide(guide) }); },
+    saveProgress(progress) { return updateSlot(slot => !slot.restartStage && { progress }, { mirrorProgress: true }); },
+    saveGuide(guide) { return updateSlot(slot => !slot.restartStage && { guide: cleanGuide(guide) }); },
+    restart(id) {
+      const confirmed = current.slots.find(slot => slot.id === id);
+      return transact(state => {
+        const selected = state.slots.find(slot => slot.id === id);
+        if (!selected || selected.revision !== confirmed?.revision) return null;
+        const restarted = { ...newSlot(id, now()), revision: selected.revision + 1, restartStage: 'opening' };
+        return { ...state, activeId: id, slots: state.slots.map(slot => slot === selected ? restarted : slot) };
+      }, { selection: true });
+    },
+    advanceRestart() {
+      return updateSlot(slot => slot.restartStage === 'opening' && { restartStage: 'starter' }, { selection: true });
+    },
+    finishRestart(progress) {
+      return updateSlot(slot => slot.restartStage === 'starter' && record(progress) && {
+        progress, guide: { ...defaultGuide(), mode: 'guided' }, restartStage: undefined
+      }, { selection: true });
+    },
     create() {
       return transact(state => state.slots.length < maxSaveSlots ? {
         ...state, activeId: state.nextId, nextId: state.nextId + 1,

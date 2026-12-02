@@ -183,8 +183,9 @@ export function showStarterLab(root, { el, button, options, reducedMotion, choos
     visual?.show(index);
   };
   const accept = button('Choose ' + options[0].species.name, () => {
-    if (!choose(options[current].species.id)) {
-      subtitle.textContent = 'Your first companion is already registered for this adventure.';
+    const result = choose(options[current].species.id);
+    if (result !== true) {
+      subtitle.textContent = result;
       return;
     }
     const name = options[current].species.name;
@@ -201,7 +202,10 @@ export function showStarterLab(root, { el, button, options, reducedMotion, choos
   dialog.append(title, stage, notes, looks, actions);
   root.append(dialog);
   dialog.showModal();
+  const finish = () => dialog.close();
+  window.addEventListener('pagehide', finish, { once: true });
   dialog.addEventListener('close', () => {
+    window.removeEventListener('pagehide', finish);
     canvas.removeEventListener('webglcontextlost', fallback);
     visual?.dispose();
     dialog.remove();

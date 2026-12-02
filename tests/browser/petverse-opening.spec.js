@@ -37,7 +37,9 @@ test('the opening plays real 3D scenes and returns focus without changing the ad
   const movie = game.getByRole('dialog', { name: 'The Fractured Wayline' });
   const stage = movie.locator('.pv-opening-stage');
   const canvas = stage.locator('canvas');
+  const balance = game.locator('[data-currency="sunbeams"] strong');
   await expect(stage).toHaveAttribute('data-renderer', 'webgl', { timeout: 30_000 });
+  const openingGold = await balance.textContent();
   await expect(movie.getByText('The Wayline', { exact: true })).toBeVisible();
   await expect(movie.getByText(/largest companions listened/)).toBeVisible();
   await expect(action(movie, 'Pause')).toBeHidden();
@@ -56,12 +58,12 @@ test('the opening plays real 3D scenes and returns focus without changing the ad
   expect(notes.map(Math.round)).toEqual([262, 392, 523, 659, 587, 784]);
   await action(movie, 'Mute music').press('Enter');
   await expect(action(movie, 'Turn on music')).toBeVisible();
+  await expect(balance).toHaveText(openingGold);
 
   await page.keyboard.press('Escape');
   await expect(movie).toHaveCount(0);
   await expect(welcome).toBeFocused();
   await expect(game.getByText('Welcome to Sunstep', { exact: true })).toBeVisible();
-  await expect(game.locator('[data-currency="sunbeams"] strong')).toHaveText('40');
 
   await game.getByRole('navigation', { name: 'Petverse menus' }).getByRole('button', { name: 'Settings', exact: true }).press('Enter');
   await action(game, 'Graphics').press('Enter');

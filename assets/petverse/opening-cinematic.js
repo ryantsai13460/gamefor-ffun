@@ -327,7 +327,7 @@ export function openOpeningCinematic(root, { el, button, reducedMotion, onClose 
   dialog.append(title, stage, captions, actions);
   root.append(dialog);
   dialog.showModal();
-  const finish = () => dialog.close();
+  const finish = () => dialog.close('pagehide');
   const resize = new ResizeObserver(() => visual?.shot(index, elapsed, 0, reducedMotion));
   function showFallback() {
     clearAnimation();
@@ -349,7 +349,7 @@ export function openOpeningCinematic(root, { el, button, reducedMotion, onClose 
     visual?.dispose();
     window.removeEventListener('pagehide', finish);
     dialog.remove();
-    onClose?.();
+    onClose?.(dialog.returnValue);
   }, { once: true });
   window.addEventListener('pagehide', finish, { once: true });
   try {
