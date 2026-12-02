@@ -2,13 +2,16 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
-import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-4';
+import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-5';
 import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-4';
-import { creatureSurface } from './creature-surfaces.js?v=20261202-4';
-import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261202-4';
+import { creatureSurface } from './creature-surfaces.js?v=20261202-5';
+import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261202-5';
 import { animateHydra, makeHydra } from './hydra-model.js?v=20261202-4';
-import { createExplorer } from './explorer-model.js?v=20261202-4';
+import { createExplorer } from './explorer-model.js?v=20261202-5';
 import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261202-4';
+import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261202-5';
+import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261202-5';
+import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261202-5';
 export { companionStrikePose } from './companion-strikes.js?v=20261202-4';
 
 const mutationColors = {
@@ -183,11 +186,13 @@ export function animatePetFace(pet, time, reducedMotion = false, activity = 0) {
 }
 
 export function animateCompanion(pet, time, { activity = 0, working = false, strikeAge = Infinity,
-  strikeDistance, strikeHeading, attackEffects = true, celebration = 0, reducedMotion = false } = {}) {
+  strikeDistance, strikeHeading, attackEffects = true, celebration = 0, reducedMotion = false,
+  dt, pace, travel, turn, state, ground, greeting = 0 } = {}) {
   animatePetFace(pet, time, reducedMotion, activity);
   const rig = pet.userData.featuredRig;
   if (rig) pet.userData.rigAnimator(rig, time, pet.userData.facePhase,
-    { activity, working, strikeAge, attackEffects, celebration, reducedMotion });
+    { activity, working, strikeAge, attackEffects, celebration, reducedMotion, dt, pace, travel, turn, state, ground,
+      scale: pet.scale.x, greeting });
   const kit = modelKits.get(pet);
   if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
 }
@@ -631,6 +636,14 @@ function createMeadowPet(pet, silhouette, kit, { hue, shell, accent, inner, face
 
 /** The silhouettes come from separate facial and anatomical pieces for each species. */
 const shinyPalettes = Object.freeze({
+  twigpup: ['#ba8052', '#fff0c4'],
+  thimblehare: ['#f2bdd4', '#fef9ca'],
+  budfinch: ['#789cc2', '#bfffdd'],
+  mosswhisker: ['#c4a07c', '#edffbb'],
+  puddlepop: ['#8b79b5', '#facba6'],
+  plumhop: ['#68b398', '#f9efad'],
+  sundrop: ['#956591', '#ffd7ad'],
+  kiteroot: ['#7b8fc5', '#fff0b6'],
   embercoil: ['#43979b', '#c1fbda'],
   'vermilion-plume': ['#416cba', '#f6d597'],
   'aurora-skein': ['#9968ab', '#ffe8ca'],
@@ -645,6 +658,9 @@ const signatureRigs = new Map([
   ...Object.entries(featuredModels).map(([id, model]) => [id, { model, animate: animateFeatured }]),
   ...Object.entries(earthModels).map(([id, model]) => [id, { model, animate: animateEarthCreature }]),
   ...Object.entries(skyModels).map(([id, model]) => [id, { model, animate: animateSkyCreature }]),
+  ...Object.entries(landStarterModels).map(([id, model]) => [id, { model, animate: animateLandStarter }]),
+  ...Object.entries(gardenStarterModels).map(([id, model]) => [id, { model, animate: animateGardenStarter }]),
+  ...Object.entries(airStarterModels).map(([id, model]) => [id, { model, animate: animateAirStarter }]),
   ['basalt-hydra', { model: makeHydra, animate: animateHydra }]
 ]);
 

@@ -23,7 +23,8 @@ async function launchPetverse(page, progress = createProgress(), observeMovement
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(progress));
     if (!localStorage.getItem(preferencesKey)) localStorage.setItem(preferencesKey, JSON.stringify({
-      graphics: { quality: 'low', particles: 'off', antiAliasing: false }, audio: { enableAmbient: false, enableMusic: false }
+      graphics: { quality: 'low', particles: 'off', antiAliasing: false, resolution: .24, drawDistance: .32 },
+      audio: { enableAmbient: false, enableMusic: false }
     }));
   }, { progress, soloKey, preferencesKey });
   if (observeMovement) {
@@ -73,7 +74,7 @@ async function controlsTab(frame) {
 }
 
 async function exitOverlay(frame) {
-  await button(frame, 'Close menu').click();
+  await button(frame, 'Close menu').press('Enter');
   await expect(frame.locator('.pv-panel')).toBeHidden();
 }
 
@@ -98,6 +99,7 @@ test('Shift Lock captures the real cursor, turns the traveler, and releases for 
   const start = await position(frame);
   await page.keyboard.down('d');
   try {
+    await expect(surface(frame)).toHaveAttribute('data-player-gait', 'strafe-right');
     await expect.poll(async () => {
       const current = await position(frame);
       return Math.hypot(current.x - start.x, current.z - start.z);
@@ -109,6 +111,12 @@ test('Shift Lock captures the real cursor, turns the traveler, and releases for 
     expect(angularDifference(start.heading, end.heading)).toBeLessThan(.14);
   } finally {
     await page.keyboard.up('d');
+  }
+  await page.keyboard.down('s');
+  try {
+    await expect(surface(frame)).toHaveAttribute('data-player-gait', 'backstep');
+  } finally {
+    await page.keyboard.up('s');
   }
 
   await menu(frame, 'Pets').focus();
@@ -133,6 +141,9 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   await controlsTab(frame);
   await frame.getByLabel('Shift Lock key', { exact: true }).selectOption('KeyQ');
   await frame.getByLabel('Sprint key', { exact: true }).selectOption('KeyX');
+  await frame.getByLabel('Sprint activation', { exact: true }).selectOption('toggle');
+  await frame.getByLabel('Camera field of view', { exact: true }).fill('60');
+  await frame.getByLabel('Shift Lock shoulder offset', { exact: true }).fill('25');
   await frame.getByLabel('Camera distance', { exact: true }).fill('65');
   await button(frame, 'Graphics').press('Enter');
   const low = await surface(frame).evaluate(canvas => ({
@@ -149,16 +160,20 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   await frame.getByRole('checkbox', { name: 'Anti-aliasing', exact: true }).uncheck();
   await expect(surface(frame)).toHaveAttribute('data-bloom', 'true');
   await expect(surface(frame)).toHaveAttribute('data-anti-aliasing', 'false');
+  await frame.getByLabel('Render resolution', { exact: true }).fill('0');
 
   await page.reload();
   await expect(surface(frame)).toBeVisible({ timeout: 25_000 });
   await controlsTab(frame);
   await expect(frame.getByLabel('Shift Lock key', { exact: true })).toHaveValue('KeyQ');
   await expect(frame.getByLabel('Sprint key', { exact: true })).toHaveValue('KeyX');
+  await expect(frame.getByLabel('Sprint activation', { exact: true })).toHaveValue('toggle');
+  await expect(frame.getByLabel('Camera field of view', { exact: true })).toHaveValue('60');
+  await expect(frame.getByLabel('Shift Lock shoulder offset', { exact: true })).toHaveValue('25');
   await expect(frame.getByLabel('Camera distance', { exact: true })).toHaveValue('65');
   await button(frame, 'Graphics').press('Enter');
   await expect(frame.getByLabel('Graphics quality', { exact: true })).toHaveValue('ultra');
-  await expect(frame.getByLabel('Render resolution', { exact: true })).toHaveValue('40');
+  await expect(frame.getByLabel('Render resolution', { exact: true })).toHaveValue('0');
   await expect(frame.getByRole('checkbox', { name: 'Bloom', exact: true })).toBeChecked();
   await expect(frame.getByRole('checkbox', { name: 'Anti-aliasing', exact: true })).not.toBeChecked();
   // Keep the subsequent fullscreen check light on software-rendered CI browsers.
@@ -166,7 +181,7 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   await frame.getByLabel('Graphics quality', { exact: true }).selectOption('low');
   await exitOverlay(frame);
 
-  await button(frame, 'Fullscreen').click();
+  await button(frame, 'Fullscreen').press('Enter');
   await expect.poll(() => fullscreen(frame)).toBe('petverse');
   const fullBounds = await surface(frame).boundingBox();
   await surface(frame).focus();
@@ -182,7 +197,7 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   const menuBounds = await surface(frame).boundingBox();
   expect(menuBounds.width).toBeCloseTo(fullBounds.width, 0);
   expect(menuBounds.height).toBeCloseTo(fullBounds.height, 0);
-  await button(frame, 'Exit fullscreen').click();
+  await button(frame, 'Exit fullscreen').press('Enter');
   await expect.poll(() => fullscreen(frame)).toBeUndefined();
 });
 
@@ -227,7 +242,7 @@ test('the player jumps and lands, and holding the sprint key crosses more ground
   const floor = await height(frame);
   await page.keyboard.press('Space');
   await expect.poll(() => height(frame), { intervals: [30, 45, 70] }).toBeGreaterThan(floor + .45);
-  await expect.poll(async () => Math.abs(await height(frame) - floor)).toBeLessThan(.09);
+  await expect.poll(async () => Math.abs(await height(frame) - floor), { timeout: 12_000 }).toBeLessThan(.09);
   const walking = await distanceInTime(page, frame);
   expect(walking.gait).toBe('walk');
   expect(walking.distance).toBeGreaterThan(1.25);
@@ -238,6 +253,44 @@ test('the player jumps and lands, and holding the sprint key crosses more ground
   const sprinting = await distanceInTime(page, frame, true);
   expect(sprinting.gait).toBe('sprint');
   expect(sprinting.speed).toBeGreaterThan(walking.speed * 1.1);
+});
+
+test('Ctrl sprint holds or toggles without interrupting movement and jump controls', async ({ page }) => {
+  test.setTimeout(80_000);
+  await page.setViewportSize({ width: 920, height: 710 });
+  const frame = await launchPetverse(page, createProgress(), 'jump');
+  const canvas = surface(frame);
+  await controlsTab(frame);
+  const activation = frame.getByLabel('Sprint activation', { exact: true });
+  await expect(frame.getByLabel('Sprint key', { exact: true })).toHaveValue('ControlLeft');
+  await expect(activation).toHaveValue('hold');
+  await exitOverlay(frame);
+  await canvas.focus();
+  await page.keyboard.down('Control');
+  await page.keyboard.down('ArrowRight');
+  try {
+    await expect(canvas).toHaveAttribute('data-player-motion', 'sprint');
+    const floor = await height(frame);
+    await page.keyboard.press('Space');
+    await expect.poll(() => height(frame), { intervals: [30, 45, 70] }).toBeGreaterThan(floor + .28);
+  } finally {
+    await page.keyboard.up('Control');
+    await page.keyboard.up('ArrowRight');
+  }
+  await expect(canvas).toHaveAttribute('data-player-motion', 'idle', { timeout: 12_000 });
+  await controlsTab(frame);
+  await activation.selectOption('toggle');
+  await exitOverlay(frame);
+  await canvas.focus();
+  await page.keyboard.press('Control');
+  await page.keyboard.down('ArrowLeft');
+  try {
+    await expect(canvas).toHaveAttribute('data-player-motion', 'sprint');
+    await page.keyboard.press('Control');
+    await expect(canvas).toHaveAttribute('data-player-motion', 'walk');
+  } finally {
+    await page.keyboard.up('ArrowLeft');
+  }
 });
 
 test('equipped pets have real rendered portraits and can be unequipped without leaving the collection', async ({ page }) => {

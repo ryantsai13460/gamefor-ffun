@@ -24,7 +24,8 @@
   border: 1px solid #516772;
 }
 .pv-opening-stage > canvas { display: block; width: 100%; height: 100%; }
-.pv-opening-stage > canvas[hidden], .pv-opening button[hidden] { display: none; }
+.pv-opening-stage[hidden], .pv-opening-stage > canvas[hidden], .pv-opening button[hidden],
+.pv-opening-actions[hidden] { display: none; }
 .pv-opening-location {
   position: absolute;
   inset-block-end: .72rem;
@@ -51,6 +52,9 @@
 .pv-opening-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .pv-opening-actions > .pv-button { min-height: 41px; }
 .pv-opening-actions > .pv-primary { margin-inline-start: auto; }
+.pv-starter-lab .pv-opening-stage { height: min(43vh, 370px); }
+.pv-starter-lab .pv-opening-sequence { min-height: 1.1em; }
+.pv-lab-choose { margin-top: .55rem; }
 @media (max-width: 440px) {
   .pv-opening-stage { height: min(39vh, 268px); }
   .pv-opening-actions > .pv-primary { margin-inline-start: 0; }

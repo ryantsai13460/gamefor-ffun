@@ -5,7 +5,7 @@ import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, G
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261124-1';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
 import { OVERWORLD_EGGS, OVERWORLD_HABITATS, OVERWORLD_PETS } from './overworld-pets.js?v=20261202-1';
-import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261202-2';
+import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261202-5';
 
 export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES };
 

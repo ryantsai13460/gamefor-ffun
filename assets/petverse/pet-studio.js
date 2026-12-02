@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-4';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-5';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
@@ -96,25 +96,32 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
     frame = undefined;
     if (!pet || stopped) return;
     if (now - lastDraw < 32) { schedule(); return; }
+    const dt = Math.min(.10, (now - lastDraw) / 1000);
     lastDraw = now;
     const time = (now - startedAt) / 1000;
-    const moving = mode === 'move';
+    const moving = mode === 'move' || mode === 'run';
     const attacking = mode === 'attack';
     const strikeAge = attacking ? Math.max(0, time) % timing.interval : Infinity;
     const pose = companionStrikePose(pet, strikeAge, reducedMotion);
     const stepping = moving && !reducedMotion ? Math.abs(Math.sin(time * timing.speed * 1.7)) : 0;
     const stride = pet.userData.strideScale ?? 1;
-    pet.position.y = stepping * .055 * modelSize.y * stride + pose.lift * stride;
-    pet.rotation.x = pose.pitch * stride;
-    pet.rotation.z = pose.lean * stride;
+    const rig = pet.userData.featuredRig;
+    const rootDriven = rig?.groundedGait || rig?.handlesRootMotion;
+    pet.position.y = rootDriven ? 0 : stepping * .055 * modelSize.y * stride + pose.lift * stride;
+    pet.rotation.x = rootDriven ? 0 : pose.pitch * stride;
+    pet.rotation.z = rootDriven ? 0 : pose.lean * stride;
     if (!reducedMotion && !pet.userData.overworldMotion && !pet.userData.featuredRig) {
       pet.userData.wings?.forEach((wing, index) => {
         wing.rotation.z = Math.sin(time * (moving ? 9 : 5.5)) * (moving ? .33 : .18) * (index ? 1 : -1);
       });
       if (pet.userData.tail) pet.userData.tail.rotation.y = Math.sin(time * (moving ? 6.3 : 1.9)) * .21;
     }
-    animateCompanion(pet, time, { activity: moving ? .85 : 0, working: attacking,
-      strikeAge, strikeDistance: timing.reach, strikeHeading: 0, reducedMotion });
+    const pace = moving ? timing.speed * (mode === 'run' ? .96 : .37) : 0;
+    const greeting = mode === 'greet' ? Math.sin(Math.PI * Math.min(1, time / 1.38)) : 0;
+    const state = attacking ? 'attacking' : moving ? mode === 'run' ? 'running' : 'walking' : mode === 'greet' ? 'greeting' : 'idle';
+    animateCompanion(pet, time, { activity: Math.min(1, pace / 5), working: attacking,
+      strikeAge, strikeDistance: timing.reach, strikeHeading: 0, reducedMotion, dt, pace, travel: time * pace,
+      state, greeting, celebration: greeting * .60 });
     tip.rotation.z = -.12 + pose.strength * .13;
     pulse.visible = pose.strength > .07;
     pulse.scale.setScalar(.25 + pose.strength * .55);

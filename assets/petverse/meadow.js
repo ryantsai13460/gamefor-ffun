@@ -5,9 +5,9 @@ import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, OVERWOR
 import { createExpeditionTerrain } from './expedition-art.js?v=20261202-3';
 import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-3';
 import { GENERATOR_SITE } from './generator.js?v=20261123-4';
-import { REBIRTH_ALTAR } from './model.js?v=20261202-4';
+import { REBIRTH_ALTAR } from './model.js?v=20261202-5';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
-import { STORY_POSTS } from './story.js?v=20261202-2';
+import { STORY_POSTS } from './story.js?v=20261202-5';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
 import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
 import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
