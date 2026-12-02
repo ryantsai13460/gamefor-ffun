@@ -53,7 +53,9 @@ test.afterAll(async () => {
 });
 
 async function openPrivateMenu(player, mode) {
-  await activate(control(player, mode === 'create' ? 'Create Private Server' : 'Join With Code'));
+  const entry = control(player, mode === 'create' ? 'Create Private Server' : 'Join With Code');
+  await expect(entry).toBeEnabled({ timeout: 15_000 });
+  await entry.press('Enter');
   await player.getByLabel('Server endpoint').fill(endpoint);
 }
 
