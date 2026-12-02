@@ -10,7 +10,7 @@ function rewardText(reward, format = String) {
     format(reward[key]) + ' ' + { gold: 'Gold', crystals: 'Crystals', ascension: 'Ascension' }[key]).join(' · ');
 }
 
-export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpening, onStarterLab }) {
+export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpening, onStarterLab, onResumeRestart }) {
   const root = el('aside', 'pv-story-hud');
   root.setAttribute('aria-label', 'Story and guided mode');
   root.hidden = true;
@@ -24,21 +24,26 @@ export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpe
   if (onOpening) choice.append(button('Watch opening', onOpening));
   const lab = onStarterLab ? button('Meet the starters', onStarterLab) : undefined;
   if (lab) choice.append(lab);
+  const restart = button('Watch opening', onResumeRestart, { primary: true });
+  restart.classList.add('pv-restart-resume');
+  restart.hidden = true;
   const actions = el('div', 'pv-story-hud-actions');
   const journal = button('Quests', onQuests, { label: 'Open quest journal' });
   const skip = button('Skip step', onSkip);
   actions.append(journal, skip);
-  root.append(copy, choice, actions);
+  root.append(copy, choice, actions, restart);
   let signature;
 
-  function update({ showChoice, showStarterLab, step, stepNumber, stepCount, quest, hide }) {
-    root.hidden = Boolean(hide) || !showChoice && !step && !quest;
+  function update({ showChoice, showStarterLab, step, stepNumber, stepCount, quest, hide, restartStage }) {
+    root.hidden = Boolean(hide) || !restartStage && !showChoice && !step && !quest;
     if (root.hidden) return;
     if (lab) lab.hidden = !showStarterLab;
-    const view = showChoice ? 'welcome' : step ? 'guide' : 'quest';
-    const title = showChoice ? 'Welcome to Sunstep' : step ? step.title : quest.title;
+    const view = restartStage ? 'restart' : showChoice ? 'welcome' : step ? 'guide' : 'quest';
+    const title = restartStage || showChoice ? 'Welcome to Sunstep' : step ? step.title : quest.title;
     const objective = quest?.objectives?.find(item => !item.complete);
-    const text = showChoice ? 'Learn the first steps with a guide, or find your own route.' : step ? step.description :
+    const text = restartStage === 'opening' ? 'Your new adventure begins with the story of the Wayline.' :
+      restartStage === 'starter' ? 'Meet Professor Pebble and pick your first companion.' :
+      showChoice ? 'Learn the first steps with a guide, or find your own route.' : step ? step.description :
       objective ? objective.label + (objective.target > 1 ? ' · ' + objective.current + '/' + objective.target : '') :
         'Open the journal to claim your reward.';
     const key = [view, title, text, stepNumber, stepCount].join('|');
@@ -47,8 +52,10 @@ export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpe
     root.dataset.storyHud = view;
     heading.textContent = title;
     detail.textContent = step ? stepNumber + '/' + stepCount + ' · ' + text : text;
-    choice.hidden = !showChoice;
-    actions.hidden = showChoice;
+    restart.hidden = !restartStage;
+    restart.textContent = restartStage === 'starter' ? 'Choose a starter' : 'Watch opening';
+    choice.hidden = Boolean(restartStage) || !showChoice;
+    actions.hidden = Boolean(restartStage) || showChoice;
     skip.hidden = !step;
   }
 

@@ -5,7 +5,7 @@ import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HA
 import { createOnlineClient } from './online.js?v=20261202-3';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, shiftLockKeys,
   sprintKeys, writeStorage } from './preferences.js?v=20261202-5';
-import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-4';
+import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-6';
 import { createSound } from './sound.js?v=20261202-2';
 import { createPetPreviews } from './pet-preview.js?v=20261202-5';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
@@ -16,7 +16,7 @@ import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDIT
   MEADOW_ARRIVAL, OVERWORLD_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
 import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-1';
 import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-5';
-import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-5';
+import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -61,6 +61,7 @@ const saveSlots = openSaveSlots({
   setItem: (key, value) => localStorage.setItem(key, value)
 }, { initialGuide: prefs.guide });
 const previousSave = saveSlots.getProgress();
+let restartStage = saveSlots.getRestartStage();
 prefs.guide = saveSlots.getGuide();
 let solo = restoreProgress(previousSave) || createProgress();
 let progress = solo;
@@ -71,6 +72,8 @@ let openingDialog;
 let loadingOpening = false;
 let labDialog;
 let loadingLab = false;
+let restartDialog;
+let restartCommitted = false;
 let hatchDialog;
 let loadingHatchReveal = false;
 const soloGuideActions = new Set();
@@ -295,7 +298,7 @@ crankHud.append(crankTitle, crankMeter, crankDetails, stopCranking);
 crankHud.hidden = true;
 terrain.append(worldLabel, worldNotice, crosshair, touch, interact, talkNpc, farmHud, crankHud);
 const storyHud = createStoryHud({ el, button }, { onMode: setGuideMode, onSkip: skipGuideStep,
-  onQuests: () => openJournal('Quests'), onOpening: watchOpening, onStarterLab: openStarterLab });
+  onQuests: () => openJournal('Quests'), onOpening: watchOpening, onStarterLab: openStarterLab, onResumeRestart: resumeRestart });
 terrain.append(storyHud.root);
 const fieldBar = el('div', 'pv-field-bar');
 fieldBar.append(worldHelp, resetCamera, shiftLock, lockStatus);
@@ -421,7 +424,8 @@ function updateWorld(farmingEvents) {
   const visibleProgress = self ? { ...progress, nodeReadyAt: { ...progress.nodeReadyAt, ...roomResources } } : progress;
   const generator = generatorPlan(progress);
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
-    overlayOpen: Boolean(screen || storyDialog?.open || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
+    overlayOpen: Boolean(screen || restartStage || restartDialog?.open || storyDialog?.open || petStudioDialog?.open ||
+      openingDialog?.open || hatchDialog?.open || labDialog?.open),
     renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
     magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
@@ -527,10 +531,13 @@ function activeWaypoint() {
 
 function updateStoryHud() {
   const guide = guidePreferences();
+  const onboarding = Boolean(restartStage);
+  header.inert = modes.inert = consolePanel.inert = fieldBar.inert = touch.inert = onboarding;
   const hidden = Boolean(screen || storyDialog?.open || self && guide.mode === 'unselected');
   storyHud.update({
     showChoice: !previousSave && guide.mode === 'unselected',
     showStarterLab: canChooseStarter(),
+    restartStage,
     step: activeGuideStep(), stepNumber: guide.step + 1, stepCount: guideSteps.length,
     quest: hidden || activeGuideStep() ? null : trackedQuest(), hide: hidden
   });
@@ -622,11 +629,11 @@ function openStoryDialogue(post) {
   void contract.onAnswer();
 }
 
-function commit(next, farmingEvents) {
+function commit(next, farmingEvents, { alreadySaved = false } = {}) {
   progress = next;
   if (!self) {
     solo = next;
-    storageAvailable = saveSlots.saveProgress(solo);
+    storageAvailable = alreadySaved || saveSlots.saveProgress(solo);
   }
   updateHeader();
   updateWorld(farmingEvents);
@@ -643,7 +650,7 @@ function toggleSetting(data) {
 }
 
 function act(action, options) {
-  if (activeAction || connecting) return Promise.resolve(null);
+  if (activeAction || connecting || restartStage || restartDialog?.open || restartCommitted) return Promise.resolve(null);
   activeAction = executeAction(action, options).finally(() => { activeAction = undefined; });
   return activeAction;
 }
@@ -2125,7 +2132,7 @@ function renderSettings() {
     group.append(choice('graphics', 'reducedMotion', 'Reduced motion'), choice('graphics', 'showPetNames', 'Show pet names'),
       el('p', 'pv-summary', 'Move with WASD, the arrow keys, or the on-screen controls. Use E to interact and Space to jump.'));
   }
-  area.append(group, button('Reset settings', askReset));
+  area.append(group, button(settingsGroup === 'Save Management' ? 'Reset Settings Only' : 'Reset settings', askReset));
   panel.append(area);
 }
 
@@ -2143,13 +2150,15 @@ function canChooseStarter() {
 }
 
 async function openStarterLab() {
-  if (loadingLab || labDialog?.open || !canChooseStarter()) return;
+  const restarting = restartStage === 'starter';
+  const canOpen = () => restarting ? restartStage === 'starter' : !restartStage && canChooseStarter();
+  if (loadingLab || labDialog?.open || !canOpen()) return;
   loadingLab = true;
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261202-5');
-    if (signal.aborted || !canChooseStarter()) return;
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261202-6');
+    if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
       const combat = petCombatStats({ speciesId: id, variant: 'normal' }, progress);
@@ -2157,15 +2166,24 @@ async function openStarterLab() {
     });
     labDialog = showStarterLab(root, { el, button, options, reducedMotion: prefs.graphics.reducedMotion,
       choose(id) {
-        if (!canChooseStarter() || !Object.hasOwn(starterSpecies, id)) return false;
-        const pet = { ...progress.inventory[0], speciesId: id, obtainedAt: Date.now() };
-        commit({ ...progress, inventory: [pet], equipped: [pet.id], discovered: [id], variantDiscoveries: [`${id}:normal`] });
+        if (!canOpen() || !Object.hasOwn(starterSpecies, id)) return 'This adventure already has a starting companion.';
+        const base = restarting ? createProgress() : progress;
+        const pet = { ...base.inventory[0], speciesId: id, obtainedAt: Date.now() };
+        const next = { ...base, inventory: [pet], equipped: [pet.id], discovered: [id], variantDiscoveries: [`${id}:normal`] };
+        if (restarting) {
+          if (!saveSlots.finishRestart(next)) return 'Your choice could not be saved. Try again or reload to resume starter selection.';
+          restartStage = undefined;
+          prefs.guide = saveSlots.getGuide();
+        }
+        commit(next, undefined, { alreadySaved: restarting });
         return true;
       },
       close() {
         labDialog = undefined;
         updateWorld();
-        if (trigger?.isConnected && !trigger.hidden) trigger.focus({ preventScroll: true });
+        if (restartStage) focusRestartControl();
+        else if (restarting) terrain.querySelector('canvas')?.focus({ preventScroll: true });
+        else if (trigger?.isConnected && !trigger.hidden) trigger.focus({ preventScroll: true });
         else storyHud.root.querySelector('button')?.focus({ preventScroll: true });
       }
     });
@@ -2176,21 +2194,43 @@ async function openStarterLab() {
   } finally { loadingLab = false; }
 }
 
-async function watchOpening() {
+function focusRestartControl() {
+  storyHud.root.querySelector('.pv-restart-resume')?.focus({ preventScroll: true });
+}
+
+function resumeRestart() {
+  if (restartStage === 'opening') void watchOpening(true);
+  else if (restartStage === 'starter') void openStarterLab();
+}
+
+async function watchOpening(restarting = false) {
+  restarting = restarting === true;
   if (openingDialog || loadingOpening) return;
   loadingOpening = true;
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-5');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-6');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
-      onClose() {
+      onClose(reason) {
         openingDialog = undefined;
+        if (restarting && reason !== 'pagehide' && !signal.aborted && restartStage === 'opening') {
+          if (saveSlots.advanceRestart()) {
+            restartStage = 'starter';
+            updateWorld();
+            resumeRestart();
+          } else {
+            showFeedback('The next step could not be saved. Reload to resume this adventure.', { error: true });
+            focusRestartControl();
+          }
+          return;
+        }
         if (trigger?.isConnected) trigger.focus({ preventScroll: true });
         updateWorld();
       } });
+    if (restarting) window.frameElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
     updateWorld();
   } catch {
     showFeedback('The opening could not load. Try watching it again.', { error: true });
@@ -2245,14 +2285,78 @@ function confirmDeleteAdventure(slot) {
   cancel.focus();
 }
 
+function confirmRestartAdventure(slot) {
+  if (self || connecting || restartDialog?.open || restartCommitted) return;
+  const dialog = el('dialog', 'pv-dialog pv-restart-confirm');
+  const title = el('h2', '', `Restart Adventure ${slot.id}?`);
+  title.id = 'pv-restart-adventure-title';
+  dialog.setAttribute('aria-labelledby', title.id);
+  const description = el('p', 'pv-summary', 'All gameplay progress in this save slot will be permanently erased, including pets and rare forms, currencies, upgrades, rebirths, unlocks, quests, and scores. You will start again in Sunstep. Your other save slots and device settings are kept.');
+  description.id = 'pv-restart-adventure-description';
+  dialog.setAttribute('aria-describedby', description.id);
+  const form = el('form');
+  const field = el('label', 'pv-field', 'Type RESTART to confirm');
+  const input = el('input');
+  input.type = 'text';
+  input.autocomplete = 'off';
+  input.autocapitalize = 'characters';
+  input.spellcheck = false;
+  input.required = true;
+  field.append(input);
+  const feedback = el('p', 'pv-summary');
+  feedback.setAttribute('role', 'alert');
+  feedback.hidden = true;
+  const cancel = button('Cancel', () => dialog.close());
+  const backup = button('Export Save', () => exportAdventure(slot.id), {
+    disabled: !slot.started && (slot.id !== saveSlots.activeId || storageAvailable)
+  });
+  const confirm = button('Restart Entire Adventure', () => {}, { className: 'pv-button pv-danger', disabled: true });
+  confirm.type = 'submit';
+  const trigger = document.activeElement;
+  input.addEventListener('input', () => { confirm.disabled = input.value !== 'RESTART'; });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (input.value !== 'RESTART' || self || connecting || restartCommitted) return;
+    if (activeAction || crankPending) {
+      feedback.hidden = false;
+      feedback.textContent = 'An action is still finishing. Try again in a moment.';
+      return;
+    }
+    if (!saveSlots.restart(slot.id)) {
+      feedback.hidden = false;
+      feedback.textContent = 'This browser could not restart the save. Export a backup and reload if you have this adventure open elsewhere.';
+      return;
+    }
+    restartCommitted = true;
+    confirm.disabled = true;
+    cancel.disabled = true;
+    backup.disabled = true;
+    stopAuto('Restarted adventure');
+    window.location.reload();
+  });
+  form.append(field, feedback, row(cancel, backup, confirm));
+  dialog.append(title, description, form);
+  dialog.addEventListener('close', () => {
+    restartDialog = undefined;
+    dialog.remove();
+    updateWorld();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
+  root.append(dialog);
+  restartDialog = dialog;
+  dialog.showModal();
+  updateWorld();
+  cancel.focus();
+}
+
 function renderSaveManagement(group) {
   const slots = saveSlots.list();
   const online = Boolean(self || connecting);
   group.append(el('p', 'pv-summary', online ? 'Return to solo play to change local adventures. Your private-room profile saves separately.' :
     'Each solo adventure keeps its own pets, Gold, quests, and tutorial progress in this browser.'),
-  row(button('Continue current adventure', closeMenu, { primary: true, disabled: online }),
-    button('Create new save', () => changeSave(() => saveSlots.create()), { disabled: online || slots.length >= maxSaveSlots }),
-    button('Restart tutorial', restartTutorial, { disabled: online })));
+  row(button('Continue Adventure', closeMenu, { primary: true, disabled: online }),
+    button('Create New Adventure', () => changeSave(() => saveSlots.create()), { disabled: online || slots.length >= maxSaveSlots }),
+    button('Restart Tutorial Only', restartTutorial, { disabled: online })));
   const cards = el('ul', 'pv-cards');
   for (const slot of slots) {
     const active = slot.id === saveSlots.activeId;
@@ -2262,8 +2366,10 @@ function renderSaveManagement(group) {
     card.append(el('h4', '', label + (active ? ' · Current' : '')),
       el('p', '', slot.started ? `${format(slot.pets)} pets · ${format(slot.gold)} Gold · ${format(slot.rebirths)} rebirths` : 'New adventure'));
     if (slot.started && slot.savedAt) card.append(el('p', '', 'Last saved ' + saveDate.format(slot.savedAt)));
-    card.append(row(button('Select', () => changeSave(() => saveSlots.select(slot.id)), { label: `Select ${label}`, disabled: online || active }),
-        button('Export save', () => exportAdventure(slot.id), { label: `Export ${label}`, disabled: !canExport }),
+    card.append(row(button('Select Save Slot', () => changeSave(() => saveSlots.select(slot.id)), { label: `Select ${label}`, disabled: online || active }),
+        button('Export Save', () => exportAdventure(slot.id), { label: `Export ${label}`, disabled: !canExport }),
+        button('Restart Entire Adventure', () => confirmRestartAdventure(slot), { label: `Restart Entire Adventure — ${label}`,
+          className: 'pv-button pv-danger', disabled: online || !slot.started && !active }),
         button('Delete save', () => confirmDeleteAdventure(slot), { label: `Delete ${label}`, disabled: online })));
     cards.append(card);
   }
@@ -2575,7 +2681,7 @@ function tickFarming() {
   const now = Date.now();
   const elapsed = now - (previousFarmTick || now);
   previousFarmTick = now;
-  if (!worldReady || document.hidden || connecting || labDialog?.open || loadingLab) return;
+  if (!worldReady || document.hidden || connecting || restartStage || restartDialog?.open || restartCommitted || labDialog?.open || loadingLab) return;
   if (crankActive && prefs.workshop.generatorSounds && now >= crankSoundAt) {
     sound.play('crank');
     crankSoundAt = now + 760;
@@ -2923,3 +3029,5 @@ if (!prefs.workshop.keepAssigned && farmSettings(solo).area) {
 updateHeader();
 refreshPanel();
 void startWorld();
+if (restartStage) resumeRestart();
+window.addEventListener('pageshow', event => { if (event.persisted && restartStage) resumeRestart(); }, { signal });

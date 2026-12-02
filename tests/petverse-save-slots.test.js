@@ -102,3 +102,91 @@ test('the save limit preserves every existing adventure', () => {
   assert.equal(atLimit.create(), false);
   assert.equal(atLimit.list().length, maxSaveSlots);
 });
+
+test('restarts an inactive adventure in place and resumes each introduction checkpoint after refresh', () => {
+  const legacy = progressWith(2_296);
+  legacy.rebirths = 3;
+  const originalGuide = { mode: 'guided', step: 9, waypoints: false };
+  const preferencesKey = 'ffun-petverse-preferences-v1';
+  const preferences = { graphics: { reducedMotion: true, quality: 'low' }, controls: { sprintKey: 'KeyX' } };
+  const arcade = { favoriteGames: ['petverse-online'] };
+  const storage = storageFor({ [soloKey]: legacy, [preferencesKey]: preferences, arcade });
+  const first = openSaveSlots(storage, { initialGuide: originalGuide });
+  const older = openSaveSlots(storage, { initialGuide: originalGuide });
+  assert.equal(first.create(), true);
+  const second = openSaveSlots(storage);
+  assert.equal(second.saveProgress(progressWith(425)), true);
+  assert.equal(second.saveGuide({ mode: 'free', step: 2, waypoints: false }), true);
+  const other = second.export(2);
+  assert.deepEqual(second.export(1).progress, legacy);
+
+  assert.equal(second.restart(1), true);
+  assert.equal(second.activeId, 1);
+  assert.equal(second.getRestartStage(), 'opening');
+  assert.equal(second.export(1), null);
+  assert.deepEqual(second.export(2), other);
+  assert.equal(storage.getItem(soloKey), 'null');
+  assert.equal(older.saveProgress(progressWith(2_300)), false);
+
+  const opening = openSaveSlots(storage);
+  const staleOpening = openSaveSlots(storage);
+  assert.equal(opening.getRestartStage(), 'opening');
+  assert.equal(opening.getProgress(), null);
+  assert.deepEqual(opening.getGuide(), { mode: 'unselected', step: 0, waypoints: true });
+  assert.equal(opening.saveGuide(originalGuide), false);
+  assert.equal(opening.saveProgress(legacy), false);
+  assert.equal(opening.finishRestart(legacy), false);
+  assert.equal(opening.advanceRestart(), true);
+  assert.equal(staleOpening.advanceRestart(), false);
+
+  const starter = openSaveSlots(storage);
+  const staleStarter = openSaveSlots(storage);
+  assert.equal(starter.getRestartStage(), 'starter');
+  assert.equal(starter.advanceRestart(), false);
+  assert.equal(starter.finishRestart(null), false);
+  const chosen = createProgress();
+  chosen.inventory[0].speciesId = 'budfinch';
+  chosen.discovered = ['budfinch'];
+  chosen.variantDiscoveries = ['budfinch:normal'];
+  assert.equal(starter.finishRestart(chosen), true);
+  assert.equal(staleStarter.finishRestart(legacy), false);
+  const finished = openSaveSlots(storage);
+  assert.equal(finished.activeId, 1);
+  assert.equal(finished.getRestartStage(), undefined);
+  assert.equal('restartStage' in JSON.parse(storage.getItem(saveSlotsKey)).slots[0], false);
+  assert.deepEqual(finished.getProgress(), chosen);
+  assert.deepEqual(finished.getGuide(), { mode: 'guided', step: 0, waypoints: true });
+  assert.deepEqual(finished.export(2), other);
+  assert.deepEqual(JSON.parse(storage.getItem(preferencesKey)), preferences);
+  assert.deepEqual(JSON.parse(storage.getItem('arcade')), arcade);
+  assert.deepEqual(JSON.parse(storage.getItem(soloKey)), chosen);
+});
+
+test('restart rejects a changed target or a failed write without removing saved data', () => {
+  const storage = storageFor({ [soloKey]: progressWith(245) });
+  const first = openSaveSlots(storage);
+  const stillEditingFirst = openSaveSlots(storage);
+  assert.equal(first.create(), true);
+  const second = openSaveSlots(storage);
+  assert.equal(second.saveProgress(progressWith(125)), true);
+  assert.equal(stillEditingFirst.saveProgress(progressWith(389)), true);
+  assert.equal(second.restart(1), false);
+
+  const ready = openSaveSlots(storage);
+  const before = storage.getItem(saveSlotsKey);
+  const activeBefore = storage.getItem(soloKey);
+  storage.blocked = true;
+  assert.equal(ready.restart(1), false);
+  assert.equal(storage.getItem(saveSlotsKey), before);
+  assert.equal(storage.getItem(soloKey), activeBefore);
+  storage.blocked = false;
+  assert.equal(ready.restart(1), true);
+  const opening = openSaveSlots(storage);
+  assert.equal(opening.advanceRestart(), true);
+  storage.blocked = true;
+  assert.equal(opening.finishRestart(createProgress()), false);
+  assert.equal(openSaveSlots(storage).getRestartStage(), 'starter');
+  storage.blocked = false;
+  assert.equal(opening.finishRestart(createProgress()), true);
+  assert.equal(openSaveSlots(storage).getRestartStage(), undefined);
+});
