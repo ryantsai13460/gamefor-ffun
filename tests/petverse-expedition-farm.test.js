@@ -45,7 +45,7 @@ test('expedition crystals pay their catalog Gold and materials only after a brea
       rewards.push(reward);
       return true;
     };
-    for (; now <= 9000 && rewards.length === 0; now += 100) world.advance([actor], now, award);
+    for (; now <= 65000 && rewards.length === 0; now += 100) world.advance([actor], now, award);
 
     assert.equal(rewards.length, 1, biome.label);
     const [reward] = rewards;
@@ -77,7 +77,7 @@ test('an assigned party can cross the expanded map to Frostpine and mine while t
   const world = createFarmingWorld({ random: () => 1, stats: () => ({ damage: 52, attackRate: 1.8, moveSpeed: 9 }) });
   const events = [];
 
-  for (let now = 0; now <= 18000 && !events.some(event => event.type === 'break'); now += 100) {
+  for (let now = 0; now <= 34000 && !events.some(event => event.type === 'break'); now += 100) {
     events.push(...world.advance([actor], now, () => true));
     assert.ok(world.snapshot().pets.every(pet => isExpeditionLand(pet.x, pet.z)));
   }

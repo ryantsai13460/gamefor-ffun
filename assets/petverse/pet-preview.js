@@ -58,7 +58,7 @@ export function createPetPreviews() {
   async function makeStudio() {
     const [THREE, models] = await Promise.all([
       import('./vendor/three/three.module.min.js'),
-      import('./models.js?v=20261202-2')
+      import('./models.js?v=20261202-3')
     ]);
     if (stopped) return null;
     const canvas = document.createElement('canvas');

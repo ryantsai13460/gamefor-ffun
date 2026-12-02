@@ -1,16 +1,16 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
-import { BIOME_LIGHT } from './expedition-art.js?v=20261123-4';
-import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-1';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-2';
-import { createMeadow } from './meadow.js?v=20261202-2';
-import { animateCompanion, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-2';
+import { BIOME_LIGHT } from './expedition-art.js?v=20261202-3';
+import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-3';
+import { createMeadow } from './meadow.js?v=20261202-3';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-3';
 import { STORY_POSTS } from './story.js?v=20261202-2';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261202-2';
+import { createMineView } from './mine-art.js?v=20261202-3';
 import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261123-4';
-import { canFarmArea } from './farming.js?v=20261202-1';
+import { canFarmArea } from './farming.js?v=20261202-3';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
@@ -579,9 +579,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const now = performance.now();
       mine.emit(farmingEvents, graphics, farmOwnerId, traveler.position);
       for (const event of farmingEvents) if (event.type === 'damage' || event.type === 'break') {
-        const entry = event.ownerId === farmOwnerId ? party.get(event.petId) : farmParty.get(`${event.ownerId}:${event.petId}`);
-        if (entry && event.type === 'damage') entry.strikeTime = now;
-        if (entry && event.type === 'break') entry.celebrateTime = now + 180;
+        const attackerId = event.attackerId || event.ownerId;
+        const entry = attackerId === farmOwnerId ? party.get(event.petId) : farmParty.get(`${attackerId}:${event.petId}`);
+        if (entry && event.type === 'damage') {
+          entry.strikeTime = now;
+          entry.strikeTarget = { x: event.x, z: event.z };
+        }
+        if (entry && event.type === 'break') entry.celebrateTime = now + 320;
       }
     }
   }
@@ -910,21 +914,23 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const hop = Math.abs(stride) * (huge ? .095 : .19) * (group.userData.strideScale ?? 1);
     const floor = groundHeight(group.position.x, group.position.z);
     const sinceStrike = time - (entry.strikeTime ?? -1000) / 1000;
-    const strike = pose && animating && sinceStrike >= 0 && sinceStrike < .31
-      ? Math.sin(Math.PI * sinceStrike / .31) : 0;
+    const strike = companionStrikePose(group, sinceStrike, !animating);
+    const strikeHeading = entry.strikeTarget
+      ? Math.atan2(entry.strikeTarget.x - group.position.x, entry.strikeTarget.z - group.position.z) : undefined;
     const sinceBreak = time - (entry.celebrateTime ?? -1000) / 1000;
     const celebration = animating && (!huge || graphics.giantEffects) && sinceBreak >= 0 && sinceBreak < .5
       ? Math.sin(Math.PI * sinceBreak / .5) : 0;
-    const rigStrike = group.userData.featuredRig ? strike * .27 : strike;
-    group.position.y = hop + floor + rigStrike * (huge ? .11 : .27) + celebration * (huge ? .12 : .32);
-    group.rotation.x = rigStrike * (huge ? .12 : .24);
-    group.rotation.z = (huge ? stride * .023 : 0) + celebration * .085;
+    const rigInfluence = group.userData.featuredRig ? .27 : 1;
+    group.position.y = hop + floor + strike.lift * rigInfluence + celebration * (huge ? .12 : .32);
+    group.rotation.x = strike.pitch * rigInfluence;
+    group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + celebration * .085;
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
     group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, entry.scale));
     shadow.visible = group.visible && !renderer.shadowMap.enabled;
     if (snap) group.rotation.y = heading;
     else {
-      const facing = !working && distance > .35 ? Math.atan2(dx, dz) : heading;
+      const facing = strike.strength && strikeHeading !== undefined ? strikeHeading
+        : !working && distance > .35 ? Math.atan2(dx, dz) : heading;
       group.rotation.y += angleDelta(facing, group.rotation.y) * (1 - Math.exp(-dt * (huge ? 3 : 6.5)));
     }
     if (group.userData.aura) {
@@ -933,8 +939,11 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     group.userData.wings?.forEach((wing, index) => { wing.rotation.z = animating ? Math.sin(time * 7.2) * .24 * (index ? 1 : -1) : 0; });
     if (group.userData.tail) group.userData.tail.rotation.y = animating ? Math.sin(time * cadence) * .22 : 0;
-    animateCompanion(group, time, { activity: Math.min(1, distance * 2), working,
-      strikeAge: pose ? sinceStrike : Infinity, celebration, reducedMotion: !animating });
+    const strikeDistance = entry.strikeTarget
+      ? Math.hypot(entry.strikeTarget.x - group.position.x, entry.strikeTarget.z - group.position.z) : undefined;
+    animateCompanion(group, time, { activity: Math.min(1, distance * 2), working, strikeAge: sinceStrike, strikeDistance,
+      strikeHeading, attackEffects: graphics.particles !== 'off' && (!huge || graphics.giantEffects),
+      celebration, reducedMotion: !animating });
     rootPoint(group.position, label, 2.04 * entry.scale, graphics.showPetNames && group.visible);
   }
 

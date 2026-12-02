@@ -1,6 +1,6 @@
 import { canEnterBiome, EXPEDITION_BIOMES, expeditionEggAt, OVERWORLD_BIOMES, OVERWORLD_SURVEYS,
   TRAVEL_BIOMES, WORLD_EXTENT } from './biomes.js?v=20261202-1';
-import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261202-1';
+import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261202-3';
 import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, GENERATOR_UPGRADES,
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261124-1';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
@@ -129,7 +129,7 @@ const upgradeData = [
   { id: 'petDamage', name: 'Pet damage', description: 'Adds 18% to each hit per rank.', costs: [38, 82, 150, 255], level: 1 },
   { id: 'attackRate', name: 'Pet attack rate', description: 'Adds 12% to attack frequency per rank.', costs: [45, 90, 165, 285], level: 2 },
   { id: 'petSpeed', name: 'Pet movement', description: 'Adds 0.8 m/s to trips between crystals per rank.', costs: [32, 70, 126], level: 1 },
-  { id: 'specialCrystalLuck', name: 'Rare crystal luck', description: 'Increases the probability of rare crystal respawns.', costs: [62, 135, 240], level: 2 },
+  { id: 'specialCrystalLuck', name: 'Rare crystal luck', description: 'Each rank adds 1.1 percentage points to Gleam and 0.2 to unlocked Exotic respawns.', costs: [62, 135, 240], level: 2 },
   { id: 'magnetRange', name: 'Magnet range', description: 'Adds 1.1 steps of reach for collecting nearby resource drops.', costs: [24, 50, 85, 125, 175], level: 1 },
   { id: 'magnetSpeed', name: 'Magnet speed', description: 'Shortens pickup time and speeds up flying rewards.', costs: [30, 65, 105], level: 1 },
   { id: 'magnetEfficiency', name: 'Magnet efficiency', description: 'Raises Gold rewards by 10% per rank together with other permanent bonuses.', costs: [42, 85, 130], level: 2 },
@@ -344,18 +344,22 @@ export function petPower(pet) {
 
 export function petCombatStats(pet, progress) {
   const species = petById.get(pet?.speciesId);
-  if (!species) return { damage: 0, attackRate: 0, moveSpeed: 0, farmingPower: 0 };
+  if (!species) return { damage: 0, attackRate: 0, moveSpeed: 0, attackRange: 0, farmingPower: 0 };
   const upgrades = progress?.upgrades || {};
   const [rate, speed] = shapeCombat[species.shape] || [species.attackRate ?? 1.13, species.movementSpeed ?? 6.7];
   const role = PET_COMBAT_ROLES[species.combatRole] || PET_COMBAT_ROLES.balanced;
   const heavy = pet.variant === 'titanium' || pet.variant === 'giant';
-  const damage = Math.round(petPower(pet) * role.damage * (1 + (upgrades.petDamage || 0) * .18));
+  const damage = Math.round(petPower(pet) * 2.5 * role.damage * (1 + (upgrades.petDamage || 0) * .18));
   const attackRate = Number((rate * role.rate * (1 + (upgrades.attackRate || 0) * .12) * (heavy ? .8 : 1)).toFixed(2));
   const moveSpeed = Number((speed * role.speed * (heavy ? .82 : 1) + (upgrades.petSpeed || 0) * .8).toFixed(2));
-  // Include light, medium and heavy crystal trips so stronger hits matter as players explore.
-  const attackCount = Math.ceil(32 / damage) + Math.ceil(120 / damage) + Math.ceil(300 / damage);
-  const cycleSeconds = attackCount / attackRate + 15 / moveSpeed;
-  return { damage, attackRate, moveSpeed, farmingPower: 452 / cycleSeconds };
+  const ranged = /dragon|drake|wyrm|serpent|phoenix|griffin/.test(species.shape);
+  const airborne = /bird|owl|moth|bee|tern|toucan|manta|wing/.test(species.shape);
+  const attackRange = Number(((ranged ? 1.95 : airborne ? 1.35 : .78) +
+    (heavy ? .50 : species.combatRole === 'scout' ? .10 : 0)).toFixed(2));
+  const healthSamples = [100, 500, 2500];
+  const attackCount = healthSamples.reduce((hits, health) => hits + Math.ceil(health / damage), 0);
+  const cycleSeconds = attackCount / attackRate + 3 * (5 - attackRange) / moveSpeed;
+  return { damage, attackRate, moveSpeed, attackRange, farmingPower: 3100 / cycleSeconds };
 }
 
 export function progression(progress) {

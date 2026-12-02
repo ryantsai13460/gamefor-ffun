@@ -351,7 +351,7 @@ export const featuredModels = Object.freeze({
   embercoil: emberDragon
 });
 
-export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration }) {
+export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration, attackEffects = true }) {
   const movement = reducedMotion ? 0 : clamp(activity, 0, 1);
   const flight = rig.motion === 'swoop' || rig.motion === 'breath';
   const beat = time * (flight ? 6.3 : 10.7) + phase;
@@ -388,7 +388,7 @@ export function animateFeatured(rig, time, phase, { activity, reducedMotion, wor
     rig.jaw.rotation.x = strike * .49;
     for (const [index, spark] of rig.breath.entries()) {
       const travel = (strikeAge - .072) * (5.9 + index * .25);
-      spark.visible = !reducedMotion && travel > 0 && travel < 1.48;
+      spark.visible = attackEffects && !reducedMotion && travel > 0 && travel < 1.48;
       if (!spark.visible) continue;
       const radius = .046 + Math.sin(Math.PI * travel / 1.48) * (.073 - index * .007);
       spark.position.set(Math.sin(index * 2.39) * travel * .124, -.099 + Math.cos(index * 2.39) * travel * .121, .57 + travel);
