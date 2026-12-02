@@ -14,8 +14,7 @@ function unlockedProgress(biome) {
 }
 
 test('all three expeditions have seven attainable seams and honor both progression gates', () => {
-  assert.equal(CRYSTAL_SITES.length, 42);
-  assert.equal(new Set(CRYSTAL_SITES.map(site => site.id)).size, 42);
+  assert.equal(new Set(CRYSTAL_SITES.map(site => site.id)).size, CRYSTAL_SITES.length);
   for (const biome of EXPEDITION_BIOMES) {
     const localSites = CRYSTAL_SITES.filter(site => site.areaId === biome.id);
     assert.equal(localSites.length, 7, biome.label);

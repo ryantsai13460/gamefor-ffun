@@ -1,4 +1,4 @@
-import { audioDefaults } from './sound.js?v=20261125-1';
+import { audioDefaults } from './sound.js?v=20261202-1';
 
 export const soloKey = 'ffun-petverse-solo-v1';
 export const preferencesKey = 'ffun-petverse-preferences-v1';

@@ -38,12 +38,62 @@ const meadowScore = [
   [[43, 55, 62, 66], [[0, 69], [1.25, 74], [2.5, 76]]],
   [[45, 57, 64, 69], [[0, 78], [1.5, 76], [2.75, 74]]]
 ];
+
+const blossomScore = [
+  [[53, 60, 65], [[0, 77], [1, 79], [1.5, 81], [2.5, 84]]],
+  [[57, 64, 69], [[0, 84], [1.5, 81], [2, 79]]],
+  [[58, 65, 69], [[0, 77], [.5, 74], [1.5, 77], [2, 81]]],
+  [[55, 62, 69], [[0, 79], [1, 74], [2.5, 76]]],
+  [[53, 60, 69], [[0, 77], [1, 81], [1.5, 84], [2.5, 88]]],
+  [[57, 64, 72], [[0, 86], [1, 84], [2, 81]]],
+  [[58, 65, 72], [[0, 79], [1, 81], [2, 77]]],
+  [[60, 67, 74], [[.5, 76], [1.5, 79], [2.5, 77]]]
+];
+const jungleScore = [
+  [[45, 57, 60, 64], [[.75, 69], [1.5, 72], [2.75, 74], [3.5, 72]]],
+  [[43, 55, 62, 65], [[.5, 67], [1.75, 69], [3, 65]]],
+  [[41, 53, 60, 64], [[0, 64], [1.25, 69], [1.75, 72], [3.25, 76]]],
+  [[40, 52, 59, 62], [[.75, 74], [2, 71], [3.5, 67]]],
+  [[45, 57, 60, 64], [[.5, 69], [1.25, 74], [2, 76], [3.5, 79]]],
+  [[47, 59, 62, 65], [[0, 77], [1.25, 74], [2.75, 71]]],
+  [[43, 55, 62, 69], [[.75, 74], [1.5, 72], [2.75, 69]]],
+  [[40, 52, 59, 64], [[.5, 67], [1.75, 64], [3, 69]]]
+];
+const desertScore = [
+  [[45, 52, 57, 64, 67], [[0, 69], [1, 70], [1.5, 69], [3.5, 64]]],
+  [[46, 53, 58, 65, 69], [[.5, 65], [2, 70], [4, 72]]],
+  [[43, 50, 55, 62, 65], [[0, 74], [2.5, 72], [3.5, 70]]],
+  [[40, 52, 56, 62, 65], [[.5, 68], [2.5, 65], [4, 64]]],
+  [[45, 52, 57, 60, 64], [[0, 69], [1.5, 72], [2, 74], [3.5, 76]]],
+  [[46, 53, 58, 65, 69], [[0, 77], [1.5, 76], [3.5, 72]]],
+  [[47, 53, 59, 62, 65], [[.5, 74], [2, 70], [4, 68]]],
+  [[40, 52, 56, 62, 67], [[0, 64], [2, 68], [3.5, 69]]]
+];
+const frostveilScore = [
+  [[47, 54, 61, 66], [[.5, 78], [2.5, 85]]],
+  [[43, 55, 62, 69], [[0, 83], [2, 78]]],
+  [[50, 57, 64, 69], [[1, 76], [3, 81]]],
+  [[45, 52, 59, 64], [[.5, 76], [2.25, 73]]],
+  [[47, 54, 61, 66], [[0, 78], [2, 86], [3.5, 85]]],
+  [[43, 55, 62, 66], [[.5, 83], [2.5, 78]]],
+  [[40, 52, 59, 66], [[0, 76], [2, 81]]],
+  [[42, 54, 61, 66], [[1, 78], [3, 73]]]
+];
+
 const beat = 60 / 86;
 const habitatSounds = {
   meadow: { wind: 540, swell: .16, transpose: 0, pace: 1, calls: [88, 91, 86, 89], interval: 1 },
   glasswater: { wind: 320, swell: .35, transpose: 2, pace: 1.12, calls: [79, 85, 81, 83], interval: 1.05 },
   frostpine: { wind: 940, swell: .12, transpose: 5, pace: 1.27, calls: [91, 95, 90, 93], interval: 1.45 },
-  cinderbloom: { wind: 180, swell: .21, transpose: -7, pace: 1.18, calls: [60, 67, 63, 68], interval: 1.38 }
+  cinderbloom: { wind: 180, swell: .21, transpose: -7, pace: 1.18, calls: [60, 67, 63, 68], interval: 1.38 },
+  'blossom-gardens': { score: blossomScore, beats: 3, pace: .91, pluck: .58, lead: .68, harmonic: 12,
+    wind: 675, swell: .24, width: .62, calls: [91, 88, 93, 89], interval: .82, call: [.14, .17, 5, 2] },
+  'emerald-jungle': { score: jungleScore, beats: 4, pace: .84, pluck: .49, bass: 'triangle', lead: .77, harmonic: 7,
+    wind: 285, swell: .37, width: .33, calls: [73, 81, 77, 85], interval: .63, call: [.25, .28, 7, -4] },
+  'amber-desert': { score: desertScore, beats: 5, pace: 1.06, pluck: .64, bass: 'triangle', lead: 1.26, harmonic: 19,
+    wind: 790, swell: .11, width: .38, calls: [57, 60, 62, 55], interval: 1.45, call: [.42, .46, -2, -4] },
+  'frostveil-mountains': { score: frostveilScore, beats: 4, pace: 1.19, pluck: 1.36, lead: 1.68, harmonic: 12,
+    wind: 1260, swell: .085, width: .81, calls: [86, 88, 90, 83], interval: 1.64, call: [.29, .33, 2, -5] }
 };
 const cueNotes = {
   ui: { channel: "ui", gap: .05, notes: [74], length: .10, gain: .12 },
@@ -135,7 +185,7 @@ export function createSound() {
     windFilter = context.createBiquadFilter();
     windFilter.type = "bandpass";
     windFilter.frequency.value = habitat.wind;
-    windFilter.Q.value = .47;
+    windFilter.Q.value = habitat.width ?? .47;
     const air = context.createGain();
     air.gain.value = .065;
     windSwell = context.createOscillator();
@@ -152,9 +202,12 @@ export function createSound() {
     const next = Object.hasOwn(habitatSounds, id) ? habitatSounds[id] : habitatSounds.meadow;
     if (next === habitat || disposed) return;
     habitat = next;
+    measure = 0;
+    bird = 0;
     nextBird = undefined;
     if (windFilter) {
       windFilter.frequency.setTargetAtTime(habitat.wind, context.currentTime, .45);
+      windFilter.Q.setTargetAtTime(habitat.width ?? .47, context.currentTime, .45);
       windSwell.frequency.setTargetAtTime(habitat.swell, context.currentTime, .45);
     }
   }
@@ -164,17 +217,20 @@ export function createSound() {
     if (channelEnabled("music")) {
       if (nextMeasure === undefined || nextMeasure < now - .24) nextMeasure = now + .05;
       if (nextMeasure < now + .22) {
-        const [arpeggio, melody] = meadowScore[measure];
+        const score = habitat.score ?? meadowScore;
+        const [arpeggio, melody] = score[measure];
         const start = Math.max(nextMeasure, now + .008);
         const regionalBeat = beat * habitat.pace;
-        arpeggio.forEach((pitch, step) => tone(buses.music, pitch + habitat.transpose, start + step * regionalBeat, 1.22, step ? .08 : .11));
+        const transpose = habitat.transpose ?? 0;
+        arpeggio.forEach((pitch, step) => tone(buses.music, pitch + transpose, start + step * regionalBeat,
+          habitat.pluck ?? 1.22, step ? .08 : .11, habitat.bass));
         melody.forEach(([step, pitch]) => {
           const at = start + step * regionalBeat;
-          tone(buses.music, pitch + habitat.transpose, at, 1.05, .085);
-          tone(buses.music, pitch + habitat.transpose + 12, at, .22, .013);
+          tone(buses.music, pitch + transpose, at, habitat.lead ?? 1.05, .085);
+          tone(buses.music, pitch + transpose + (habitat.harmonic ?? 12), at, .22, .013);
         });
-        measure = (measure + 1) % meadowScore.length;
-        nextMeasure = start + 4 * regionalBeat;
+        measure = (measure + 1) % score.length;
+        nextMeasure = start + (habitat.beats ?? 4) * regionalBeat;
       }
     } else nextMeasure = undefined;
 
@@ -183,8 +239,9 @@ export function createSound() {
       if (nextBird < now + .15) {
         const at = Math.max(nextBird, now + .025);
         const pitch = habitat.calls[bird];
-        tone(buses.ambient, pitch, at, .19, .028, "sine", pitch + 4);
-        tone(buses.ambient, pitch + 1, at + .22, .17, .021, "sine", pitch - 3);
+        const [duration, gap, rise, fall] = habitat.call ?? [.19, .22, 4, -3];
+        tone(buses.ambient, pitch, at, duration, .028, "sine", pitch + rise);
+        tone(buses.ambient, pitch + 1, at + gap, duration - .02, .021, "sine", pitch + fall);
         nextBird = at + [8.4, 12.1, 7.6, 10.9][bird] * habitat.interval;
         bird = (bird + 1) % 4;
       }

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261123-4';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-1';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
@@ -12,6 +12,22 @@ const formations = {
   'pearl-stone': { height: .69, width: 1.21, lean: .53, stone: '#8c7387' },
   'rime-heart': { height: 1.40, width: .81, lean: .72, stone: '#57738a' },
   'cinder-geode': { height: 1.06, width: 1.09, lean: 1.4, stone: '#51354f' }
+};
+const regionalFormations = {
+  petals: { height: .78, width: 1.0, lean: 1.3, stone: '#886a79',
+    shards: [[.42, 1.20, -.05, 0, 0], ...Array.from({ length: 6 }, (_, index) => {
+      const angle = index * turn / 6;
+      return [.26, .66, .18, Math.cos(angle) * .36, Math.sin(angle) * .36];
+    })] },
+  growth: { height: 1.05, width: 1.04, lean: 1.26, stone: '#4c6e65',
+    shards: [[.36, 1.52, -.28, -.22, -.24], [.30, 1.23, .24, .3, -.22],
+      [.33, 1.37, -.12, .02, .36], [.18, .63, -.26, -.5, .15], [.18, .58, .19, .51, .13]] },
+  needle: { height: 1.12, width: .83, lean: 1.35, stone: '#90664f',
+    shards: [[.30, 1.72, .30, -.27, 0], [.31, 1.88, .33, .25, -.21],
+      [.16, .73, .23, .40, .28], [.26, 1.05, .31, -.46, .25]] },
+  pinnacle: { height: 1.30, width: 1.06, lean: .71, stone: '#637994',
+    shards: [[.42, 1.54, -.11, 0, 0], [.21, 1.09, -.15, -.42, .29],
+      [.25, 1.12, .10, .38, -.29], [.18, .95, -.03, -.37, -.35], [.20, .89, .16, .41, .31]] }
 };
 
 function prism(radii, offset) {
@@ -44,7 +60,8 @@ function prism(radii, offset) {
 }
 
 function clusterGeometry(color, light, formation) {
-  const chunks = [
+  const chunks = formation?.shards?.map(([width, height, lean, x, z], index) =>
+    ({ shape: [width, height, lean], x, z, spin: index * .42 })) || [
     { shape: [.39, 1.52, -.10], spin: .04, x: 0, z: 0 },
     { shape: [.25, .94, -.23], spin: .36, x: -.32, z: .18 },
     { shape: [.27, 1.12, .23], spin: .24, x: .37, z: -.17 },
@@ -111,7 +128,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   function texture(state) {
     const family = families.get(state.familyId);
     const rare = styles[state.specialTier];
-    const formation = formations[state.familyId];
+    const formation = formations[state.familyId] || regionalFormations[family?.shape];
     return {
       color: rare?.color || family?.color || '#bc8b75', light: rare?.light || family?.glow || '#ffd4ab',
       name: rare ? `${rare.name} ${family?.label || 'crystal'}` : family?.label || 'Meadow crystal',

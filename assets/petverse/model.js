@@ -1,10 +1,12 @@
-import { canEnterBiome, EXPEDITION_BIOMES, expeditionEggAt, WORLD_EXTENT } from './biomes.js?v=20261124-1';
-import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261124-1';
+import { canEnterBiome, EXPEDITION_BIOMES, expeditionEggAt, OVERWORLD_BIOMES, OVERWORLD_SURVEYS,
+  TRAVEL_BIOMES, WORLD_EXTENT } from './biomes.js?v=20261202-1';
+import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261202-1';
 import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, GENERATOR_UPGRADES,
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261124-1';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
+import { OVERWORLD_EGGS, OVERWORLD_HABITATS, OVERWORLD_PETS } from './overworld-pets.js?v=20261202-1';
 
-export { BESTIARY_HABITATS, PET_RARITIES };
+export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES };
 
 export const SAVE_VERSION = 1;
 export const WORLD_LIMIT = WORLD_EXTENT;
@@ -60,7 +62,7 @@ const classicPets = frozenCatalog([
   { id: 'embercoil', name: 'Embercoil', rarity: 'mythic', power: 175, color: '#562e63', accent: '#ffc747', shape: 'dragon', generation: 3, biomeId: 'cinderbloom' }
 ].map(pet => ({ generation: 1, ...pet })));
 
-export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS]);
+export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS, ...OVERWORLD_PETS]);
 
 export const GENERATIONS = frozenCatalog([
   { id: 1, name: 'Meadow', rebirths: 0, description: 'Collect woodland and shoreline companions from Sunstep Meadow and Glasswater Coast.' },
@@ -93,7 +95,8 @@ export const EGGS = frozenCatalog([
     return { id, biomeId, level, generation: rebirths + 1, ...details,
       pool: weightedPool(classicPets.filter(pet => pet.biomeId === biomeId), weights) };
   }),
-  ...BESTIARY_EGGS
+  ...BESTIARY_EGGS,
+  ...OVERWORLD_EGGS
 ].map(egg => ({ generation: 1, ...egg })));
 
 export const VARIANTS = frozenCatalog([
@@ -172,7 +175,10 @@ const validDropKey = /^drop-[1-9]\d{0,11}$/;
 const statsKeys = ['eggsHatched', 'sunbeamsSpent', 'resourcesCollected', 'shinies', 'rareVariants',
   'goldEarned', 'crystalsDestroyed', 'specialCrystalsDestroyed', 'fusions', 'assignedAreas', 'crankGold'];
 const variantScores = { shiny: 18, metallic: 30, gold: 48, diamond: 70, obsidian: 100, titanium: 140, mythic: 200, giant: 250 };
-const collectionBonuses = { glasswater: [30, 90], frostpine: [50, 150], cinderbloom: [80, 240] };
+const collectionBonuses = { glasswater: [30, 90], frostpine: [50, 150], cinderbloom: [80, 240],
+  'blossom-gardens': [20, 65], 'emerald-jungle': [35, 115], 'amber-desert': [50, 165], 'frostveil-mountains': [70, 215] };
+const originalBiomes = new Set(EXPEDITION_BIOMES.map(area => area.id));
+const surveyById = byId(OVERWORLD_SURVEYS);
 const bestiaryEggsById = byId(BESTIARY_EGGS);
 const bestiaryFullSetBonus = egg => 60 + egg.level * 8;
 const fusionTiers = { normal: 'shiny', shiny: 'metallic', metallic: 'gold', gold: 'diamond', diamond: 'obsidian',
@@ -212,13 +218,22 @@ export const ACHIEVEMENTS = frozenCatalog([
   { id: 'frost-complete', name: 'Snowline Field Guide', description: 'Discover all five pets from Frostpine Reach.', source: 'frostpineSpecies', target: 5, reward: 6, points: 80 },
   { id: 'cinder-complete', name: 'Caldera Field Guide', description: 'Discover all five pets from Cinderbloom Basin.', source: 'cinderbloomSpecies', target: 5, reward: 8, points: 105 },
   { id: 'expedition-complete', name: 'Grand Expedition', description: 'Complete all three expedition collections.', source: 'biomesCompleted', target: 3, reward: 12, points: 150 },
+  ...OVERWORLD_BIOMES.map(({ id, achievementId, label, eggId }, index) => ({
+    id: achievementId, name: label + ' Field Guide', description: 'Discover every species from the ' +
+      eggById.get(eggId).name + '.', source: id + 'Species', target: eggById.get(eggId).pool.length,
+    reward: 4 + index * 2, points: 55 + index * 25
+  })),
+  { id: 'overworld-complete', name: 'Overworld Collector', description: 'Complete the Meadow Field Guide and all four Overworld egg collections.',
+    source: 'overworldAreasCompleted', target: OVERWORLD_BIOMES.length + 1, reward: 20, points: 230 },
+  { id: 'overworld-surveyor', name: 'Overworld Surveyor', description: 'Survey all four regional landmarks.',
+    source: 'overworldSurveys', target: OVERWORLD_SURVEYS.length, reward: 8, points: 120 },
   { id: 'collection-five-hundred', name: 'Collector’s Notebook', description: 'Reach 500 collection points.', source: 'collectionScore', target: 500, reward: 3, points: 30 },
   { id: 'collection-twelve-hundred', name: 'Collector’s Field Guide', description: 'Reach 1,200 collection points.', source: 'collectionScore', target: 1_200, reward: 6, points: 60 },
   { id: 'collection-twenty-four-hundred', name: 'Collector’s Atlas', description: 'Reach 2,400 collection points.', source: 'collectionScore', target: 2_400, reward: 10, points: 100 },
   { id: 'bestiary-fifty', name: 'Fifty Familiar Faces', description: 'Discover 50 different species.', source: 'uniquePets', target: 50, reward: 5, points: 65 },
   { id: 'bestiary-century', name: 'One Hundred Companions', description: 'Discover 100 different species.', source: 'uniquePets', target: 100, reward: 10, points: 100 },
   { id: 'bestiary-midpoint', name: 'The Living Library', description: 'Discover 250 different species.', source: 'uniquePets', target: 250, reward: 20, points: 180 },
-  { id: 'bestiary-complete', name: 'The Complete Bestiary', description: 'Discover all 500 species.', source: 'uniquePets', target: 500, reward: 40, points: 400 },
+  { id: 'bestiary-complete', name: 'The Complete Bestiary', description: 'Discover all 500 species from the original Bestiary.', source: 'originalSpecies', target: 500, reward: 40, points: 400 },
   { id: 'bestiary-full-clutch', name: 'A Complete Clutch', description: 'Discover every species in one Bestiary egg.', source: 'bestiaryEggsCompleted', target: 1, reward: 5, points: 50 },
   ...GENERATOR_ACHIEVEMENTS
 ]);
@@ -287,6 +302,7 @@ export function createProgress() {
     generator: createGeneratorProgress(),
     stats: Object.fromEntries(statsKeys.map(key => [key, 0])),
     achievements: [],
+    surveyed: [],
     nodeReadyAt: {},
     drops: [],
     magnetBusyUntil: [],
@@ -328,7 +344,7 @@ export function petCombatStats(pet, progress) {
   const species = petById.get(pet?.speciesId);
   if (!species) return { damage: 0, attackRate: 0, moveSpeed: 0, farmingPower: 0 };
   const upgrades = progress?.upgrades || {};
-  const [rate, speed] = shapeCombat[species.shape] || [1.13, 6.7];
+  const [rate, speed] = shapeCombat[species.shape] || [species.attackRate ?? 1.13, species.movementSpeed ?? 6.7];
   const role = PET_COMBAT_ROLES[species.combatRole] || PET_COMBAT_ROLES.balanced;
   const heavy = pet.variant === 'titanium' || pet.variant === 'giant';
   const damage = Math.round(petPower(pet) * role.damage * (1 + (upgrades.petDamage || 0) * .18));
@@ -399,7 +415,7 @@ export function rebirthPlan(progress) {
 
 function scoreCollection(progress) {
   const species = new Set(progress.discovered);
-  const regions = new Map(EXPEDITION_BIOMES.map(({ id, label, eggId }) => [id, {
+  const regions = new Map(TRAVEL_BIOMES.map(({ id, label, eggId }) => [id, {
     id, label, eggId, discovered: 0, total: eggById.get(eggId).pool.length, points: 0,
     bonus: 0, possibleBonus: collectionBonuses[id][1]
   }]));
@@ -438,13 +454,21 @@ function scoreCollection(progress) {
   }
   const collections = [...regions.values()];
   let expeditionBonus = 0;
+  let overworldBonus = 0;
   let biomesCompleted = 0;
+  let overworldAreasCompleted = Number(meadowSpecies >= 20);
+  let overworldSpecies = 0;
   for (const region of collections) {
     if (region.discovered === region.total) {
       region.bonus = region.possibleBonus;
-      biomesCompleted++;
+      if (originalBiomes.has(region.id)) biomesCompleted++;
+      else overworldAreasCompleted++;
     } else if (region.discovered >= 3) region.bonus = collectionBonuses[region.id][0];
-    expeditionBonus += region.bonus;
+    if (originalBiomes.has(region.id)) expeditionBonus += region.bonus;
+    else {
+      overworldSpecies += region.discovered;
+      overworldBonus += region.bonus;
+    }
   }
   const counts = Object.fromEntries(collections.map(region => [`${region.id}Species`, region.discovered]));
   const habitatCollections = new Map(BESTIARY_HABITATS.map(({ id, label }) => [id, {
@@ -468,13 +492,18 @@ function scoreCollection(progress) {
     bestiaryEggsCompleted += Number(complete);
   }
   return { collections, bestiary: [...habitatCollections.values()],
-    metrics: { collectionScore: discoveryPoints + expeditionBonus + bestiaryBonus, discoveryPoints, expeditionBonus,
+    metrics: { collectionScore: discoveryPoints + expeditionBonus + overworldBonus + bestiaryBonus, discoveryPoints, expeditionBonus,
       bestiaryBonus, bestiarySpecies, bestiaryEggsCompleted, biomesCompleted, uniquePets,
+      originalSpecies: uniquePets - overworldSpecies, overworldBonus, overworldSpecies, overworldAreasCompleted,
       meadowSpecies, emberSpecies, ...counts, ...variants } };
 }
 
 export function expeditionCollections(progress) {
-  return scoreCollection(progress).collections;
+  return scoreCollection(progress).collections.filter(region => originalBiomes.has(region.id));
+}
+
+export function overworldCollections(progress) {
+  return scoreCollection(progress).collections.filter(region => !originalBiomes.has(region.id));
 }
 
 export function bestiaryCollections(progress) {
@@ -495,11 +524,11 @@ function trackedMetrics(progress) {
     generatorHatches: generator.hatches || 0, rebirthGeneratorHatches: generator.rebirthHatches || 0,
     generatorUpgradeRanks: GENERATOR_UPGRADES.reduce((sum, item) => sum + (progress.upgrades[item.id] || 0), 0),
     generatorTier: generatorPlan(progress).tier,
-    magnetRange: progress.upgrades.magnetRange || 0 };
+    magnetRange: progress.upgrades.magnetRange || 0, overworldSurveys: (progress.surveyed || []).length };
 }
 
 export function collectionMetrics(progress) {
-  const { meadowSpecies, emberSpecies, magnetRange, ...publicMetrics } = trackedMetrics(progress);
+  const { meadowSpecies, emberSpecies, originalSpecies, magnetRange, ...publicMetrics } = trackedMetrics(progress);
   const achievementPoints = ACHIEVEMENTS.reduce((sum, achievement) =>
     sum + ((progress.achievements || []).includes(achievement.id) ? achievement.points : 0), 0);
   return { ...publicMetrics, achievementPoints };
@@ -559,6 +588,9 @@ function restoreDrops(progress, value, now) {
 export function restoreProgress(value, { now = Date.now() } = {}) {
   if (!value || value.version !== SAVE_VERSION || !Array.isArray(value.inventory)) return createProgress();
   const progress = createProgress();
+  if (Array.isArray(value.surveyed)) {
+    progress.surveyed = OVERWORLD_SURVEYS.filter(item => value.surveyed.includes(item.id)).map(item => item.id);
+  }
   progress.wallet = { sunbeams: integer(value.wallet?.sunbeams), crystals: integer(value.wallet?.crystals),
     ascension: integer(value.wallet?.ascension) };
   progress.xp = integer(value.xp);
@@ -649,6 +681,8 @@ const messages = {
   'insufficient-crystals': 'Collect more crystals first.',
   'insufficient-ascension': 'Earn more Ascension Crystals first.',
   'unknown-node': 'This resource is unavailable.',
+  'landmark-out-of-range': 'Move closer to an unlocked landmark to survey it.',
+  'landmark-recorded': 'You already surveyed this landmark.',
   'resource-out-of-range': 'Move closer to the resource.',
   'node-cooldown': 'This resource is regrowing.',
   'magnet-pending': 'Collect the pending resource reward first.',
@@ -812,6 +846,18 @@ function validPosition(position) {
 
 function withinRange(position, target, distance) {
   return validPosition(position) && Math.hypot(position.x - target.x, position.z - target.z) <= distance;
+}
+
+function surveyLandmark(progress, id, position) {
+  const landmark = surveyById.get(id);
+  if (!landmark || !canEnterBiome(progress, landmark.areaId) || !withinRange(position, landmark, landmark.radius)) {
+    return failure(progress, 'landmark-out-of-range');
+  }
+  const surveyed = progress.surveyed || [];
+  if (surveyed.includes(id)) return failure(progress, 'landmark-recorded');
+  const wallet = { ...progress.wallet, crystals: addNumber(progress.wallet.crystals, landmark.crystals) };
+  return { progress: { ...progress, surveyed: [...surveyed, id], wallet },
+    event: { type: 'landmark-surveyed', id, name: landmark.label, crystals: landmark.crystals } };
 }
 
 function gather(progress, action, now, position) {
@@ -1062,6 +1108,7 @@ export function applyAction(progress, action, { now = Date.now(), random = Math.
     case 'hatch': return hatch(progress, { ...action, mode: action.mode === 'auto' ? 'auto' : 'manual' }, timestamp(now), random, position);
     case 'gather': return gather(progress, action, timestamp(now), position);
     case 'collect': return collect(progress, action.dropId, timestamp(now), position, { cranking });
+    case 'survey-landmark': return surveyLandmark(progress, action.id, position);
     case 'farm-settings':
     case 'assign-farm-here': return farmAction(progress, action, position);
     case 'generatorSelect': {

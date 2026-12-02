@@ -1,4 +1,4 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261123-4";
+import { WORLD_EXTENT } from "./biomes.js?v=20261202-1";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -13,7 +13,8 @@ const tradeStates = new Set(["invited", "open", "closed"]);
 const roomSteps = new Set(["regenerate", "close"]);
 const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
-const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim"]);
+const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
+  "survey-landmark"]);
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);

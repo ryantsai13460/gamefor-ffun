@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXPEDITION_BIOMES } from '../assets/petverse/biomes.js';
+import { EXPEDITION_BIOMES, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { GENERATOR_SITE, generatorEggCost } from '../assets/petverse/generator.js';
 import { achievementStatus, applyAction, BESTIARY_HABITATS, bestiaryCollections, collectionMetrics, createProgress, EGGS,
-  exchangePets, expeditionCollections, hatchOdds, petCombatStats, PET_RARITIES, PETS, progression,
+  exchangePets, expeditionCollections, hatchOdds, overworldCollections, petCombatStats, PET_RARITIES, PETS, progression,
   restoreProgress, SPAWN, UPGRADES } from '../assets/petverse/model.js';
 
 const eggs = EGGS.filter(egg => egg.bestiary);
 const speciesById = new Map(PETS.map(species => [species.id, species]));
-const positionFor = egg => EXPEDITION_BIOMES.find(biome => biome.id === egg.biomeId)?.egg || SPAWN;
+const positionFor = egg => TRAVEL_BIOMES.find(biome => biome.id === egg.biomeId)?.egg || SPAWN;
 const newTiers = ['exalted', 'celestial', 'ethereal', 'primordial'];
 
 function readyExplorer(level = 80, rebirths = 2) {
@@ -52,7 +52,7 @@ test('each new rarity has exact positive draw weight from the actual pet pool an
   assert.ok(collectionMetrics(primordial.progress).collectionScore > collectionMetrics(common.progress).collectionScore);
 });
 
-test('the expanded habitat can earn, own, and restore all 500 species', () => {
+test('the expanded habitat can earn, own, and restore all 520 species', () => {
   let progress = readyExplorer();
   progress.settings.autoEquip = false;
   const purchases = UPGRADES.filter(upgrade => ['capacity', 'habitatAnnex'].includes(upgrade.id));
@@ -79,21 +79,26 @@ test('the expanded habitat can earn, own, and restore all 500 species', () => {
     }
   }
   const restored = restoreProgress(JSON.parse(JSON.stringify(progress)));
-  assert.equal(restored.inventory.length, 500);
-  assert.equal(restored.discovered.length, 500);
+  assert.equal(restored.inventory.length, 520);
+  assert.equal(restored.discovered.length, 520);
   assert.equal(restored.wallet.sunbeams, gold - spent);
-  assert.equal(restored.variantDiscoveries.length, 500);
+  assert.equal(restored.variantDiscoveries.length, 520);
   assert.equal(progression(restored).capacity, 532);
   const habitats = bestiaryCollections(restored);
   assert.equal(habitats.length, BESTIARY_HABITATS.length);
   assert.ok(habitats.every(habitat => habitat.discovered === habitat.total &&
     habitat.completeEggs === habitat.totalEggs && habitat.bonus === habitat.possibleBonus));
   assert.ok(expeditionCollections(restored).every(region => region.total === 5 && region.discovered === 5));
+  assert.equal(overworldCollections(restored).length, 4);
+  assert.ok(overworldCollections(restored).every(region => region.total === 5 && region.discovered === 5));
   const scores = collectionMetrics(restored);
   assert.equal(scores.bestiarySpecies, 460);
   assert.equal(scores.bestiaryEggsCompleted, 20);
   assert.equal(scores.expeditionBonus, 480);
-  assert.equal(scores.collectionScore, scores.discoveryPoints + scores.bestiaryBonus + scores.expeditionBonus);
+  assert.equal(scores.overworldSpecies, 20);
+  assert.equal(scores.overworldAreasCompleted, 5);
+  assert.equal(scores.overworldBonus, 560);
+  assert.equal(scores.collectionScore, scores.discoveryPoints + scores.bestiaryBonus + scores.expeditionBonus + scores.overworldBonus);
   assert.equal(achievementStatus(restored).find(achievement => achievement.id === 'bestiary-complete').isReady, true);
 });
 
