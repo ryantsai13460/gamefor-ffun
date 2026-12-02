@@ -2682,6 +2682,7 @@ function tickFarming() {
   const elapsed = now - (previousFarmTick || now);
   previousFarmTick = now;
   if (!worldReady || document.hidden || connecting || restartStage || restartDialog?.open || restartCommitted || labDialog?.open || loadingLab) return;
+  if (!previousSave && (openingDialog?.open || loadingOpening)) return;
   if (crankActive && prefs.workshop.generatorSounds && now >= crankSoundAt) {
     sound.play('crank');
     crankSoundAt = now + 760;

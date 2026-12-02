@@ -52,11 +52,12 @@ test('a new adventure keeps the migrated save, tutorial, and confirmed delete is
   await expect(confirmation).toContainText('pets, Gold, quests, and upgrades');
   await action(confirmation, 'Cancel').press('Enter');
   await expect(confirmation).toHaveCount(0);
-  await expect.poll(async () => (await getSaved()).slots.length).toBe(2);
+  expect((await getSaved()).slots.length).toBe(2);
   await action(game, 'Delete Adventure 2').press('Enter');
   await action(confirmation, 'Permanently delete adventure').press('Enter');
+  await expect(confirmation).toHaveCount(0);
   await expect(game.getByText('Adventure 2', { exact: true })).toHaveCount(0);
-  await expect.poll(async () => (await getSaved()).slots.map(slot => slot.id)).toEqual([1]);
+  expect((await getSaved()).slots.map(slot => slot.id)).toEqual([1]);
 
   await action(game, 'Reset Settings Only').press('Enter');
   await action(game.getByRole('dialog'), 'Restore defaults').press('Enter');

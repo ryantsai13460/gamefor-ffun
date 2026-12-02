@@ -116,7 +116,9 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
   expect(red).toBeGreaterThan(green + 25);
   expect(red).toBeGreaterThan(blue + 25);
   await phrase.fill('RESTART');
-  await info.attach('typed restart confirmation', { body: await confirmation.screenshot(), contentType: 'image/png' });
+  const confirmationImage = info.outputPath('restart-confirmation.png');
+  await confirmation.screenshot({ path: confirmationImage });
+  await info.attach('typed restart confirmation', { path: confirmationImage, contentType: 'image/png' });
   await confirm.press('Enter');
 
   const movie = game.getByRole('dialog', { name: 'The Fractured Wayline' });
@@ -165,6 +167,9 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
   expect(canEnterBiome(restored, 'blossom-gardens')).toBe(false);
   await action(lab, 'Return to Sunstep').press('Enter');
   await expect(game.getByText('Take your first steps', { exact: true })).toBeVisible();
+  const guideImage = info.outputPath('restarted-adventure.png');
+  await game.locator('.pv-story-hud').screenshot({ path: guideImage });
+  await info.attach('new guided adventure', { path: guideImage, contentType: 'image/png' });
   await expect(action(game, 'Open Leaderboards')).toBeVisible();
   await action(game, 'Open Leaderboards').press('Enter');
   await game.getByLabel('Ranking', { exact: true }).selectOption('eggsHatched');
@@ -174,5 +179,4 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
   expect(final[1]).toMatchObject(prefs);
   expect(final[2]).toEqual(arcade);
   expect(final[3]).toEqual(room);
-  await info.attach('new guided adventure', { body: await gameRoot.screenshot(), contentType: 'image/png' });
 });
