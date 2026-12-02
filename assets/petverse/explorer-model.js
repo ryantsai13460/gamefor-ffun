@@ -59,9 +59,9 @@ function pivot(parent, x, y, z) {
   return group;
 }
 
-const fabricTextures = new WeakMap();
 function threadNormal(kit) {
-  if (fabricTextures.has(kit)) return fabricTextures.get(kit);
+  const key = 'explorer-fabric-normal';
+  if (kit.textures.has(key)) return kit.textures.get(key);
   const size = 32;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -77,7 +77,7 @@ function threadNormal(kit) {
   texture.generateMipmaps = true;
   texture.repeat.set(2, 2);
   texture.needsUpdate = true;
-  fabricTextures.set(kit, texture);
+  kit.textures.set(key, texture);
   return texture;
 }
 
@@ -135,7 +135,7 @@ function pelvisAndPack(kit, body, palette) {
   const scarfTail = pivot(body, -.105, .645, -.14);
   mesh(scarfTail, 'box', scarf, -.047, -.072, -.075, .127, .223, .037, [.24, .57, -.28]);
   mesh(scarfTail, 'box', accent, -.064, -.162, -.104, .116, .023, .032, [.24, .57, -.28]);
-  return { scarfTail, tag };
+  return { pack, scarfTail, tag };
 }
 
 function makeHead(kit, body, palette, remote) {
@@ -282,7 +282,8 @@ function makeLegs(kit, traveler, palette) {
     for (let eyelet = 0; eyelet < 3; eyelet++) {
       mesh(leg.end, 'box', copper, 0, .019 + eyelet * .017, .141 - eyelet * .021, .100, .011, .014, [-.15, 0, .08]);
     }
-    return { ...leg, side, destination: new THREE.Vector3() };
+    return { ...leg, side, destination: new THREE.Vector3(), projected: new THREE.Vector3(),
+      foothold: new THREE.Vector3(), planted: false, contactHeading: 0 };
   });
 }
 
@@ -374,68 +375,111 @@ export function createExplorer(kit, remote = false) {
   traveler.userData.legs = legs.map(leg => leg.first);
   traveler.userData.explorerRig = {
     body, ...kitBag, ...face, arms, legs, phase: 0, activity: 0, run: 0, grip: 0, clockOffset: remote ? 1.9 : 0,
-    travelSide: 0, travelForward: 1, bootTilt: new THREE.Quaternion()
+    travelSide: 0, travelForward: 1, turn: 0, bootTilt: new THREE.Quaternion(), worldToRig: new THREE.Matrix4()
   };
   batchExplorer(traveler, kit, remote);
   animateExplorer(traveler, { reducedMotion: true });
   return traveler;
 }
 
-export function animateExplorer(traveler, { dt = 0, time = 0, distance = 0, pace = 0, side = 0, forward = 1,
-  sprinting = false, grounded = true, verticalSpeed = 0, landing = 0, crank = false, reducedMotion = false } = {}) {
+function trackBoot(leg, traveler, rig, groundAt, planted, lift) {
+  const { destination, foothold, projected } = leg;
+  projected.copy(destination).applyMatrix4(traveler.matrixWorld);
+  // A boot can rotate over a fixed contact while the body moves past it. Step up only within reachable ground.
+  if (planted && (!leg.planted || foothold.distanceToSquared(projected) > .40 ** 2)) {
+    foothold.set(projected.x, traveler.position.y + ankleHeight, projected.z);
+    leg.contactHeading = traveler.rotation.y;
+  }
+  if (!planted) foothold.copy(projected);
+  const floor = clamp(groundAt(foothold.x, foothold.z) - traveler.position.y, -.14, .16) + traveler.position.y;
+  if (planted) {
+    foothold.y = floor + ankleHeight;
+    destination.copy(foothold).applyMatrix4(rig.worldToRig);
+  } else {
+    const rise = floor - traveler.position.y;
+    destination.y = Math.max(destination.y + rise * (1 - lift), rise + ankleHeight);
+  }
+  leg.planted = planted;
+}
+
+export function animateExplorer(traveler, { dt = 0, time = 0, distance = 0, pace = 0, side = 0, forward = 1, turn: yawSpeed = 0,
+  sprinting = false, grounded = true, groundAt, airTime = .16, verticalSpeed = 0, landing = 0, crank = false, reducedMotion = false } = {}) {
   const rig = traveler.userData.explorerRig;
-  const { body, head, eyes, arms, legs, scarfTail, tag, clockOffset, bootTilt } = rig;
+  const { body, head, eyes, arms, legs, pack, scarfTail, tag, clockOffset, bootTilt } = rig;
   const animate = !reducedMotion;
   const tempo = clamp(pace, 0, 1);
-  rig.activity = animate ? damp(rig.activity, crank || !grounded ? 0 : tempo, 12, dt) : 0;
-  rig.run = animate ? damp(rig.run, Number(sprinting), 10, dt) : 0;
+  rig.activity = animate ? damp(rig.activity, crank || !grounded ? 0 : tempo, 15, dt) : 0;
+  rig.run = animate ? damp(rig.run, sprinting ? clamp((pace - .68) * 2.5, 0, 1) : 0, 11, dt) : 0;
+  rig.turn = animate && grounded && !crank ? damp(rig.turn, clamp(yawSpeed, -3.0, 3.0), 12, dt) : 0;
   rig.grip = damp(rig.grip, Number(crank), 12, dt);
-  if (distance > .00008 && !crank) {
-    rig.phase = (rig.phase + distance / (1.78 + rig.run * .55)) % 1;
+  if (animate && distance > .00008 && grounded && !crank) {
     rig.travelSide = damp(rig.travelSide, side, 14, dt);
     rig.travelForward = damp(rig.travelForward, forward, 14, dt);
   }
-  const { phase, activity, run, travelSide, travelForward } = rig;
+  const { activity, run, travelSide, travelForward } = rig;
+  const sideways = Math.abs(travelSide);
+  const backwards = Math.max(0, -travelForward);
+  const pivoting = clamp((Math.abs(rig.turn) - .5) * .36, 0, 1) * (1 - activity);
+  const stance = .58 - run * .085 + sideways * .07 + backwards * .035;
+  const stride = (1.15 + run * .25) * (1 - sideways * .19 - backwards * .12);
+  if (animate && grounded && !crank) rig.phase = (rig.phase + distance / stride + pivoting * 1.9 * dt) % 1;
+  const { phase } = rig;
   const clock = time + clockOffset;
-  const ankleSwing = activity * (.236 + run * .089);
-  const launch = animate && !grounded ? clamp(verticalSpeed / 10 + .41, .06, .9) : 0;
+  const ankleSwing = stride * stance * .5 * activity;
+  const takeoff = animate && !grounded ? 1 - clamp(airTime / .13, 0, 1) : 0;
+  const launch = animate && !grounded ? clamp(verticalSpeed / 10 + .42, .12, .94) : 0;
+  const falling = animate && !grounded ? clamp(-verticalSpeed / 6.2, 0, 1) : 0;
   const dip = animate ? Math.sin(clamp(landing / .20, 0, 1) * Math.PI) : 0;
-  const twist = Math.sin(phase * turn) * activity;
+  const twist = Math.cos(phase * turn) * activity;
   const breath = animate ? Math.sin(clock * 2.35) * .006 : 0;
-  const bodyDrop = -dip * .087 - Math.abs(twist) * .017 - launch * .035 - activity * (.022 + run * .040);
+  const standingSway = Math.sin(clock * .91) * .021 * (1 - activity) * Number(animate);
+  const bodyDrop = -dip * .093 - Math.abs(twist) * .015 - launch * .039 - activity * (.064 + run * .024);
   body.position.y = .782 + bodyDrop + breath;
-  body.rotation.set(dip * .18 + activity * run * .15 + rig.grip * .095 - launch * .15,
-    -twist * .12, twist * .052 - travelSide * activity * .057);
+  body.position.x = standingSway + twist * .024;
+  body.rotation.set(dip * .18 + activity * (run * .17 - backwards * .082) + rig.grip * .095 - launch * .14 + falling * .065,
+    -twist * (.12 - sideways * .05) + rig.turn * .035, twist * .055 - travelSide * activity * .10 - rig.turn * .035);
   head.rotation.set(-body.rotation.x * .58 + breath * 2,
-    (animate ? Math.sin(clock * .78) * .13 * (1 - activity) : 0) - body.rotation.y * .68, -body.rotation.z * .74);
+    (animate ? Math.sin(clock * .78) * .13 * (1 - activity) : 0) - body.rotation.y * .58 + rig.turn * .078,
+    -body.rotation.z * .74);
+  pack.rotation.x = activity * run * (.043 + .045 * Math.cos(phase * turn * 2));
+  pack.rotation.z = twist * .033 - rig.turn * .013;
   scarfTail.rotation.x = breath * 11 - activity * (.42 + .2 * run);
   scarfTail.rotation.z = twist * .20;
   tag.rotation.x = twist * .19 + body.rotation.x;
   const blinkTime = clock % 4.73;
   const blink = animate && blinkTime < .16 ? .13 + .87 * Math.abs(blinkTime - .08) / .08 : 1;
   for (const eye of eyes) eye.scale.y = blink;
-  if (rig.grip > .001) traveler.updateWorldMatrix(true, false);
+  if (rig.grip > .001 || groundAt) traveler.updateWorldMatrix(true, false);
+  if (groundAt) rig.worldToRig.copy(traveler.matrixWorld).invert();
 
   for (const [index, leg] of legs.entries()) {
     const cycle = (phase + index * .5) % 1;
-    const stance = .59 - run * .10;
     const step = clamp((cycle - stance) / (1 - stance), 0, 1);
     const lift = Math.sin(Math.PI * step);
     const knee = Math.sin(step * step * Math.PI);
     const footTrack = cycle < stance ? 1 - 2 * cycle / stance : -Math.cos(Math.PI * step);
+    const stanceWidth = (sideways * .069 + .038 * falling) * activity;
+    const turnStep = rig.turn * .038 * leg.side * (1 - activity) * footTrack;
+    const inContact = animate && activity + pivoting > .22 && cycle < stance && grounded && !crank && !dip;
     leg.first.position.y = .757 + bodyDrop;
-    leg.destination.set(leg.first.position.x + footTrack * travelSide * ankleSwing * .72,
-      ankleHeight + lift * activity * (.12 + run * .06) + launch * (index ? .08 : .23),
-      footTrack * travelForward * ankleSwing + launch * (index ? -.07 : .17));
+    leg.destination.set(leg.first.position.x + leg.side * stanceWidth + footTrack * travelSide * ankleSwing,
+      ankleHeight + lift * (activity * (.133 + run * .065 - backwards * .028) + pivoting * .09) + launch * (index ? .09 : .24)
+        + takeoff * (index ? .05 : -.025) - falling * (index ? .016 : -.025),
+      footTrack * travelForward * ankleSwing + launch * (index ? -.092 : .16) + turnStep - falling * .11);
+    if (grounded && groundAt && animate) trackBoot(leg, traveler, rig, groundAt, inContact, lift);
+    else leg.planted = false;
     settleLimb(leg, leg.destination, ahead);
-    leg.end.quaternion.multiply(bootTilt.setFromAxisAngle(localUp, travelSide * activity * .18));
-    leg.end.rotateX((knee * -.16 + lift * .26) * activity + launch * .32);
+    const contactTurn = leg.contactHeading - traveler.rotation.y;
+    const yaw = leg.planted ? clamp(Math.atan2(Math.sin(contactTurn), Math.cos(contactTurn)), -.28, .28) : travelSide * activity * .20;
+    leg.end.quaternion.multiply(bootTilt.setFromAxisAngle(localUp, yaw));
+    leg.end.rotateX((knee * -.14 + lift * .25) * activity + launch * .34 - falling * .19);
   }
 
   for (const arm of arms) {
     const counter = twist * arm.side;
-    arm.destination.set(arm.side * (.369 + launch * .060), -.024 + (1 - Math.abs(counter)) * run * activity * .060,
-      .044 + counter * (.136 + run * .078) + launch * .18);
+    arm.destination.set(arm.side * (.369 + launch * .05 + falling * .10 + sideways * activity * .048) - counter * travelSide * .063,
+      -.024 + (1 - Math.abs(counter)) * run * activity * .085 + falling * .075,
+      .044 + counter * travelForward * (.148 + run * .085) + launch * .18 + falling * .077);
     if (rig.grip > .001) {
       arm.softGrip.copy(arm.hand.position);
       // The workshop supplies an actor-local target; the shoulder is part of the upper body.

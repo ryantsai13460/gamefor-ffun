@@ -233,23 +233,26 @@ export const featuredModels = Object.freeze({
   flintowl: flintOwl
 });
 
-export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration }) {
+export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration,
+  pace, travel, turn = 0, scale = 1, greeting = 0 }) {
   const movement = reducedMotion ? 0 : clamp(activity, 0, 1);
   const flight = rig.motion === 'swoop';
-  const beat = time * (flight ? 6.3 : 10.7) + phase;
+  const locomotion = THREE.MathUtils.smoothstep(pace ?? activity * 5, 3.5, 6.5);
+  const beat = flight || travel === undefined ? time * (flight ? 6.3 : 10.7) + phase : travel * 7.4 / scale;
   const strike = reducedMotion || strikeAge < 0 || strikeAge >= .36 ? 0 : Math.sin(Math.PI * strikeAge / .36);
   const idle = reducedMotion ? 0 : Math.sin(time * 2.55 + phase);
   const leap = rig.motion === 'pounce' ? .36 : .12;
+  const acknowledge = reducedMotion ? 0 : greeting;
   rig.body.position.y = reducedMotion ? 0 : flight ?
     Math.max(0, (working ? .045 : .082) + Math.sin(beat) * .036 + movement * .146 + strike * .048) :
-    Math.abs(Math.sin(beat)) * movement * .041 + leap * strike;
+    Math.abs(Math.sin(beat)) * movement * (.025 + .027 * locomotion) + leap * strike;
   rig.body.rotation.x = reducedMotion ? 0 : strike * (rig.motion === 'pounce' ? .25 : rig.motion === 'paw' ? -.23 : .09);
-  rig.body.rotation.z = movement * idle * (flight ? .087 : .037) + (reducedMotion ? 0 : celebration * .075);
-  rig.head.rotation.x = idle * .052 + strike * (rig.motion === 'swoop' ? .33 : -.14);
+  rig.body.rotation.z = movement * (idle * (flight ? .087 : .037) - turn * .018) + (reducedMotion ? 0 : celebration * .075);
+  rig.head.rotation.x = idle * .052 + strike * (rig.motion === 'swoop' ? .33 : -.14) - acknowledge * .18;
   rig.head.rotation.y = idle * (.12 + (flight ? .06 : 0)) * (working ? .29 : 1);
   rig.head.rotation.z = idle * .045;
   for (const { joint, axis, phase: offset } of rig.joints || []) {
-    joint.rotation[axis] = Math.sin(beat + offset) * movement * .44 + strike * (rig.motion === 'pounce' ? -.48 : .12);
+    joint.rotation[axis] = Math.sin(beat + offset) * movement * (.33 + .22 * locomotion) + strike * (rig.motion === 'pounce' ? -.48 : .12);
   }
   rig.ears?.forEach((ear, index) => {
     const side = sides[index];
@@ -257,7 +260,7 @@ export function animateFeatured(rig, time, phase, { activity, reducedMotion, wor
     ear.rotation.x = strike * -.24 + movement * Math.sin(beat + side) * .16;
   });
   if (rig.tail) {
-    rig.tail.rotation.y = idle * .23 + movement * Math.sin(beat * .7) * .25;
+    rig.tail.rotation.y = idle * .23 + movement * Math.sin(beat * .7) * .25 + acknowledge * Math.sin(time * 14) * .40;
     rig.tail.rotation.x = .08 * idle - strike * .24;
   }
   for (const { shoulder, tip, side, rest = 0 } of rig.wings || []) {

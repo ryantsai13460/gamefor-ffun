@@ -87,3 +87,39 @@ test('articulated elbows follow rotating generator targets in actor-local space'
     kit.dispose();
   }
 });
+
+test('the boots hold ground contacts during forward, backward, sideways and sprint motion', () => {
+  const kit = createModelKit();
+  try {
+    const motions = [[0, 1, false, 5.8], [0, -1, false, 5.8], [1, 0, false, 5.8], [0, 1, true, 8.25]];
+    for (const [side, forward, sprinting, speed] of motions) {
+      const explorer = createExplorer(kit);
+      const { legs } = explorer.userData.explorerRig;
+      const previous = legs.map(() => ({ planted: false, position: new THREE.Vector3() }));
+      let contacts = 0;
+      let steps = 0;
+      const distance = speed * step;
+      for (let frame = 0; frame < 110; frame++) {
+        explorer.position.x += distance * side;
+        explorer.position.z += distance * forward;
+        animateExplorer(explorer, { dt: step, time: frame * step, distance, pace: speed / 5.8,
+          side, forward, sprinting, groundAt: () => 0 });
+        for (const [index, leg] of legs.entries()) {
+          const prior = previous[index];
+          const current = position(leg.end);
+          if (frame > 20 && prior.planted && leg.planted) {
+            contacts++;
+            assert.ok(current.distanceTo(prior.position) < .012, 'a planted boot should remain over the same spot');
+            assert.ok(Math.abs(current.y - .078) < .018);
+          }
+          if (!leg.planted && current.y > .13) steps++;
+          prior.planted = leg.planted;
+          prior.position.copy(current);
+        }
+      }
+      assert.ok(contacts > 28 && steps > 35, 'both contacts and the airborne part of the stride must animate');
+    }
+  } finally {
+    kit.dispose();
+  }
+});

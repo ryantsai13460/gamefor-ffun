@@ -366,12 +366,14 @@ export const earthModels = Object.freeze({
 });
 
 export function animateEarthCreature(rig, time, phase, { activity = 0, working = false, strikeAge = Infinity,
-  celebration = 0, attackEffects = true, reducedMotion = false } = {}) {
+  celebration = 0, attackEffects = true, reducedMotion = false, pace, travel, turn = 0, scale = 1, greeting = 0 } = {}) {
   const movement = reducedMotion ? 0 : clamp(activity, 0, 1);
   const ambient = reducedMotion ? 0 : Math.sin(time * 2.2 + phase);
   const forge = rig.gait === 'forge';
   const hart = rig.gait === 'hart';
-  const gait = time * (forge ? 8.2 : hart ? 11.4 : 10.4) + phase;
+  const gait = travel === undefined ? time * (forge ? 8.2 : hart ? 11.4 : 10.4) + phase
+    : travel * (forge ? 5.4 : hart ? 7.05 : 8.25) / scale;
+  const running = THREE.MathUtils.smoothstep(pace ?? activity * 5, 3.4, 6.2);
   const impactWindow = forge ? .43 : .32;
   const hitting = !reducedMotion && strikeAge >= 0 && strikeAge < impactWindow;
   const hit = hitting ? Math.sin(strikeAge / impactWindow * Math.PI) : 0;
@@ -379,9 +381,9 @@ export function animateEarthCreature(rig, time, phase, { activity = 0, working =
 
   rig.body.position.y = Math.abs(Math.sin(gait)) * movement * (forge ? .018 : .050) + hit * (hart ? .13 : .045) + bounce;
   rig.body.scale.y = 1 + ambient * (forge ? .007 : .013);
-  rig.body.rotation.z = ambient * movement * .025 - hit * (forge ? .078 : .035);
+  rig.body.rotation.z = (ambient * .025 - turn * .013) * movement - hit * (forge ? .078 : .035);
   rig.head.rotation.y = ambient * (working ? .038 : .12);
-  rig.head.rotation.x = ambient * .030 + hit * (forge ? .23 : -.14);
+  rig.head.rotation.x = ambient * .030 + hit * (forge ? .23 : -.14) - (reducedMotion ? 0 : greeting * .29);
   rig.tail.rotation.y = ambient * .165 + hit * -.12;
   rig.tail.rotation.x = ambient * .06;
   for (const [index, ear] of rig.ears.entries()) {
@@ -392,8 +394,8 @@ export function animateEarthCreature(rig, time, phase, { activity = 0, working =
     const cycle = gait + (side === 1 ? Math.PI : 0) + (front ? Math.PI : 0);
     const drive = Math.sin(cycle);
     const swing = front && side === 1 ? -hit * (forge ? .80 : hart ? .42 : .62) : 0;
-    hip.rotation.x = drive * movement * (forge ? .29 : .39) + swing;
-    low.rotation.x = Math.max(0, -drive) * movement * (forge ? .16 : .32) - swing * .39;
+    hip.rotation.x = drive * movement * ((forge ? .25 : .35) + running * .18) + swing;
+    low.rotation.x = Math.max(0, -drive) * movement * ((forge ? .13 : .27) + running * .15) - swing * .39;
   }
   if (rig.flywheel) rig.flywheel.rotation.y = reducedMotion ? 0 : time * 1.6 + hit * 2.4;
   if (rig.drill) {

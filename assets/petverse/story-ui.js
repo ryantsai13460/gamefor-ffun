@@ -10,7 +10,7 @@ function rewardText(reward, format = String) {
     format(reward[key]) + ' ' + { gold: 'Gold', crystals: 'Crystals', ascension: 'Ascension' }[key]).join(' · ');
 }
 
-export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpening }) {
+export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpening, onStarterLab }) {
   const root = el('aside', 'pv-story-hud');
   root.setAttribute('aria-label', 'Story and guided mode');
   root.hidden = true;
@@ -22,6 +22,8 @@ export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpe
   const choice = el('div', 'pv-story-hud-actions');
   choice.append(button('Guided Mode', () => onMode('guided'), { primary: true }), button('Free Exploration', () => onMode('free')));
   if (onOpening) choice.append(button('Watch opening', onOpening));
+  const lab = onStarterLab ? button('Meet the starters', onStarterLab) : undefined;
+  if (lab) choice.append(lab);
   const actions = el('div', 'pv-story-hud-actions');
   const journal = button('Quests', onQuests, { label: 'Open quest journal' });
   const skip = button('Skip step', onSkip);
@@ -29,9 +31,10 @@ export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpe
   root.append(copy, choice, actions);
   let signature;
 
-  function update({ showChoice, step, stepNumber, stepCount, quest, hide }) {
+  function update({ showChoice, showStarterLab, step, stepNumber, stepCount, quest, hide }) {
     root.hidden = Boolean(hide) || !showChoice && !step && !quest;
     if (root.hidden) return;
+    if (lab) lab.hidden = !showStarterLab;
     const view = showChoice ? 'welcome' : step ? 'guide' : 'quest';
     const title = showChoice ? 'Welcome to Sunstep' : step ? step.title : quest.title;
     const objective = quest?.objectives?.find(item => !item.complete);

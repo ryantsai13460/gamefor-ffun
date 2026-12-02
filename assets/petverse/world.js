@@ -2,29 +2,30 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
 import { BIOME_LIGHT } from './expedition-art.js?v=20261202-3';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-4';
-import { createMeadow } from './meadow.js?v=20261202-3';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-4';
-import { STORY_POSTS } from './story.js?v=20261202-2';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-5';
+import { createMeadow } from './meadow.js?v=20261202-5';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-5';
+import { STORY_POSTS } from './story.js?v=20261202-5';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
 import { createMineView } from './mine-art.js?v=20261202-3';
 import { createRewardView } from './reward-art.js?v=20261202-2';
-import { createGeneratorWorkshop } from './generator-art.js?v=20261123-4';
+import { createGeneratorWorkshop } from './generator-art.js?v=20261202-5';
 import { canFarmArea } from './farming.js?v=20261202-3';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
-import { animateExplorer } from './explorer-model.js?v=20261202-4';
+import { animateExplorer } from './explorer-model.js?v=20261202-5';
+import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261202-5';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const displayOptions = {
   quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, rareAnimations: true,
   showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false, showPetNames: true,
-  collectionNumbers: true, shake: false, reducedMotion: false, cameraSensitivity: .5, cameraDistance: .5
+  collectionNumbers: true, shake: false, reducedMotion: false, cameraSensitivity: .5, cameraDistance: .5,
+  cameraFov: .5, cameraShoulder: .75
 };
-const defaultControls = { shiftLockEnabled: true, shiftLockKey: 'ShiftLeft', sprintEnabled: true, sprintKey: 'KeyR' };
 const keys = new Map([
   ['KeyW', 'forward'], ['ArrowUp', 'forward'], ['KeyS', 'back'], ['ArrowDown', 'back'],
   ['KeyA', 'left'], ['ArrowLeft', 'left'], ['KeyD', 'right'], ['ArrowRight', 'right']
@@ -151,7 +152,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let activeBiome;
 
   let graphics = { ...displayOptions };
-  let controls = { ...defaultControls };
+  let controls = { ...controlDefaults };
   let overlayOpen = false;
   let renderSuspended = false;
   const view = { ...cameraStart };
@@ -170,9 +171,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let airHeight = 0;
   let jumpAt = 0;
   let airTime = 0;
+  let takeoffHeight = 0;
   let grounded = true;
   let landing = 0;
-  let sprintHeld = false;
+  let sprintLatched = false;
   let shoulder = 0;
   let shakeEnds = 0;
   let frame = 0;
@@ -187,6 +189,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let ready = false;
   const held = new Map();
   const touch = new Set();
+  const sprintHeld = new Set();
   let pointer;
 
   function resize() {
@@ -216,6 +219,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     airHeight = 0;
     grounded = true;
     landing = 0;
+    traveler.rotation.y = heading;
     if (reorient) {
       Object.assign(view, cameraStart);
       view.distance = configuredCameraDistance();
@@ -241,6 +245,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       grounded = false;
       jumpAt = performance.now() / 1000;
       airTime = 0;
+      takeoffHeight = traveler.position.y;
       landing = 0;
       onGuideAction?.('jump');
     }
@@ -289,7 +294,12 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function clearInput() {
     held.clear();
     touch.clear();
-    sprintHeld = false;
+    sprintHeld.clear();
+    sprintLatched = false;
+  }
+
+  function isSprintKey(code) {
+    return controls.sprintKey === code || controls.sprintKey === 'ControlLeft' && (code === 'ControlRight' || code === 'KeyR');
   }
 
   function rotateCamera(dx, dy) {
@@ -312,19 +322,26 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   });
 
   canvas.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (overlayOpen || event.altKey || event.metaKey || event.isComposing) return;
+    if (controls.sprintEnabled && isSprintKey(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        sprintHeld.add(event.code);
+        if (controls.sprintMode === 'toggle') sprintLatched = !sprintLatched;
+      }
+      return;
+    }
+    const controlSprinting = controls.sprintKey === 'ControlLeft' &&
+      (sprintHeld.has('ControlLeft') || sprintHeld.has('ControlRight'));
+    if (event.ctrlKey && (!controlSprinting || !keys.has(event.code) && event.code !== 'Space' && event.code !== controls.shiftLockKey)) return;
     if (controls.shiftLockEnabled && controls.shiftLockKey === event.code) {
-      if (overlayOpen) return;
       event.preventDefault();
       if (!event.repeat) shiftLock.toggle();
-    } else if (controls.sprintEnabled && controls.sprintKey === event.code) {
-      event.preventDefault();
-      sprintHeld = true;
     } else if (keys.has(event.code)) {
       event.preventDefault();
       held.set(event.code, keys.get(event.code));
     } else if (event.code === 'KeyE') {
-      const target = nearestInteractable([...talkingPosts, workshop.target]);
+      const target = nearestInteractable([...talkingPosts, workshop.target]) || activeTarget;
       if (!target) return;
       event.preventDefault();
       if (!event.repeat) interact(target);
@@ -338,9 +355,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }, { signal });
   canvas.addEventListener('keyup', event => {
     held.delete(event.code);
-    if (controls.sprintKey === event.code) sprintHeld = false;
+    sprintHeld.delete(event.code);
   }, { signal });
-  canvas.addEventListener('blur', () => { held.clear(); sprintHeld = false; }, { signal });
+  canvas.addEventListener('blur', clearInput, { signal });
   window.addEventListener('blur', () => {
     clearInput();
     if (shiftLock.active || shiftLock.pending) shiftLock.release();
@@ -558,9 +575,12 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       renderQuality.update(graphics);
     }
     if (nextControls) {
-      const previousSprint = controls.sprintKey;
-      controls = { ...defaultControls, ...nextControls };
-      if (!controls.sprintEnabled || controls.sprintKey !== previousSprint) sprintHeld = false;
+      const previous = controls;
+      controls = { ...controlDefaults, ...nextControls };
+      if (!controls.sprintEnabled || controls.sprintKey !== previous.sprintKey || controls.sprintMode !== previous.sprintMode) {
+        sprintHeld.clear();
+        sprintLatched = false;
+      }
     }
     if (typeof nextOverlay === 'boolean' && nextOverlay !== overlayOpen) {
       overlayOpen = nextOverlay;
@@ -716,14 +736,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const desired = new Set([...held.values(), ...touch]);
     const x = Number(desired.has('right')) - Number(desired.has('left'));
     const z = Number(desired.has('back')) - Number(desired.has('forward'));
-    const sprinting = grounded && sprintHeld && (x !== 0 || z !== 0) && !generator.active;
+    const sprintRequested = controls.sprintMode === 'toggle' ? sprintLatched : sprintHeld.size > 0;
+    const sprinting = sprintRequested && (x !== 0 || z !== 0) && !generator.active;
     direction.set(x * Math.cos(view.yaw) + z * Math.sin(view.yaw), 0,
       z * Math.cos(view.yaw) - x * Math.sin(view.yaw)).normalize().multiplyScalar(sprinting ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED);
-    const response = !grounded ? 5.8 : direction.lengthSq() ? 13 : 16;
-    velocity.lerp(direction, 1 - Math.exp(-dt * response));
-    if (desired.size === 0 && velocity.lengthSq() < .003) velocity.set(0, 0, 0);
     const previousX = traveler.position.x;
     const previousZ = traveler.position.z;
+    const previousHeading = traveler.rotation.y;
     landing = Math.max(0, landing - dt);
     if (generator.active) {
       if (desired.size) requestGeneratorStop();
@@ -743,34 +762,42 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const turn = angleDelta(target.heading, heading);
       heading += Math.abs(turn) <= .015 ? turn : turn * span;
     } else {
-      const steps = Math.max(1, Math.ceil(dt / .035));
+      const steps = Math.max(1, Math.ceil(dt / .028));
+      const stepDt = dt / steps;
+      const response = !grounded ? 5.8 : direction.lengthSq() ? 13 : 16;
+      const acceleration = 1 - Math.exp(-stepDt * response);
       for (let step = 0; step < steps; step++) {
-        const nextX = clamp(traveler.position.x + velocity.x * dt / steps, -WORLD_LIMIT, WORLD_LIMIT);
-        const nextZ = clamp(traveler.position.z + velocity.z * dt / steps, -WORLD_LIMIT, WORLD_LIMIT);
+        velocity.lerp(direction, acceleration);
+        const nextX = clamp(traveler.position.x + velocity.x * stepDt, -WORLD_LIMIT, WORLD_LIMIT);
+        const nextZ = clamp(traveler.position.z + velocity.z * stepDt, -WORLD_LIMIT, WORLD_LIMIT);
         if (walkable(nextX, traveler.position.z)) traveler.position.x = nextX;
         if (walkable(traveler.position.x, nextZ)) traveler.position.z = nextZ;
       }
+      if (desired.size === 0 && velocity.lengthSq() < .003) velocity.set(0, 0, 0);
       if (shiftLock.active) heading = angleDelta(view.yaw + Math.PI, 0);
-      else if (velocity.lengthSq() > .1) {
-        const turn = angleDelta(Math.atan2(velocity.x, velocity.z), heading);
+      else if (Math.hypot(traveler.position.x - previousX, traveler.position.z - previousZ) > .008) {
+        const turn = angleDelta(Math.atan2(traveler.position.x - previousX, traveler.position.z - previousZ), heading);
         heading = angleDelta(heading + turn * (1 - Math.exp(-dt * 14)), 0);
-      }
-      if (!grounded) {
-        // A delayed render can slow the jump, but must not skip its rise and landing phases.
-        airTime += Math.min(.14, Math.max(0, time - jumpAt));
-        jumpAt = time;
-        airHeight = 7 * airTime - 10.5 * airTime * airTime;
-        verticalSpeed = 7 - 21 * airTime;
-        if (airHeight <= 0 && verticalSpeed < 0) {
-          airHeight = verticalSpeed = 0;
-          grounded = true;
-          landing = .20;
-        }
       }
     }
     const floor = groundHeight(traveler.position.x, traveler.position.z);
-    const traveled = Math.hypot(traveler.position.x - previousX, traveler.position.z - previousZ);
-    const moving = traveled > .0001;
+    if (!grounded) {
+      // A jump follows its launch height and lands against the terrain beneath the explorer.
+      airTime += Math.min(airTime === 0 ? .14 : .38, Math.max(0, time - jumpAt));
+      jumpAt = time;
+      verticalSpeed = 7 - 21 * airTime;
+      const altitude = takeoffHeight + 7 * airTime - 10.5 * airTime * airTime;
+      airHeight = Math.max(0, altitude - floor);
+      if (airHeight === 0 && verticalSpeed < 0) {
+        verticalSpeed = 0;
+        grounded = true;
+        landing = .20;
+      }
+    }
+    const travelX = traveler.position.x - previousX;
+    const travelZ = traveler.position.z - previousZ;
+    const traveled = Math.hypot(travelX, travelZ);
+    const moving = traveled / Math.max(.001, dt) > .15;
     const motion = generator.active ? 'crank' : !grounded ? (verticalSpeed > 0 ? 'jump' : 'fall') :
       landing > 0 ? 'land' : moving ? (sprinting ? 'sprint' : 'walk') : 'idle';
     if (canvas.dataset.playerMotion !== motion) {
@@ -780,19 +807,29 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     traveler.position.y = floor + airHeight;
     footprint.position.set(traveler.position.x, .09 + floor, traveler.position.z);
     footprint.visible = !renderer.shadowMap.enabled;
-    traveler.rotation.y = heading;
+    // Shift Lock keeps the camera and authoritative heading immediate. The visible shoulders catch up smoothly.
+    const visualTurn = angleDelta(heading, previousHeading);
+    traveler.rotation.y = angleDelta(previousHeading + visualTurn * (graphics.reducedMotion ? 1 : 1 - Math.exp(-dt * 20)), 0);
     const positionChanged = Math.hypot(traveler.position.x - lastMovement.x, traveler.position.z - lastMovement.z) > .005;
     if ((positionChanged || Math.abs(angleDelta(heading, lastMovement.heading)) > .008) && time * 1000 - notifyAt >= 90) {
       notifyAt = time * 1000;
       lastMovement = getPosition();
       onMove?.(lastMovement);
     }
-    const dx = (traveler.position.x - previousX) / (traveled || 1);
-    const dz = (traveler.position.z - previousZ) / (traveled || 1);
-    const sin = Math.sin(heading);
-    const cos = Math.cos(heading);
+    const dx = travelX / (traveled || 1);
+    const dz = travelZ / (traveled || 1);
+    const sin = Math.sin(traveler.rotation.y);
+    const cos = Math.cos(traveler.rotation.y);
+    const side = dx * cos - dz * sin;
+    const forward = dx * sin + dz * cos;
+    const turn = angleDelta(traveler.rotation.y, previousHeading) / Math.max(.001, dt);
+    const gait = !grounded ? (airTime < .12 ? 'takeoff' : verticalSpeed > 0 ? 'airborne' : 'fall')
+      : !moving ? (Math.abs(turn) > .8 ? 'turn' : motion)
+        : shiftLock.active && Math.abs(side) > .7 ? (side < 0 ? 'strafe-right' : 'strafe-left')
+          : shiftLock.active && forward < -.65 ? 'backstep' : motion;
+    if (canvas.dataset.playerGait !== gait) canvas.dataset.playerGait = gait;
     return { time, distance: traveled, pace: traveled / (Math.max(.001, dt) * PLAYER_WALK_SPEED),
-      side: dx * cos - dz * sin, forward: dx * sin + dz * cos, sprinting, grounded, verticalSpeed, landing };
+      side, forward, turn, sprinting, grounded, verticalSpeed, airTime, landing };
   }
 
   function findPetSlot(entry, anchor, facing, side, distance, occupied) {
@@ -881,6 +918,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     entry.entering = false;
   }
 
+  function greetPet(id) {
+    const pet = party.get(id);
+    if (!pet || pet.group.position.distanceTo(traveler.position) > 6.8) return false;
+    pet.greetAt = performance.now() / 1000;
+    return true;
+  }
+
   function animatePet(entry, leader, heading, dt, time, snap, working, pose) {
     const { group, label, variant, shadow } = entry;
     const huge = oversized(variant);
@@ -891,6 +935,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const dx = entry.target.x - group.position.x;
     const dz = entry.target.z - group.position.z;
     const distance = Math.hypot(dx, dz);
+    const previousX = group.position.x;
+    const previousZ = group.position.z;
+    const previousHeading = group.rotation.y;
     const response = pose ? 9.5 : working ? 5.1 : huge && distance < 7 ? 2.9 : 4.4;
     const step = snap ? 1 : Math.min(1 - Math.exp(-dt * response), (huge ? 10 : 12) * dt / Math.max(.01, distance));
     const atX = group.position.x + dx * step;
@@ -908,10 +955,16 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const z = clamp(group.position.z + gapZ * span, -WORLD_LIMIT, WORLD_LIMIT);
       if (walkable(x, z, margin)) group.position.set(x, group.position.y, z);
     }
+    const displacement = snap ? 0 : Math.hypot(group.position.x - previousX, group.position.z - previousZ);
+    const measuredSpeed = dt > 0 ? displacement / dt : 0;
+    entry.travel = (entry.travel || 0) + displacement;
+    entry.pace = snap ? 0 : THREE.MathUtils.damp(entry.pace || 0, measuredSpeed, 15, dt);
     const animating = !graphics.reducedMotion && (variant === 'normal' || graphics.rareAnimations);
-    const cadence = distance > .5 ? (huge ? 4.15 : 7.3) : (huge ? 1.55 : 2.6);
-    const stride = animating ? Math.sin(time * cadence + entry.target.x * .31) : 0;
-    const hop = Math.abs(stride) * (huge ? .095 : .19) * (group.userData.strideScale ?? 1);
+    const rig = group.userData.featuredRig;
+    const articulatedRoot = rig?.groundedGait || rig?.handlesRootMotion;
+    const gaitPhase = (entry.travel / Math.max(.85, renderScale)) * 7.2;
+    const stride = animating && !articulatedRoot ? Math.sin(gaitPhase) * Math.min(1, entry.pace / 2.8) : 0;
+    const hop = Math.abs(stride) * (huge ? .095 : .14) * (group.userData.strideScale ?? 1);
     const floor = groundHeight(group.position.x, group.position.z);
     const sinceStrike = time - (entry.strikeTime ?? -1000) / 1000;
     const strike = companionStrikePose(group, sinceStrike, !animating);
@@ -920,10 +973,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const sinceBreak = time - (entry.celebrateTime ?? -1000) / 1000;
     const celebration = animating && (!huge || graphics.giantEffects) && sinceBreak >= 0 && sinceBreak < .5
       ? Math.sin(Math.PI * sinceBreak / .5) : 0;
-    const rigInfluence = group.userData.featuredRig ? .27 : 1;
-    group.position.y = hop + floor + strike.lift * rigInfluence + celebration * (huge ? .12 : .32);
+    const sinceGreeting = time - (entry.greetAt ?? -1000);
+    const greeting = animating && !working && !strike.strength && sinceGreeting >= 0 && sinceGreeting < 1.55
+      ? Math.sin(Math.PI * sinceGreeting / 1.55) * Math.max(0, 1 - entry.pace / 3) : 0;
+    const rigInfluence = articulatedRoot ? 0 : rig ? .27 : 1;
+    group.position.y = hop + floor + strike.lift * rigInfluence + (articulatedRoot ? 0 : celebration * (huge ? .12 : .25));
     group.rotation.x = strike.pitch * rigInfluence;
-    group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + celebration * .085;
+    group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + (articulatedRoot ? 0 : celebration * .085);
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
     group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, renderScale));
     shadow.visible = group.visible && !renderer.shadowMap.enabled;
@@ -933,17 +989,30 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         : !working && distance > .35 ? Math.atan2(dx, dz) : heading;
       group.rotation.y += angleDelta(facing, group.rotation.y) * (1 - Math.exp(-dt * (huge ? 3 : 6.5)));
     }
+    const turn = dt > 0 && !snap ? clamp(angleDelta(group.rotation.y, previousHeading) / dt, -5, 5) : 0;
     if (group.userData.aura) {
       group.userData.aura.visible = graphics.petGlow && (variant !== 'shiny' || graphics.shinyEffects) && (!huge || graphics.giantEffects);
       if (animating && group.userData.aura.visible) group.userData.aura.rotation.z = time * .74;
     }
-    group.userData.wings?.forEach((wing, index) => { wing.rotation.z = animating ? Math.sin(time * 7.2) * .24 * (index ? 1 : -1) : 0; });
-    if (group.userData.tail) group.userData.tail.rotation.y = animating ? Math.sin(time * cadence) * .22 : 0;
+    if (!rig && !group.userData.overworldMotion) {
+      group.userData.wings?.forEach((wing, index) => {
+        wing.rotation.z = animating ? Math.sin(time * (5.5 + Math.min(5, entry.pace))) * .24 * (index ? 1 : -1) : 0;
+      });
+      if (group.userData.tail) group.userData.tail.rotation.y = animating ? Math.sin(time * 2.4 + gaitPhase) * .22 : 0;
+    }
     const strikeDistance = entry.strikeTarget
       ? Math.hypot(entry.strikeTarget.x - group.position.x, entry.strikeTarget.z - group.position.z) : undefined;
-    animateCompanion(group, time, { activity: Math.min(1, distance * 2), working, strikeAge: sinceStrike, strikeDistance,
+    const state = strike.strength ? 'attacking' : celebration > 0 ? 'celebrating' : greeting > 0 ? 'greeting'
+      : entry.pace > 4.2 ? 'running' : entry.pace > .22 ? pose ? 'walking' : 'following'
+        : working ? 'attacking' : Math.abs(turn) > 1.1 ? 'turning' : pose ? 'resting' : 'idle';
+    const yaw = group.rotation.y;
+    const cos = Math.cos(yaw) * renderScale;
+    const sin = Math.sin(yaw) * renderScale;
+    animateCompanion(group, time, { activity: Math.min(1, entry.pace / 5), working, strikeAge: sinceStrike, strikeDistance,
       strikeHeading, attackEffects: graphics.particles !== 'off' && (!huge || graphics.giantEffects),
-      celebration, reducedMotion: !animating });
+      celebration, greeting, reducedMotion: !animating, dt, pace: entry.pace, travel: entry.travel, turn, state,
+      ground: articulatedRoot ? (x, z) => (groundHeight(group.position.x + x * cos + z * sin,
+        group.position.z + z * cos - x * sin) - floor) / renderScale : undefined });
     rootPoint(group.position, label, 2.04 * renderScale, graphics.showPetNames && group.visible);
   }
 
@@ -954,7 +1023,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const horizontal = Math.cos(tilt) * zoom;
     const sin = Math.sin(view.yaw);
     const cos = Math.cos(view.yaw);
-    const wantedShoulder = shiftLock.active ? (insideCave ? .61 : .93) : 0;
+    const targetFov = cameraFovDegrees(graphics.cameraFov);
+    const fov = graphics.reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 13, dt);
+    if (Math.abs(fov - camera.fov) > .01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    const wantedShoulder = shiftLock.active ? (2 * clamp(graphics.cameraShoulder, 0, 1) - 1) * (insideCave ? 1.22 : 1.86) : 0;
     shoulder = graphics.reducedMotion ? wantedShoulder : THREE.MathUtils.damp(shoulder, wantedShoulder, 13, dt);
     const floor = traveler.position.y - airHeight * .72;
     cameraAnchor.set(traveler.position.x, floor + 1.3, traveler.position.z);
@@ -998,7 +1073,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     // Keep slow displays responsive without allowing a long browser stall to award a large movement step.
     const movement = updateTraveler(Math.min(elapsed, .38), time);
     workshop.update(dt, { ...generator, reducedMotion: graphics.reducedMotion }, traveler);
-    animateExplorer(traveler, { ...movement, dt, crank: generator.active, reducedMotion: graphics.reducedMotion });
+    animateExplorer(traveler, { ...movement, dt, groundAt: groundHeight, crank: generator.active, reducedMotion: graphics.reducedMotion });
     meadow.rebirthCave?.update(traveler.position, { reducedMotion: graphics.reducedMotion });
     meadow.updateScenery?.(time, graphics, traveler.position);
     storyCharacters.update(time, traveler.position, graphics.reducedMotion);
@@ -1032,6 +1107,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     for (const entry of farmParty.values()) placeMiningCompanion(entry, entry.pose, dt, time);
     for (const entry of otherPlayers.values()) {
       const { x, z } = entry.group.position;
+      const priorHeading = entry.group.rotation.y;
       entry.group.position.lerp(entry.target, 1 - Math.exp(-dt * 12));
       entry.group.rotation.y += angleDelta(entry.direction, entry.group.rotation.y) * (1 - Math.exp(-dt * 12));
       const distance = Math.hypot(entry.group.position.x - x, entry.group.position.z - z);
@@ -1042,6 +1118,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const speed = distance / Math.max(.001, dt);
       animateExplorer(entry.group, { dt, time, distance, pace: speed / PLAYER_WALK_SPEED,
         side: dx * cos - dz * sin, forward: dx * sin + dz * cos,
+        turn: angleDelta(entry.group.rotation.y, priorHeading) / Math.max(.001, dt), groundAt: groundHeight,
         sprinting: speed > PLAYER_WALK_SPEED * 1.20, reducedMotion: graphics.reducedMotion });
       rootPoint(entry.group.position, entry.label, 2.43);
       if (entry.companion) placeCompanion(entry.companion, entry.group.position, entry.group.rotation.y, 0, 0, dt, time);
@@ -1086,7 +1163,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   frame = requestAnimationFrame(draw);
-  return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, showBurst,
+  return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, showBurst, greetPet,
     toggleShiftLock: shiftLock.toggle, releaseShiftLock: shiftLock.release, destroy() {
     if (destroyed) return;
     destroyed = true;

@@ -127,7 +127,7 @@ const guide = (id, title, description, action, waypoint = null) => Object.freeze
 
 export const guideSteps = Object.freeze([
   guide('field-steps', 'Take your first steps', 'Walk with WASD or the arrow keys. On touch, use the movement pad.', 'move'),
-  guide('a-quick-dash', 'Try sprinting', 'Hold your sprint key (R by default) while moving.', 'sprint'),
+  guide('a-quick-dash', 'Try sprinting', 'Use your sprint key while moving. With the default controls, you can use Ctrl or R.', 'sprint'),
   guide('leave-the-ground', 'Jump', 'Press Space or tap Jump.', 'jump'),
   guide('look-around', 'Look around', 'Drag on the meadow to orbit the camera.', 'look'),
   guide('camera-ready', 'Try Shift Lock', 'Press Left Shift or use Shift Lock. Press Esc to release it. You can skip this step on touch.', 'shift-lock'),

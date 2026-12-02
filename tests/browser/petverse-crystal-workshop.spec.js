@@ -243,6 +243,11 @@ test('the crank finishes charging an egg and only then grants a pet for Gold and
   await expect(control(frame, 'Hatch Charged Egg')).toBeEnabled({ timeout: 12_000 });
   await control(frame, 'Hatch Charged Egg').click();
   await expect.poll(async () => (await readSolo(frame)).generator.hatches).toBe(1);
+  const reveal = frame.getByRole('dialog', { name: egg.name });
+  await expect(reveal).toHaveAttribute('data-egg-family', 'mechanical', { timeout: 15_000 });
+  await expect(reveal.locator('.pv-hatch-stage')).toHaveAttribute('data-renderer', 'webgl');
+  await page.keyboard.press('Escape');
+  await expect(reveal).toHaveCount(0);
   const award = await canvas(frame).evaluate(() => window.__petverseObservedSaves.find(save => save.generator.hatches === 1));
   expect(award.generator.energy).toBe(0);
   expect(award.wallet.sunbeams).toBe(progress.wallet.sunbeams - generatorEggCost(egg));

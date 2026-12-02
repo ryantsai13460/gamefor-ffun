@@ -1,6 +1,14 @@
 import * as THREE from './vendor/three/three.module.min.js';
 
 const profiles = Object.freeze({
+  twigpup: ['fur', .031],
+  thimblehare: ['fur', .026],
+  budfinch: ['feathers', .028],
+  mosswhisker: ['fur', .035],
+  puddlepop: ['scales', .021],
+  plumhop: ['scales', .010],
+  sundrop: ['stone', .032],
+  kiteroot: ['feathers', .021],
   embercoil: ['scales', .047],
   'aurora-skein': ['scales', .030],
   'basalt-hydra': ['scales', .040],
@@ -35,6 +43,11 @@ const finishes = {
   fur(x, y) {
     const tuft = Math.cos(Math.PI * 2 * (x * 18 + .14 * Math.sin(Math.PI * 2 * y * 6)));
     return .50 + .11 * tuft + .11 * Math.sin((x * 12 + y * 9) * Math.PI * 2);
+  },
+  stone(x, y) {
+    const layers = Math.sin((x * 5 + y * 17) * Math.PI * 2);
+    const crystals = Math.sin(x * 12 * Math.PI * 2) * Math.sin(y * 15 * Math.PI * 2);
+    return .46 + .12 * layers + .15 * Math.abs(crystals);
   },
   forged(x, y) {
     const family = Math.sin((x * 16 + y * 2) * Math.PI * 2);

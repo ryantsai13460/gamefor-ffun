@@ -5,7 +5,13 @@ export const preferencesKey = 'ffun-petverse-preferences-v1';
 
 export const shiftLockKeys = Object.freeze([['ShiftLeft', 'Left Shift'], ['ShiftRight', 'Right Shift'],
   ['KeyQ', 'Q'], ['KeyC', 'C'], ['KeyV', 'V']]);
-export const sprintKeys = Object.freeze([['KeyR', 'R'], ['KeyX', 'X'], ['KeyZ', 'Z'], ['KeyB', 'B']]);
+export const sprintKeys = Object.freeze([['ControlLeft', 'Ctrl'], ['KeyR', 'R'], ['KeyX', 'X'], ['KeyZ', 'Z'], ['KeyB', 'B']]);
+export const controlDefaults = Object.freeze({ shiftLockEnabled: true, shiftLockKey: 'ShiftLeft', sprintEnabled: true,
+  sprintKey: 'ControlLeft', sprintMode: 'hold' });
+
+export function cameraFovDegrees(setting) {
+  return 34 + Math.max(0, Math.min(1, setting)) * 26;
+}
 
 export function defaultPreferences() {
   return {
@@ -17,11 +23,12 @@ export function defaultPreferences() {
       quality: 'medium', particles: 'medium', shadows: true, petGlow: true, shinyEffects: true, rareAnimations: true,
       showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false,
       showPetNames: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
+      cameraFov: .5, cameraShoulder: .75,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
       ambientOcclusion: true, environmentReflections: true,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
     },
-    controls: { shiftLockEnabled: true, shiftLockKey: 'ShiftLeft', sprintEnabled: true, sprintKey: 'KeyR' },
+    controls: { ...controlDefaults },
     hatching: { autoLimit: 'none' },
     guide: { mode: 'unselected', step: 0, waypoints: true },
     inventory: { sort: 'power', showDuplicates: true },
@@ -37,6 +44,7 @@ const availableValues = {
   particles: ['off', 'low', 'medium', 'high'],
   shiftLockKey: shiftLockKeys.map(([key]) => key),
   sprintKey: sprintKeys.map(([key]) => key),
+  sprintMode: ['hold', 'toggle'],
   autoLimit: ['none', '10', '25', '50', '100'],
   sort: ['power', 'rarity', 'name', 'recent', 'generation', 'variant'],
   mode: ['unselected', 'guided', 'free']
