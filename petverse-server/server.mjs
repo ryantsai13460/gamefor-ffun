@@ -85,6 +85,15 @@ function cleanAction(action) {
       return validId(action.areaId) ? { type, areaId: action.areaId } : null;
     case 'survey-landmark':
       return validId(action.id) ? { type, id: action.id } : null;
+    case 'story-talk':
+      if (!validId(action.postId) || action.choice !== undefined && !validId(action.choice)) return null;
+      return { type, postId: action.postId, ...(action.choice === undefined ? {} : { choice: action.choice }) };
+    case 'quest-pin':
+      if (action.questId === null) return { type, questId: null };
+      // Fall through to validate a quest ID when pinning a quest.
+    case 'quest-accept':
+    case 'quest-claim':
+      return validId(action.questId) ? { type, questId: action.questId } : null;
     case 'farm-settings': {
       const { settings } = action;
       if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return null;

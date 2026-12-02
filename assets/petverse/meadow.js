@@ -7,9 +7,27 @@ import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-1';
 import { GENERATOR_SITE } from './generator.js?v=20261123-4';
 import { REBIRTH_ALTAR } from './model.js?v=20261202-1';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-1';
-import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261125-1';
+import { STORY_POSTS } from './story.js?v=20261202-2';
+import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
+import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
+import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
 
 const TAU = Math.PI * 2;
+
+function leafCluster() {
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const position = geometry.attributes.position;
+  for (let index = 0; index < position.count; index++) {
+    const x = position.getX(index);
+    const y = position.getY(index);
+    const z = position.getZ(index);
+    const radius = 1 + .13 * Math.sin(x * 7 + z * 3) * Math.cos(z * 11 - y * 4) +
+      .07 * Math.sin(y * 10 + z * 8);
+    position.setXYZ(index, x * radius, y * radius, z * radius);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 function seededRandom(seed) {
   return function next() {
@@ -59,7 +77,12 @@ export function createMeadow(scene, kit, nodes, eggs) {
   const obstacles = [];
   const nodeViews = new Map();
   const decorations = new Map();
-  const meadowGeometries = { grass: buildMeadowTuft(), canopy: new THREE.IcosahedronGeometry(1, 1) };
+  const meadowMaterial = createSunstepMaterials();
+  const storyPosts = STORY_POSTS.filter(post => !post.areaId);
+  const meadowGeometries = {
+    grass: buildMeadowTuft(), canopy: leafCluster(), bark: new THREE.CylinderGeometry(.62, 1, 1, 10),
+    root: new THREE.CylinderGeometry(.42, .90, 1, 7)
+  };
   const hub = { x: 5.3, z: -7.4 };
   const sunstepHeight = createSunstepHeight([
     { x: 0, z: 11, radius: 3.0 },
@@ -69,6 +92,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     { x: -22, z: -18, radius: 7.7 },
     { x: 8.8, z: 12.99, radius: 2.7 },
     { x: 17.75, z: -25.1, radius: 3.3 },
+    ...storyPosts.map(point => ({ ...point, radius: 1 })),
     { ...hub, radius: 3.8 },
     ...nodes.map(({ x, z }) => ({ x, z, radius: 1.2 })),
     ...CRYSTAL_SITES.map(({ x, z }) => ({ x, z, radius: 1.5 }))
@@ -83,7 +107,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   }
 
   function ground(geometry, color, x, y, z) {
-    const surface = new THREE.Mesh(geometry, paint(color));
+    const surface = new THREE.Mesh(geometry, color?.isMaterial ? color : paint(color));
     surface.position.set(x, y, z);
     surface.receiveShadow = true;
     world.add(surface);
@@ -124,7 +148,13 @@ export function createMeadow(scene, kit, nodes, eggs) {
   function path(points, width, color, height = .035) {
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, height, z)));
     const vertices = [];
+    const colors = [];
+    const uvs = [];
     const indices = [];
+    const middle = new THREE.Color(color);
+    const pale = new THREE.Color('#b79e76');
+    const verge = new THREE.Color('#8bb575');
+    const tone = new THREE.Color();
     const rows = Math.max(12, Math.ceil(curve.getLength() / .33));
     const columns = Math.ceil(width / .34);
     for (let row = 0; row <= rows; row++) {
@@ -140,6 +170,13 @@ export function createMeadow(scene, kit, nodes, eggs) {
         const rise = Math.min(.092, .034 + elevation * .22);
         const creekEdge = THREE.MathUtils.smoothstep(sunstepCreekDistance(x, z), 1.9, 2.65);
         vertices.push(x, THREE.MathUtils.lerp(.039, p.y + elevation + rise, creekEdge), z);
+        uvs.push(x / 3.1, z / 3.1);
+        const border = Math.abs(side + Math.sin(x * 5.5 - z * .7) * .045);
+        tone.copy(middle).lerp(pale, .12 + .16 * Math.cos(z * .59 + x * .69));
+        if (Math.hypot(x, z) < 33) {
+          tone.lerp(verge, THREE.MathUtils.smoothstep(border, .69, 1.02) * .84);
+        }
+        colors.push(tone.r, tone.g, tone.b);
         if (row && column) {
           const at = row * (columns + 1) + column;
           const back = at - columns - 1;
@@ -149,19 +186,18 @@ export function createMeadow(scene, kit, nodes, eggs) {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     // Winding may vary on the two ends of a trail, so both sides remain visible.
-    const road = ground(geometry, color, 0, 0, 0);
-    road.material = paint(color).clone();
-    road.material.side = THREE.DoubleSide;
-    road.material.flatShading = false;
+    ground(geometry, meadowMaterial('trail'), 0, 0, 0);
   }
 
-  function decoration(shape, color, x, y, z, sx, sy, sz, yaw = 0) {
+  function decoration(shape, color, x, y, z, sx, sy, sz, yaw = 0, tilt = 0) {
     const key = `${shape}:${color}`;
     if (!decorations.has(key)) decorations.set(key, { shape, color, pieces: [] });
-    decorations.get(key).pieces.push({ x, y: y + terrainHeight(x, z), z, sx, sy, sz, yaw });
+    decorations.get(key).pieces.push({ x, y: y + terrainHeight(x, z), z, sx, sy, sz, yaw, tilt });
   }
 
   function batchPlantedMeshes(parent) {
@@ -186,11 +222,11 @@ export function createMeadow(scene, kit, nodes, eggs) {
     }
   }
 
-  const island = ground(new THREE.CylinderGeometry(39, 38, .62, 96, 1, true), '#88b87b', 0, -.31, 0);
+  const island = ground(new THREE.CylinderGeometry(39, 38, .62, 96, 1, true), meadowMaterial('stone', '#7f956f'), 0, -.31, 0);
   island.rotation.y = .09;
-  ground(new THREE.CylinderGeometry(38.5, 34, 3.2, 24), '#729479', 0, -2.15, 0);
-  ground(new THREE.CylinderGeometry(34, 29, 5.5, 20), '#6f8f8d', 0, -6.48, 0);
-  ground(new THREE.CylinderGeometry(29, 23, 4.7, 16), '#879e9d', 0, -11.5, 0);
+  ground(new THREE.CylinderGeometry(38.5, 34, 3.2, 24), meadowMaterial('stone', '#87967c'), 0, -2.15, 0);
+  ground(new THREE.CylinderGeometry(34, 29, 5.5, 20), meadowMaterial('stone', '#6f8f8d'), 0, -6.48, 0);
+  ground(new THREE.CylinderGeometry(29, 23, 4.7, 16), meadowMaterial('stone', '#829896'), 0, -11.5, 0);
   const colorPatches = [
     [-15, -8, 10, '#91b980'], [15, -14, 11, '#98bd80'], [13, 17, 11, '#a4c485'],
     [-13, 15, 11, '#81b385'], [-10, -21, 8, '#8eb781']
@@ -198,13 +234,13 @@ export function createMeadow(scene, kit, nodes, eggs) {
     const yaw = random() * TAU;
     return { x, z, radius, tint: new THREE.Color(color), cos: Math.cos(yaw), sin: Math.sin(yaw) };
   });
-  world.add(buildSunstepSurface(terrainHeight, colorPatches));
+  world.add(buildSunstepSurface(terrainHeight, colorPatches, meadowMaterial('grass')));
 
-  path([[.4, 24], [-1.8, 18], [0, 11], [1.5, 4], [0, -3.9], [1, -11], [-2.6, -18]], 3.3, '#dbcc9d');
-  path([[-25, 7], [-16, 4], [-11, 7], [-5, 5], [1.5, 4], [7.2, 8], [13.1, 11.4], [23.7, 9]], 2.8, '#ddcea0', .038);
-  path([[-22, -13.3], [-19.4, -12.8], [-13, -13], [-8, -10], [0, -9], [6, -11], [13, -17], [21, -17]], 2.35, '#cdc99a', .04);
-  path([[1.0, 11.24], [3.75, 12.3], [6.14, 13.62], [8.8, 14.6]], 1.94, '#e3cca5', .042);
-  path([[-1.8, 18], [-6.45, 21.8], [-10.5, 24.2], [GENERATOR_SITE.x, GENERATOR_SITE.z]], 1.9, '#d6c9a0', .042);
+  path([[.4, 24], [-1.8, 18], [0, 11], [1.5, 4], [0, -3.9], [1, -11], [-2.6, -18]], 3.1, '#d2ba90');
+  path([[-25, 7], [-16, 4], [-11, 7], [-5, 5], [1.5, 4], [7.2, 8], [13.1, 11.4], [23.7, 9]], 2.65, '#d3ba90', .038);
+  path([[-22, -13.3], [-19.4, -12.8], [-13, -13], [-8, -10], [0, -9], [6, -11], [13, -17], [21, -17]], 2.35, '#ccba91', .04);
+  path([[1.0, 11.24], [3.75, 12.3], [6.14, 13.62], [8.8, 14.6]], 1.94, '#d9bf9c', .042);
+  path([[-1.8, 18], [-6.45, 21.8], [-10.5, 24.2], [GENERATOR_SITE.x, GENERATOR_SITE.z]], 1.9, '#d0ba92', .042);
 
   const portal = groupAt(hub.x, 0, hub.z);
   portal.name = 'Atlas Plaza';
@@ -225,6 +261,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   rim.position.y = 1.87;
   portal.add(rim);
   const aperture = new THREE.Mesh(new THREE.CircleGeometry(1.24, 44), portalLight);
+  aperture.userData.bloom = '#6bcec8';
   aperture.position.y = 1.87;
   portal.add(aperture);
   for (let index = 0; index < 8; index++) {
@@ -269,39 +306,53 @@ export function createMeadow(scene, kit, nodes, eggs) {
     biomes: OVERWORLD_BIOMES, stationRadius: EXPEDITION_STATION_RADIUS });
   for (const [id, view] of [...expedition.fieldViews, ...overworld.fieldViews]) fieldViews.set(id, view);
 
-  const creek = buildMeadowWater(world, kit);
+  const creek = buildMeadowWater(world, kit, meadowMaterial);
   obstacles.push(...creek.obstacles);
   const bridge = groupAt(16.8, .08, 10.5);
   bridge.rotation.y = -.18;
   for (let i = 0; i < 16; i++) {
     const x = (i - 7.5) * .44;
-    mesh(bridge, 'box', i % 2 ? '#c7956e' : '#dda67a', x, .10 + .13 * Math.cos(x / 2.1), 0, .40, .19, 3.15);
+    mesh(bridge, 'box', meadowMaterial('wood', i % 2 ? '#b47f55' : '#ba9167'),
+      x, .10 + .13 * Math.cos(x / 2.1), 0, .40, .19, 3.15);
   }
   for (const side of [-1, 1]) {
-    mesh(bridge, 'box', '#996c59', 0, .47, side * 1.54, 7.2, .11, .14);
-    for (const x of [-3.4, -1.7, 1.7, 3.4]) mesh(bridge, 'box', '#8d6855', x, .23, side * 1.54, .24, .72, .27);
+    mesh(bridge, 'box', meadowMaterial('wood', '#8d655b'), 0, .47, side * 1.54, 7.2, .11, .14);
+    for (const x of [-3.4, -1.7, 1.7, 3.4]) {
+      mesh(bridge, 'box', meadowMaterial('wood', '#88645b'), x, .32, side * 1.54, .22, .91, .25);
+      mesh(bridge, 'box', meadowMaterial('stone', '#a5a388'), x, .78, side * 1.54, .27, .10, .30);
+    }
   }
   batchPlantedMeshes(bridge);
 
   const roost = groupAt(0, 0, -5.3);
-  mesh(roost, 'beam', '#c8a887', 0, .095, 0, 5.2, .19, 3.65);
-  mesh(roost, 'beam', '#ebdbc2', 0, .18, 0, 4.55, .11, 3.28);
-  mesh(roost, 'box', '#f6e4ce', 0, .23, 3.1, 5.4, .24, 1.01);
+  mesh(roost, 'beam', meadowMaterial('stone', '#b1967b'), 0, .095, 0, 5.2, .19, 3.65);
+  mesh(roost, 'beam', meadowMaterial('stone', '#e0cbb8'), 0, .18, 0, 4.55, .11, 3.28);
+  mesh(roost, 'box', meadowMaterial('stone', '#eed8bb'), 0, .23, 3.1, 5.4, .24, 1.01);
+  for (let index = 0; index < 16; index++) {
+    const angle = index * TAU / 16;
+    const stone = ['#d7bda0', '#c7aa92', '#e4cdb4'][index % 3];
+    mesh(roost, 'box', meadowMaterial('stone', stone), Math.cos(angle) * 4.04, .18, Math.sin(angle) * 2.64,
+      .73, .10, .45, [0, Math.PI / 2 - angle, 0]);
+  }
   for (const side of [-1, 1]) {
-    mesh(roost, 'beam', '#d7b99d', side * 2.68, 1.92, -.98, .37, 3.59, .37).castShadow = true;
-    mesh(roost, 'box', '#a47765', side * 2.68, .43, -.98, .94, .29, .93);
-    mesh(roost, 'round', '#dc886d', side * 2.68, 3.79, -.98, .42, .36, .42);
-    mesh(roost, 'gem', paint('#ffc987', .19), side * 2.68, 3.2, -.40, .25, .34, .23);
+    const x = side * 2.68;
+    mesh(roost, 'beam', meadowMaterial('stone', '#d7b99d'), x, 1.92, -.98, .37, 3.59, .37).castShadow = true;
+    mesh(roost, 'box', meadowMaterial('stone', '#a47765'), x, .43, -.98, .94, .29, .93);
+    mesh(roost, 'round', meadowMaterial('stone', '#db986f'), x, 3.79, -.98, .42, .36, .42);
+    mesh(roost, 'gem', paint('#ffc987', .19), x, 3.2, -.40, .25, .34, .23).userData.bloom = true;
+    for (const y of [.70, 1.67, 2.56, 3.37]) {
+      mesh(roost, 'beam', meadowMaterial('stone', '#bc8d78'), x, y, -.98, .43, .09, .43);
+    }
   }
   const archGeometry = new THREE.TorusGeometry(2.7, .36, 8, 28, Math.PI);
-  const arch = new THREE.Mesh(archGeometry, paint('#e2a187'));
+  const arch = new THREE.Mesh(archGeometry, meadowMaterial('stone', '#e2a187'));
   arch.position.set(0, 3.55, -.98);
   arch.castShadow = true;
   roost.add(arch);
   const archTrim = new THREE.Mesh(new THREE.TorusGeometry(2.71, .10, 6, 28, Math.PI), paint('#fff0d1'));
   archTrim.position.set(0, 3.59, -.66);
   roost.add(archTrim);
-  mesh(roost, 'gem', paint('#ffd38d', .28), 0, 6.21, -.48, .38, .49, .32, [0, .38, .15]);
+  mesh(roost, 'gem', paint('#ffd38d', .28), 0, 6.21, -.48, .38, .49, .32, [0, .38, .15]).userData.bloom = true;
   mesh(roost, 'box', '#708f78', 0, 4.17, -1.02, 1.26, .41, .24);
   mesh(roost, 'gem', '#fcdb8e', 0, 4.17, -.86, .16, .16, .08);
   batchPlantedMeshes(roost);
@@ -328,15 +379,17 @@ export function createMeadow(scene, kit, nodes, eggs) {
   });
 
   const workshop = groupAt(-12.2, 0, -5.7);
-  mesh(workshop, 'box', '#a6a183', 0, .22, 0, 5.0, .44, 4.5);
-  mesh(workshop, 'box', '#e2c09b', 0, 1.42, -.26, 4.47, 2.4, 3.63).castShadow = true;
-  mesh(workshop, 'cone', '#587962', 0, 3, -.26, 3.64, 2.25, 3.34, [0, Math.PI / 4, 0]).castShadow = true;
+  mesh(workshop, 'box', meadowMaterial('stone', '#aca388'), 0, .22, 0, 5.0, .44, 4.5);
+  mesh(workshop, 'box', meadowMaterial('wood', '#e0c59c'), 0, 1.42, -.26, 4.47, 2.4, 3.63).castShadow = true;
+  mesh(workshop, 'cone', meadowMaterial('stone', '#54766a'), 0, 3, -.26, 3.64, 2.25, 3.34, [0, Math.PI / 4, 0]).castShadow = true;
   mesh(workshop, 'box', '#49634e', -1.38, 3.43, -.96, .53, 1.37, .59);
   mesh(workshop, 'box', '#749382', -1.38, 4.15, -.96, .72, .24, .75);
   mesh(workshop, 'box', '#796453', 0, 1.12, 1.60, 1.15, 1.76, .18);
-  mesh(workshop, 'box', '#a17c65', 0, 1.11, 1.72, .83, 1.52, .14);
+  mesh(workshop, 'box', meadowMaterial('wood', '#a17c65'), 0, 1.11, 1.72, .83, 1.52, .14);
   mesh(workshop, 'round', '#ffd586', .29, 1.10, 1.81, .06, .065, .06);
   for (const side of [-1, 1]) {
+    mesh(workshop, 'box', meadowMaterial('wood', '#917266'), side * 2.13, 1.45, 1.66, .22, 2.46, .29);
+    mesh(workshop, 'box', meadowMaterial('wood', '#a5836c'), side * 1.51, 2.37, 1.62, 1.52, .18, .14, [0, 0, side * .31]);
     mesh(workshop, 'box', '#8c7562', side * 1.45, 1.57, 1.60, .89, .85, .19);
     mesh(workshop, 'box', paint('#edb45e', .29), side * 1.45, 1.57, 1.72, .69, .65, .13);
     mesh(workshop, 'box', '#f6e0ad', side * 1.45, 1.57, 1.80, .076, .69, .07);
@@ -360,7 +413,8 @@ export function createMeadow(scene, kit, nodes, eggs) {
   label(caveTrail, 'Rebirth Cave', '#c6e7d3', 2.36);
 
   const originalSites = CRYSTAL_SITES.filter(site => !expedition.fieldViews.has(site.areaId) && !overworld.fieldViews.has(site.areaId));
-  const limits = [...nodes, ...interactables, ...originalSites, ...fieldSigns, rebirthCave.waitingArea, { x: 0, z: 11 }, { x: 7.4, z: 5.5 }];
+  const limits = [...nodes, ...interactables, ...originalSites, ...fieldSigns, ...storyPosts, rebirthCave.waitingArea,
+    { x: 0, z: 11 }, { x: 7.4, z: 5.5 }];
   interactables.push(...expedition.interactables, ...overworld.interactables);
   obstacles.push(...expedition.obstacles, ...overworld.obstacles);
   const markers = new Map();
@@ -456,12 +510,23 @@ export function createMeadow(scene, kit, nodes, eggs) {
       ['#4c8d74', '#679e80', '#8dc092'], ['#588b70', '#72a47a', '#abc08a'],
       ['#73976b', '#90ab73', '#b3bf82'], ['#5a9686', '#74ac93', '#9fc2a2']
     ][i % 4];
-    decoration('disc', '#77a173', x + size * .32, .020, z - size * .15, size * 1.75, 1, size * 1.31, angle);
-    decoration('beam', '#727967', x, size * .88, z, .25 * size, 1.76 * size, .25 * size, angle);
-    decoration('beam', '#92896c', x + size * .14, size * 1.79, z, .17 * size, 1.20 * size, .17 * size, angle);
-    for (let crown = 0; crown < 3; crown++) {
-      decoration('canopy', colors[crown], x + Math.cos(angle + 2 * crown) * size * .57, size * (2.22 + crown * .53),
-        z + Math.sin(angle + 2 * crown) * size * .58, size * (1.43 - crown * .18), size * (1.06 - crown * .15), size * 1.24, angle + crown);
+    const wood = i % 3 === 2 ? '#787063' : '#776757';
+    decoration('bark', wood, x, size * 1.17, z, .33 * size, 2.31 * size, .31 * size, angle, .09);
+    for (let bough = 0; bough < 4; bough++) {
+      const branch = angle + bough * 1.92;
+      const dx = Math.cos(branch);
+      const dz = Math.sin(branch);
+      decoration('root', wood, x + dx * size * .43, .22 * size, z + dz * size * .43,
+        .16 * size, 1.05 * size, .17 * size, -branch, 1.24);
+      decoration('bark', wood, x + dx * size * .50, (2.0 - bough * .06) * size, z + dz * size * .50,
+        .12 * size, 1.61 * size, .12 * size, -branch, -.55 - bough * .10);
+    }
+    for (let crown = 0; crown < 6; crown++) {
+      const angleAt = angle + crown * 2.22;
+      const offset = crown === 5 ? .10 : .75 + .13 * Math.sin(angleAt);
+      const width = crown === 5 ? 1.04 : 1.04 + .21 * Math.cos(angleAt);
+      decoration('canopy', colors[crown % colors.length], x + Math.cos(angleAt) * size * offset, size * (2.35 + crown * .14),
+        z + Math.sin(angleAt) * size * offset, size * width, size * (.61 + .1 * (crown % 3)), size * (width * .84), angleAt);
     }
     if (i % 4 === 0) decoration('facet', '#a2a89a', x + size * .63, .26, z, size * .57, .46, size * .67, angle);
     obstacles.push({ x, z, radius: .35 * size, height: 3.6 * size });
@@ -477,6 +542,9 @@ export function createMeadow(scene, kit, nodes, eggs) {
     decoration('grass', '#729678', x, .015, z, .37, height, .37, streamside() * TAU);
     if (index % 3 === 0) decoration('round', '#efc293', x, height * .78, z - .10, .089, .19, .087);
   }
+  plantSunstepBorders(decoration, (x, z) => !nearGenerator(x, z) && !nearExpedition(x, z) &&
+    !rebirthCave.occupies(x, z, .52) && sunstepCreekDistance(x, z) > 2.9 &&
+    !limits.some(point => Math.hypot(x - point.x, z - point.z) < 1.18), seededRandom(404712));
   const grassPaint = new Map();
   const transform = new THREE.Object3D();
   for (const { shape, color, pieces } of decorations.values()) {
@@ -485,42 +553,27 @@ export function createMeadow(scene, kit, nodes, eggs) {
       material.side = THREE.DoubleSide;
       grassPaint.set(color, material);
     }
-    const plant = new THREE.InstancedMesh(meadowGeometries[shape] || geometries[shape],
-      shape === 'grass' ? grassPaint.get(color) : paint(color), pieces.length);
+    const materialKind = { canopy: 'leaves', bark: 'bark', root: 'bark', facet: 'stone' }[shape];
+    const material = shape === 'grass' ? grassPaint.get(color) :
+      materialKind ? meadowMaterial(materialKind, color) : paint(color);
+    const plant = new THREE.InstancedMesh(meadowGeometries[shape] || geometries[shape], material, pieces.length);
     plant.receiveShadow = true;
-    plant.castShadow = shape === 'facet' || shape === 'canopy';
-    pieces.forEach(({ x, y, z, sx, sy, sz, yaw }, i) => {
+    plant.castShadow = shape === 'facet' || shape === 'canopy' || shape === 'bark';
+    pieces.forEach(({ x, y, z, sx, sy, sz, yaw, tilt }, i) => {
       transform.position.set(x, y, z);
       transform.scale.set(sx, sy, sz);
-      transform.rotation.set(0, yaw, 0);
+      transform.rotation.set(0, yaw, tilt, 'YXZ');
       transform.updateMatrix();
       plant.setMatrixAt(i, transform.matrix);
     });
     world.add(plant);
   }
 
-  for (let i = 0; i < 9; i++) {
-    const angle = (i / 9) * TAU;
-    const x = Math.cos(angle) * (55 + random() * 17);
-    const z = Math.sin(angle) * (57 + random() * 18);
-    const drift = groupAt(x, -7 + random() * 15, z);
-    const radius = 3.9 + random() * 4;
-    mesh(drift, 'beam', '#9db89e', 0, 0, 0, radius, .70, radius * .85);
-    mesh(drift, 'cone', '#8eaaa6', 0, -radius * .40, 0, radius, radius, radius * .85, [Math.PI, .14, 0]);
-    for (let j = 0; j < 3; j++) mesh(drift, 'facet', '#89a896', (j - 1) * radius * .42, 1.04, -.5, 1.6, 2.24, 1.57, [0, angle, 0]);
-  }
-
-  for (let i = 0; i < 11; i++) {
-    const angle = (i / 11) * TAU;
-    const cloud = groupAt(Math.cos(angle) * 61, 9.5 + random() * 10, Math.sin(angle) * 61);
-    const cloudPaint = new THREE.MeshBasicMaterial({ color: i % 2 ? '#e5edda' : '#f1f0dc', fog: true });
-    for (let j = 0; j < 4; j++) mesh(cloud, 'round', cloudPaint, j * 3.4 - 4.6, Math.sin(j) * .75, 0, 3.65, 1.48 + random() * .81, 2.4);
-    batchPlantedMeshes(cloud);
-  }
-
+  const horizon = sculptSunstepHorizon(world, kit, batchPlantedMeshes);
   function updateScenery(time, graphics, position) {
     creek.update(time, graphics);
     portalLight.opacity = graphics.reducedMotion ? .26 : .26 + Math.sin(time * 1.65) * .048;
+    horizon.visible = !position || Math.max(Math.abs(position.x), Math.abs(position.z)) < 60;
     overworld.updateScenery(time, graphics, position);
   }
 

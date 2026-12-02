@@ -1,10 +1,13 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { createContactOcclusion, createReflectionSky, createScreenPass, createSelectiveGlow } from './render-effects.js?v=20261202-2';
 
 export const qualityPresets = Object.freeze({
-  low: { scale: .68, far: 68, pixels: 1_300_000, shadows: 0, shadowInterval: 120 },
-  medium: { scale: 1, far: 105, pixels: 2_200_000, shadows: 512, shadowInterval: 100 },
-  high: { scale: 1.24, far: 150, pixels: 3_200_000, shadows: 1024, shadowInterval: 65 },
-  ultra: { scale: 1.58, far: 195, pixels: 4_600_000, shadows: 2048, shadowInterval: 38 }
+  low: { scale: .68, far: 68, pixels: 1_300_000, shadows: 0, shadowInterval: 120, glowScale: .21, occlusionScale: 0 },
+  medium: { scale: 1, far: 105, pixels: 2_200_000, shadows: 512, shadowInterval: 100, glowScale: .25, occlusionScale: 0 },
+  high: { scale: 1.24, far: 150, pixels: 3_200_000, shadows: 1024, shadowInterval: 65, glowScale: .34,
+    occlusionScale: .46, occlusionSamples: 7 },
+  ultra: { scale: 1.58, far: 195, pixels: 4_600_000, shadows: 2048, shadowInterval: 38, glowScale: .38,
+    occlusionScale: .57, occlusionSamples: 10 }
 });
 
 const shadowModes = { off: 0, low: 512, medium: 1024, high: 1536, ultra: 2048 };
@@ -14,9 +17,9 @@ const unit = value => Number.isFinite(value) ? clamp(value, 0, 1) : .5;
 const sunOffset = Object.freeze({ x: -18, y: 33, z: 13 });
 
 export function createWorldLighting(scene, palette) {
-  const skylight = new THREE.HemisphereLight(palette.ambient, '#839cab', 2.15);
-  const sun = new THREE.DirectionalLight(palette.sunlight, 2.36);
-  const fill = new THREE.DirectionalLight('#b6daff', .42);
+  const skylight = new THREE.HemisphereLight(palette.ambient, '#687f83', 1.68);
+  const sun = new THREE.DirectionalLight(palette.sunlight, 3.04);
+  const fill = new THREE.DirectionalLight('#b6daff', .31);
   sun.position.set(sunOffset.x, sunOffset.y, sunOffset.z);
   fill.position.set(12, 8, -16);
   sun.castShadow = true;
@@ -28,20 +31,18 @@ export function createWorldLighting(scene, palette) {
   return { skylight, sun };
 }
 
-const quadVertex = `
-  varying vec2 sampleUV;
-  void main() {
-    sampleUV = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
-
 const quadFragment = `
   uniform sampler2D sceneColor;
+  uniform sampler2D sceneDepth;
+  uniform sampler2D diffuseVisibility;
+  uniform sampler2D selectiveGlow;
   uniform vec2 texel;
+  uniform vec2 occlusionTexel;
+  uniform vec2 cameraRange;
   uniform bool edgeSmoothing;
-  uniform bool glow;
-  uniform float glowThreshold;
+  uniform bool useOcclusion;
+  uniform bool refineOcclusion;
+  uniform bool useGlow;
   varying vec2 sampleUV;
 
   float sceneLuma(vec3 color) {
@@ -69,23 +70,34 @@ const quadFragment = `
     return result < low || result > high ? narrow : wide;
   }
 
-  vec3 highlight(vec2 offset) {
-    vec3 color = texture2D(sceneColor, sampleUV + offset * texel).rgb;
-    float brightness = sceneLuma(color);
-    float excess = max(brightness - glowThreshold, 0.0);
-    return clamp(color / max(brightness, 0.01) * excess, 0.0, 1.8);
+  float viewDepth(vec2 uv) {
+    float nonlinear = texture2D(sceneDepth, uv).r;
+    return cameraRange.x * cameraRange.y / (cameraRange.y - (cameraRange.y - cameraRange.x) * nonlinear);
+  }
+
+  vec2 visibilityAt(vec2 uv, float centerDepth) {
+    float weight = 1.0 - smoothstep(0.16, 0.73, abs(viewDepth(uv) - centerDepth));
+    return vec2(texture2D(diffuseVisibility, uv).r * weight, weight);
+  }
+
+  float contactVisibility() {
+    if (!refineOcclusion) return texture2D(diffuseVisibility, sampleUV).r;
+    float depth = viewDepth(sampleUV);
+    if (depth >= 46.0) return 1.0;
+    vec2 offset = occlusionTexel * 0.62;
+    vec2 total = vec2(texture2D(diffuseVisibility, sampleUV).r, 1.0) * 2.0;
+    total += visibilityAt(sampleUV + vec2(offset.x, offset.y), depth);
+    total += visibilityAt(sampleUV - vec2(offset.x, offset.y), depth);
+    total += visibilityAt(sampleUV + vec2(offset.x, -offset.y), depth);
+    total += visibilityAt(sampleUV + vec2(-offset.x, offset.y), depth);
+    return total.x / total.y;
   }
 
   void main() {
     vec3 color = texture2D(sceneColor, sampleUV).rgb;
     if (edgeSmoothing) color = smoothEdge(color);
-    if (glow) {
-      vec3 nearGlow = highlight(vec2(-3.0, 0.0)) + highlight(vec2(3.0, 0.0))
-        + highlight(vec2(0.0, -3.0)) + highlight(vec2(0.0, 3.0));
-      vec3 farGlow = highlight(vec2(-6.0, -6.0)) + highlight(vec2(6.0, -6.0))
-        + highlight(vec2(-6.0, 6.0)) + highlight(vec2(6.0, 6.0));
-      color += nearGlow * 0.055 + farGlow * 0.021;
-    }
+    if (useOcclusion) color *= contactVisibility();
+    if (useGlow) color += texture2D(selectiveGlow, sampleUV).rgb * 0.34;
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -101,6 +113,7 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
 
   const sky = scene.getObjectByName('petverse-sky');
   const canDrawFloat = renderer.extensions.has('EXT_color_buffer_float');
+  const targetType = canDrawFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
   const maxTextureSize = renderer.capabilities.maxTextureSize;
   const drawSize = new THREE.Vector2();
@@ -108,6 +121,8 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
   let cssHeight = 1;
   let applied = {};
   let postprocess;
+  let selectiveGlow;
+  let reflectionSky;
   let priorShadowAt = -Infinity;
   let previousFocusX = Infinity;
   let previousFocusZ = Infinity;
@@ -123,44 +138,45 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
     renderer.setDrawingBufferSize(cssWidth, cssHeight, pixelRatio);
     camera.aspect = cssWidth / cssHeight;
     camera.updateProjectionMatrix();
-    if (postprocess) sizePass();
+    sizePass();
   }
 
   function sizePass() {
     renderer.getDrawingBufferSize(drawSize);
     const width = Math.max(1, drawSize.x);
     const height = Math.max(1, drawSize.y);
-    postprocess.target.setSize(width, height);
-    postprocess.material.uniforms.texel.value.set(1 / width, 1 / height);
+    if (postprocess) {
+      postprocess.target.setSize(width, height);
+      postprocess.uniforms.texel.value.set(1 / width, 1 / height);
+      postprocess.occlusion?.resize(width, height, applied.profile);
+    }
+    selectiveGlow?.resize(width, height, applied.profile);
   }
 
-  function setupPass() {
+  function setupPass(ao) {
     const target = new THREE.WebGLRenderTarget(1, 1, {
-      type: canDrawFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      type: targetType,
       colorSpace: THREE.LinearSRGBColorSpace
     });
-    const material = new THREE.ShaderMaterial({
-      vertexShader: quadVertex, fragmentShader: quadFragment, depthTest: false, depthWrite: false,
-      uniforms: {
-        sceneColor: { value: target.texture }, texel: { value: new THREE.Vector2() },
-        edgeSmoothing: { value: false }, glow: { value: false },
-        glowThreshold: { value: canDrawFloat ? 1.04 : .82 }
-      }
-    });
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    const quad = new THREE.Mesh(geometry, material);
-    quad.frustumCulled = false;
-    const quadScene = new THREE.Scene();
-    quadScene.add(quad);
-    postprocess = { target, material, geometry, scene: quadScene, camera: new THREE.Camera() };
+    const occlusion = ao ? createContactOcclusion(renderer) : null;
+    if (ao) target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    const uniforms = {
+      sceneColor: { value: target.texture }, sceneDepth: { value: target.depthTexture },
+      diffuseVisibility: { value: occlusion?.texture || null }, selectiveGlow: { value: null },
+      texel: { value: new THREE.Vector2() }, occlusionTexel: { value: occlusion?.texel || new THREE.Vector2() },
+      cameraRange: { value: new THREE.Vector2() }, edgeSmoothing: { value: false },
+      useOcclusion: { value: ao }, refineOcclusion: { value: false }, useGlow: { value: false }
+    };
+    const composite = createScreenPass(renderer, quadFragment, uniforms);
+    postprocess = { target, occlusion, uniforms, composite };
     sizePass();
   }
 
   function disposePass() {
     if (!postprocess) return;
     postprocess.target.dispose();
-    postprocess.material.dispose();
-    postprocess.geometry.dispose();
+    postprocess.occlusion?.dispose();
+    postprocess.composite.dispose();
     postprocess = null;
   }
 
@@ -169,13 +185,14 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
     scene.traverse(object => {
       const material = object.material;
       for (const surface of Array.isArray(material) ? material : [material]) {
-        const texture = surface?.map;
-        if (!texture?.isCanvasTexture || updated.has(texture)) continue;
-        updated.add(texture);
-        texture.generateMipmaps = level !== 'low';
-        texture.minFilter = level === 'low' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-        texture.anisotropy = Math.min(maxAnisotropy, textureModes[level]);
-        texture.needsUpdate = true;
+        for (const texture of [surface?.map, surface?.normalMap, surface?.roughnessMap]) {
+          if (!(texture?.isCanvasTexture || texture?.isDataTexture) || updated.has(texture)) continue;
+          updated.add(texture);
+          texture.generateMipmaps = level !== 'low';
+          texture.minFilter = level === 'low' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+          texture.anisotropy = Math.min(maxAnisotropy, textureModes[level]);
+          texture.needsUpdate = true;
+        }
       }
     });
   }
@@ -203,34 +220,51 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
     const texture = Object.hasOwn(textureModes, graphics.textureQuality) ? graphics.textureQuality : 'medium';
     const aa = graphics.antiAliasing !== false;
     const bloom = graphics.bloom === true;
+    const ao = profile.occlusionScale > 0 && graphics.ambientOcclusion !== false;
+    const reflections = profile.occlusionScale > 0 && graphics.environmentReflections !== false;
     const previous = applied;
-    applied = { quality, profile, resolution, far, shadows, texture, aa, bloom };
+    applied = { quality, profile, resolution, far, shadows, texture, aa, bloom, ao, reflections };
     if (previous.far !== far) {
       camera.far = far;
       camera.updateProjectionMatrix();
       if (scene.fog?.isFog) {
-        scene.fog.near = far * .35;
-        scene.fog.far = far * .88;
+        scene.fog.near = far * .41;
+        scene.fog.far = far * .93;
       }
       if (sky) sky.scale.setScalar(far * .81 / 160);
     }
     if (previous.shadows !== shadows) setShadows(shadows);
     if (previous.texture !== texture) tuneTextures(texture);
-    if (previous.quality !== quality || previous.resolution !== resolution) resize(cssWidth, cssHeight);
-    if (previous.aa !== aa || previous.bloom !== bloom) {
-      if ((aa || bloom) && !postprocess) setupPass();
-      if (!aa && !bloom) disposePass();
+    if (previous.reflections !== reflections) {
+      if (reflections) reflectionSky ||= createReflectionSky();
+      scene.environment = reflections ? reflectionSky : null;
+      scene.environmentIntensity = .42;
+    }
+    if (previous.bloom !== bloom) {
+      if (bloom) selectiveGlow = createSelectiveGlow(renderer, scene, camera, targetType);
       else {
-        postprocess.material.uniforms.edgeSmoothing.value = aa;
-        postprocess.material.uniforms.glow.value = bloom;
+        selectiveGlow?.dispose();
+        selectiveGlow = null;
       }
     }
+    if (previous.ao !== ao) disposePass();
+    if (!aa && !bloom && !ao) disposePass();
+    else {
+      if (!postprocess) setupPass(ao);
+      postprocess.uniforms.edgeSmoothing.value = aa;
+      postprocess.uniforms.refineOcclusion.value = quality === 'ultra';
+      postprocess.uniforms.cameraRange.value.set(camera.near, camera.far);
+      postprocess.uniforms.selectiveGlow.value = selectiveGlow?.texture || null;
+    }
+    if (previous.quality !== quality || previous.resolution !== resolution || previous.bloom !== bloom) resize(cssWidth, cssHeight);
     if (previous.quality !== quality) canvas.dataset.renderQuality = quality;
     if (previous.far !== far) canvas.dataset.drawDistance = String(far);
     if (previous.shadows !== shadows) canvas.dataset.shadowResolution = String(shadows);
     if (previous.texture !== texture) canvas.dataset.textureQuality = texture;
     if (previous.aa !== aa) canvas.dataset.antiAliasing = String(aa);
     if (previous.bloom !== bloom) canvas.dataset.bloom = String(bloom);
+    if (previous.ao !== ao) canvas.dataset.ambientOcclusion = String(ao);
+    if (previous.reflections !== reflections) canvas.dataset.environmentReflections = String(reflections);
   }
 
   function draw(focus) {
@@ -251,16 +285,21 @@ export function createRenderQuality(renderer, scene, camera, { canvas, sun }) {
       renderer.shadowMap.needsUpdate = true;
       priorShadowAt = now;
     }
-    if (applied.aa || applied.bloom) {
-      renderer.setRenderTarget(postprocess.target);
+    if (postprocess) {
+      const { target, occlusion, uniforms, composite } = postprocess;
+      renderer.setRenderTarget(target);
       renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.render(postprocess.scene, postprocess.camera);
+      occlusion?.draw(target.depthTexture, camera, target.height);
+      uniforms.useGlow.value = selectiveGlow?.draw() || false;
+      composite.draw();
     } else renderer.render(scene, camera);
   }
 
   function dispose() {
     disposePass();
+    selectiveGlow?.dispose();
+    if (scene.environment === reflectionSky) scene.environment = null;
+    reflectionSky?.dispose();
     sun.shadow.dispose();
     renderer.dispose();
   }

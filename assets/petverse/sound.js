@@ -98,6 +98,7 @@ const habitatSounds = {
 const cueNotes = {
   ui: { channel: "ui", gap: .05, notes: [74], length: .10, gain: .12 },
   gather: { channel: "effects", gap: .065, notes: [69, 74], length: .21, gain: .135 },
+  gold: { channel: "effects", gap: .039, notes: [82, 89, 94], length: .18, gain: .066, interval: .18 },
   crystalHit: { channel: "effects", setting: "enableCrystalHits", gap: .034, notes: [71, 66], length: .095,
     gain: .035, oscillator: "triangle", interval: .36 },
   crystalBreak: { channel: "effects", setting: "enableCrystalBreaks", gap: .032, notes: [49, 64, 78], length: .22,

@@ -10,6 +10,7 @@ import { biomeAt, expeditionDestination, EXPEDITION_BIOMES, mayEnterExpeditionBi
 import { FARM_AREAS } from '../assets/petverse/farming.js';
 import { GENERATOR_SITE } from '../assets/petverse/generator.js';
 import { PLAYER_SPRINT_SPEED } from '../assets/petverse/movement-rules.js';
+import { STORY_POSTS } from '../assets/petverse/story.js';
 import { collectionMetrics, EGGS, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, rebirthPlan, restoreProgress } from '../assets/petverse/model.js';
 import { createOnlineClient } from '../assets/petverse/online.js';
 import { createPetverseServer } from './server.mjs';
@@ -807,4 +808,58 @@ test('private rooms commit a survey at the actual landmark and reject duplicate 
   assert.deepEqual(saved.progress.surveyed, surveyed.progress.surveyed);
   assert.deepEqual(saved.progress.wallet, surveyed.progress.wallet);
   await resumed.close();
+});
+
+test('private rooms verify NPC proximity and commit an earned quest reward once per profile', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-story-'));
+  const dbPath = join(directory, 'profiles.sqlite');
+  const seed = openStore(dbPath, 10);
+  const owner = seed.create();
+  seed.record(owner, {
+    ...owner.progress,
+    farming: { ...owner.progress.farming, enabled: false },
+    stats: { ...owner.progress.stats, eggsHatched: 1, crystalsDestroyed: 2, goldEarned: 18 }
+  }, 'seed-story-test', { type: 'test-fixture' });
+  seed.close();
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const origin = await server.listen();
+  const player = await connect(origin, { token: owner.token });
+  const welcome = await player.receive(type('welcome'));
+  const guest = await connect(origin, { mode: 'join', code: welcome.room.code });
+  const guestWelcome = await guest.receive(type('welcome'));
+  const [pebble] = STORY_POSTS;
+  const questId = 'signal-under-sunstep';
+  const talk = { type: 'story-talk', postId: pebble.id, choice: 'the-wayline' };
+  const tooFar = await player.action('story-too-far', { ...talk, position: pebble });
+  assert.equal(tooFar.event.code, 'talk-out-of-range');
+  assert.equal((await player.action('story-locked', { type: 'quest-accept', questId })).event.code, 'quest-unavailable');
+  await walk(player, SPAWN, pebble);
+  const met = await player.action('story-at-pebble', talk);
+  assert.equal(met.event.type, 'story-talked');
+  assert.equal(met.progress.story.choices[pebble.id], 'the-wayline');
+  const accepted = await player.action('story-accept', { type: 'quest-accept', questId });
+  assert.equal(accepted.progress.story.activeQuest, questId);
+  assert.equal((await guest.action('story-other-guest', { type: 'quest-claim', questId })).event.code, 'quest-incomplete');
+  const claim = { type: 'quest-claim', questId, reward: { gold: 99999 } };
+  const earned = await player.action('story-reward', claim);
+  assert.equal(earned.event.type, 'quest-claimed');
+  assert.equal(earned.progress.wallet.sunbeams, accepted.progress.wallet.sunbeams + 42);
+  assert.equal(earned.progress.wallet.crystals, accepted.progress.wallet.crystals + 3);
+  const replay = await player.action('story-reward', claim);
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.progress.wallet, earned.progress.wallet);
+  const duplicate = await player.action('story-reward-again', claim);
+  assert.equal(duplicate.event.code, 'quest-incomplete');
+  await guest.close();
+  await player.close();
+  const restored = await connect(origin, { token: owner.token });
+  const verified = await restored.receive(type('welcome'));
+  assert.deepEqual(verified.progress.story.claimed, [questId]);
+  assert.deepEqual(verified.progress.wallet, earned.progress.wallet);
+  assert.notEqual(verified.self.id, guestWelcome.self.id);
+  await restored.close();
 });

@@ -6,12 +6,29 @@ const styles = [null,
   { name: 'Prismatic', color: '#8e6bc3', light: '#ffe1fa', stone: '#5c566f' }
 ];
 const maximumShards = 90;
+const maximumRings = 12;
 const turn = Math.PI * 2;
 const formations = {
-  'tide-glass': { height: .85, width: 1.17, lean: 1.8, stone: '#53717a' },
-  'pearl-stone': { height: .69, width: 1.21, lean: .53, stone: '#8c7387' },
-  'rime-heart': { height: 1.40, width: .81, lean: .72, stone: '#57738a' },
-  'cinder-geode': { height: 1.06, width: 1.09, lean: 1.4, stone: '#51354f' }
+  'sun-glass': { height: .92, width: 1.01, lean: 1.09, stone: '#776c57', sides: 5,
+    shards: [[.34, 1.22, -.12, 0, .06], [.26, .80, .27, .31, -.2], [.16, .66, -.19, -.34, -.15], [.14, .37, .082, -.16, .38]] },
+  'moss-opal': { height: .96, width: 1.04, lean: 1.05, stone: '#576956', sides: 7,
+    shards: [[.42, 1.30, .226, .17, .04], [.40, 1.05, -.167, -.28, -.21], [.22, .63, .24, .23, .4],
+      [.19, .50, -.20, -.4, .28], [.21, .69, -.06, .13, -.43]] },
+  'honey-spire': { height: 1.20, width: .86, lean: 1.08, stone: '#7d6048', sides: 6,
+    shards: [[.34, 1.54, -.058, .17, .01], [.28, 1.27, -.35, -.37, -.03], [.24, 1.11, .29, .45, .18],
+      [.18, .85, .15, .07, .37], [.20, .88, .17, .01, -.37]] },
+  'ember-crown': { height: 1.06, width: 1.18, lean: 1.4, stone: '#79585c', sides: 5,
+    shards: [[.39, 1.18, .18, .04, 0], ...Array.from({ length: 6 }, (_, index) => {
+      const angle = index * turn / 6;
+      return [.23, .95 + index % 2 * .20, .21 * Math.cos(angle), Math.cos(angle) * .36, Math.sin(angle) * .36];
+    })] },
+  'star-quartz': { height: 1.18, width: .87, lean: .72, stone: '#6a6579', sides: 8,
+    shards: [[.36, 1.72, .084, 0, 0], [.27, 1.04, -.25, -.38, -.24], [.25, 1.15, .18, .38, -.21],
+      [.18, .72, .085, .39, .28], [.18, .78, -.12, -.36, .33], [.18, .52, .03, .075, .46]] },
+  'tide-glass': { height: .85, width: 1.17, lean: 1.8, stone: '#53717a', sides: 7 },
+  'pearl-stone': { height: .69, width: 1.21, lean: .53, stone: '#8c7387', sides: 8 },
+  'rime-heart': { height: 1.40, width: .81, lean: .72, stone: '#57738a', sides: 5 },
+  'cinder-geode': { height: 1.06, width: 1.09, lean: 1.4, stone: '#51354f', sides: 6 }
 };
 const regionalFormations = {
   petals: { height: .78, width: 1.0, lean: 1.3, stone: '#886a79',
@@ -30,16 +47,17 @@ const regionalFormations = {
       [.25, 1.12, .10, .38, -.29], [.18, .95, -.03, -.37, -.35], [.20, .89, .16, .41, .31]] }
 };
 
-function prism(radii, offset) {
+function prism(radii, offset, faces) {
   const [width, height, lean] = radii;
-  const faces = 6;
   const vertices = [];
   const colors = [];
-  const layers = [[-.04, .77], [.18, 1], [.74, .88], [1, .08]].map(([y, radius], layer) =>
+  const veins = [];
+  const layers = [[-.04, .77], [.15, 1], [.66, .89], [.78, .62], [1, .08]].map(([y, radius], layer) =>
     Array.from({ length: faces }, (_, index) => {
       const angle = index * turn / faces + offset;
-      return [Math.cos(angle) * width * radius + y * lean, y * height + Math.cos(angle + layer) * width * .09,
-        Math.sin(angle) * width * radius];
+      const jag = 1 + .09 * Math.sin(index * 1.91 + offset + layer * .145);
+      return [Math.cos(angle) * width * radius * jag + y * lean,
+        y * height + Math.cos(angle + layer) * width * .13, Math.sin(angle) * width * radius * jag];
     }));
   function triangle(a, b, c, shade, level) {
     vertices.push(...a, ...b, ...c);
@@ -50,16 +68,23 @@ function prism(radii, offset) {
       const next = (i + 1) % faces;
       const bottom = layers[layer];
       const top = layers[layer + 1];
-      const light = .55 + .24 * Math.cos(i * 1.19 + layer * .39);
-      triangle(bottom[i], top[i], bottom[next], light, layer / 3);
-      triangle(bottom[next], top[i], top[next], light + .11, (layer + .3) / 3);
+      const light = .53 + .31 * Math.cos(i * 1.19 + layer * .23 + offset);
+      triangle(bottom[i], top[i], bottom[next], light, layer / 4);
+      triangle(bottom[next], top[i], top[next], light + .08, (layer + .3) / 4);
+      if (layer === 1 && i % 2 === 0) {
+        const angle = (i + .5) * turn / faces + offset;
+        const point = (first, third) => bottom[i].map((coordinate, axis) =>
+          coordinate * first + top[i][axis] * (1 - first - third) + bottom[next][axis] * third +
+          (axis === 0 ? Math.cos(angle) * .009 : axis === 2 ? Math.sin(angle) * .009 : 0));
+        veins.push(...point(.35, .30), ...point(.045, .083), ...point(.24, .48));
+      }
     }
   }
-  for (let i = 0; i < faces; i++) triangle(layers[3][i], [lean, height * 1.015, 0], layers[3][(i + 1) % faces], .91, 1);
-  return { vertices, colors };
+  for (let i = 0; i < faces; i++) triangle(layers.at(-1)[i], [lean, height * 1.015, 0], layers.at(-1)[(i + 1) % faces], .91, 1);
+  return { vertices, colors, veins };
 }
 
-function clusterGeometry(color, light, formation) {
+function clusterGeometry(color, light, formation, tier) {
   const chunks = formation?.shards?.map(([width, height, lean, x, z], index) =>
     ({ shape: [width, height, lean], x, z, spin: index * .42 })) || [
     { shape: [.39, 1.52, -.10], spin: .04, x: 0, z: 0 },
@@ -70,34 +95,73 @@ function clusterGeometry(color, light, formation) {
   ];
   const positions = [];
   const tint = [];
+  const veins = [];
   const base = new THREE.Color(color);
   const tip = new THREE.Color(light);
   const face = new THREE.Color();
-  for (const { shape, spin, x, z } of chunks) {
+  if (tier === 2) {
+    chunks.push({ shape: [.19, 1.06, .32], x: -.55, z: .23, spin: .39 },
+      { shape: [.17, .92, -.23], x: .52, z: -.19, spin: .73 });
+  }
+  for (const [index, { shape, spin, x, z }] of chunks.entries()) {
     const [width, height, lean] = shape;
     const radii = formation ? [width * formation.width, height * formation.height, lean * formation.lean] : shape;
-    const { vertices, colors } = prism(radii, spin);
+    const { vertices, colors, veins: lines } = prism(radii, spin, formation?.sides || 6);
     for (let i = 0; i < vertices.length; i += 3) {
       positions.push(vertices[i] + x, vertices[i + 1], vertices[i + 2] + z);
-      face.copy(base).lerp(tip, Math.min(1, colors[i] * .62 + colors[i + 1] * .49));
+      face.copy(base).lerp(tip, Math.min(1, colors[i] * .68 + colors[i + 1] * .46 + index % 3 * .055));
       tint.push(face.r, face.g, face.b);
     }
+    for (let i = 0; i < lines.length; i += 3) veins.push(lines[i] + x, lines[i + 1], lines[i + 2] + z);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
   geometry.computeVertexNormals();
-  return geometry;
+  const channel = new THREE.BufferGeometry();
+  channel.setAttribute('position', new THREE.Float32BufferAttribute(veins, 3));
+  return { geometry, channel };
+}
+
+function bedGeometry(stone, mineral, shape) {
+  const rock = shape.attributes.position;
+  const vertices = [];
+  const colors = [];
+  const slate = new THREE.Color(stone);
+  const tint = new THREE.Color(mineral);
+  const paint = new THREE.Color();
+  const matrix = new THREE.Object3D();
+  const point = new THREE.Vector3();
+  for (let index = 0; index < 9; index++) {
+    const angle = index * 2.39996;
+    const distance = index ? .69 + .17 * Math.sin(index * 1.152) : .015;
+    matrix.position.set(Math.cos(angle) * distance, .027 + index % 4 * .018, Math.sin(angle) * distance);
+    matrix.rotation.set(.10 * Math.cos(angle), angle, .18 * Math.sin(angle));
+    matrix.scale.set(index ? .23 + index % 4 * .069 : .82, .105 + (index % 4) * .028, index ? .26 : .68);
+    matrix.updateMatrix();
+    for (let ix = 0; ix < rock.count; ix++) {
+      point.fromBufferAttribute(rock, ix).applyMatrix4(matrix.matrix);
+      vertices.push(point.x, point.y, point.z);
+      paint.copy(slate).lerp(tint, .07 + index % 3 * .09 + Math.max(0, point.y) * .45);
+      paint.multiplyScalar(1 + .17 * Math.sin(ix * .79 + index));
+      colors.push(paint.r, paint.g, paint.b);
+    }
+  }
+  const bed = new THREE.BufferGeometry();
+  bed.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  bed.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  bed.computeVertexNormals();
+  return bed;
 }
 
 function healthTag(host, id) {
   const label = document.createElement('span');
   label.dataset.crystalId = id;
   label.setAttribute('aria-hidden', 'true');
-  label.style.cssText = 'position:absolute;z-index:1;transform:translate(-50%,-100%);min-width:5.2rem;padding:.22rem .35rem;background:#213236e8;color:#fff6df;border:1px solid #f8edcc80;border-radius:6px;pointer-events:none;text-align:center;white-space:nowrap;font:650 .65rem system-ui;box-shadow:0 2px 5px #142a333b';
+  label.style.cssText = 'position:absolute;z-index:1;transform:translate(-50%,-100%);min-width:5.2rem;padding:.25rem .43rem;background:#142f2cf0;color:#fff6df;border:1px solid #f9e4afaa;border-radius:7px;pointer-events:none;text-align:center;white-space:nowrap;font:720 .67rem system-ui;box-shadow:0 3px 10px #132c365e';
   const title = document.createElement('span');
   const health = document.createElement('meter');
-  health.style.cssText = 'display:block;width:100%;height:.42rem;margin-top:.1rem;accent-color:#77e3af';
+  health.style.cssText = 'display:block;width:100%;height:.53rem;margin-top:.05rem;accent-color:#88e8b7';
   const fraction = document.createElement('span');
   fraction.style.cssText = 'display:block;color:#c5efd3;font-size:.59rem;font-variant-numeric:tabular-nums';
   label.append(title, health, fraction);
@@ -110,27 +174,38 @@ function healthTag(host, id) {
 export function createMineView(scene, kit, host, { groundHeight, projectLabel }) {
   const families = new Map(CRYSTAL_FAMILIES.map(family => [family.id, family]));
   const geometry = new Map();
+  const veinMaterials = new Map();
   const views = new Map();
   const bursts = [];
+  const ripples = [];
   const numbers = [];
   const ownerTargets = new Set();
   const poses = new Map();
   const shards = new THREE.InstancedMesh(kit.geometries.gem,
     new THREE.MeshStandardMaterial({ flatShading: true, roughness: .72, metalness: .22 }), maximumShards);
+  const shockShape = new THREE.RingGeometry(.72, .85, 28).rotateX(-Math.PI / 2);
+  const shockMaterial = new THREE.MeshBasicMaterial({ color: '#fff4ce', side: THREE.DoubleSide,
+    transparent: true, opacity: .74, depthWrite: false });
+  const shockRings = new THREE.InstancedMesh(shockShape, shockMaterial, maximumRings);
   const transform = new THREE.Object3D();
   const glint = new THREE.Color();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .27, metalness: .21, emissive: '#122b25', emissiveIntensity: .16, flatShading: true });
-  shards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  shards.frustumCulled = false;
-  shards.count = 0;
-  scene.add(shards);
+  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .25, metalness: .13,
+    clearcoat: .62, clearcoatRoughness: .24, emissive: '#21342d', emissiveIntensity: .095, flatShading: true });
+  const rockMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, flatShading: true });
+  for (const mesh of [shards, shockRings]) {
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+  }
 
   function texture(state) {
     const family = families.get(state.familyId);
     const rare = styles[state.specialTier];
     const formation = formations[state.familyId] || regionalFormations[family?.shape];
     return {
-      color: rare?.color || family?.color || '#bc8b75', light: rare?.light || family?.glow || '#ffd4ab',
+      color: rare ? new THREE.Color(family?.color || '#bc8b75').lerp(new THREE.Color(rare.color), .58) : family?.color || '#bc8b75',
+      light: rare?.light || family?.glow || '#ffd4ab',
       name: rare ? `${rare.name} ${family?.label || 'crystal'}` : family?.label || 'Meadow crystal',
       formation, stone: rare?.stone || formation?.stone || '#696962', radius: family?.radius || .9
     };
@@ -139,24 +214,44 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   function build(state) {
     const look = texture(state);
     const group = new THREE.Group();
+    group.name = `Mineral formation ${state.id}`;
     const ground = groundHeight(state.x, state.z);
     group.position.set(state.x, ground, state.z);
     const radius = look.radius * 1.23;
-    const base = kit.mesh(group, 'beam', look.stone, 0, .075, 0, radius, .15, radius * .91);
-    base.rotation.y = state.x + state.z;
-    const rim = kit.mesh(group, 'ring', kit.paint(look.light, state.specialTier ? .29 : .12, .19), 0, .15, 0,
-      radius * .93, radius * .93, radius * .93, [-Math.PI / 2, 0, .2]);
     const key = `${state.familyId}:${state.specialTier}`;
-    if (!geometry.has(key)) geometry.set(key, clusterGeometry(look.color, look.light, look.formation));
-    const crystal = new THREE.Mesh(geometry.get(key), material);
+    if (!geometry.has(key)) {
+      const parts = clusterGeometry(look.color, look.light, look.formation, state.specialTier);
+      parts.bed = bedGeometry(look.stone, look.color, kit.geometries.facet);
+      geometry.set(key, parts);
+    }
+    const parts = geometry.get(key);
+    const base = new THREE.Mesh(parts.bed, rockMaterial);
+    base.position.y = .067;
+    base.rotation.y = state.x + state.z;
+    base.scale.set(radius, 1 + radius * .2, radius * .91);
+    base.receiveShadow = true;
+    group.add(base);
+    const rim = kit.mesh(group, 'ring', kit.paint(look.light, state.specialTier ? .25 : .10, .19), 0, .10, 0,
+      radius * .93, radius * .93, radius * .28, [-Math.PI / 2, 0, .2]);
+    rim.userData.bloom = state.specialTier > 0;
+    const crystal = new THREE.Mesh(parts.geometry, material);
     const size = (.46 + radius * .63) * (state.specialTier ? 1.19 : 1);
     crystal.position.y = .11;
     crystal.rotation.y = state.x * .63 - state.z * .12;
     crystal.scale.setScalar(size);
     crystal.castShadow = true;
+    crystal.receiveShadow = true;
+    if (!veinMaterials.has(key)) veinMaterials.set(key, new THREE.MeshBasicMaterial({
+      color: look.light, transparent: true, opacity: state.specialTier ? .76 : .45, depthWrite: false
+    }));
+    const channels = new THREE.Mesh(parts.channel, veinMaterials.get(key));
+    channels.userData.bloom = state.specialTier ? true : false;
+    crystal.add(channels);
     group.add(crystal);
     scene.add(group);
-    return { group, crystal, rim, size, look, height: size * 1.65 * (look.formation?.height || 1) + .45, ...healthTag(host, state.id) };
+    parts.geometry.computeBoundingBox();
+    return { group, crystal, channels, rim, size, look, height: size * parts.geometry.boundingBox.max.y + .4,
+      ...healthTag(host, state.id) };
   }
 
   function disposeView(view) {
@@ -190,6 +285,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         view.health.max = state.maxHealth;
         view.health.value = state.health;
         view.fraction.textContent = `${Math.ceil(state.health)} / ${state.maxHealth}`;
+        view.health.style.accentColor = state.health / state.maxHealth < .34 ? '#fbb07c' : '#88e8b7';
       }
       view.state = state;
       view.crystal.visible = state.health > 0;
@@ -203,16 +299,23 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       if (!view || Math.hypot(event.x - traveler.x, event.z - traveler.z) > 26 ||
           !['damage', 'break'].includes(event.type)) continue;
       const breaking = event.type === 'break';
-      view.hit = breaking ? 0 : .15;
+      view.hit = breaking ? 0 : .20;
       const amount = graphics.particles === 'low' ? 6 : graphics.particles === 'high' ? 17 : 11;
       const density = graphics.reducedMotion || graphics.particles === 'off' ? 0 : breaking ? amount : Math.ceil(amount / 4);
+      const attacker = poses.get(event.ownerId)?.get(event.petId);
+      const angleOfHit = attacker ? Math.atan2(attacker.z - event.z, attacker.x - event.x) : event.id * 2.17;
+      if (density) {
+        if (ripples.length >= maximumRings) ripples.shift();
+        ripples.push({ x: event.x, z: event.z, y: view.group.position.y + .15, age: 0,
+          radius: view.look.radius, life: breaking ? .46 : .24, breaking, color: view.look.light });
+      }
       for (let index = 0; index < density; index++) {
         if (bursts.length >= maximumShards) bursts.shift();
-        const angle = index * turn / density + Math.random() * .8;
+        const angle = breaking ? index * turn / density + angleOfHit : angleOfHit + (index / density - .5) * 1.9;
         const speed = (breaking ? 1.8 : .9) + Math.random() * 2.6;
         bursts.push({
-          x: event.x + Math.cos(angle) * .28, y: view.group.position.y + view.height * .59,
-          z: event.z + Math.sin(angle) * .28, ground: view.group.position.y,
+          x: event.x + Math.cos(angle) * (breaking ? .32 : .55), y: view.group.position.y + view.height * .43,
+          z: event.z + Math.sin(angle) * (breaking ? .32 : .55), ground: view.group.position.y,
           dx: Math.cos(angle) * speed, dy: 1 + Math.random() * (breaking ? 3.5 : 1.8), dz: Math.sin(angle) * speed,
           color: index % 3 ? view.look.light : view.look.color, life: breaking ? .95 : .43,
           scale: (breaking ? .09 : .043) + Math.random() * .09, spin: Math.random() * 3.1
@@ -231,7 +334,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       label.dataset.crystalDamage = event.crystalId;
       label.setAttribute('aria-hidden', 'true');
       label.textContent = `−${event.damage}`;
-      label.style.cssText = 'position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;color:#fff0ae;text-shadow:0 1px 3px #782712,0 0 4px #743a22;font:800 1rem system-ui';
+      label.style.cssText = 'position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;color:#fff4bc;text-shadow:0 2px 3px #502913,0 0 4px #502913;font:850 1.05rem system-ui;font-variant-numeric:tabular-nums';
       host.append(label);
       numbers.push({ label, crystalId: event.crystalId, damage: event.damage, elapsed: 0,
         position: { x: event.x + .48, y: view.group.position.y, z: event.z }, height: view.height + .65 });
@@ -246,7 +349,11 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       projectLabel(view.group.position, view.label, view.height, visible);
       view.hit = Math.max(0, (view.hit || 0) - dt);
       view.crystal.rotation.z = graphics.reducedMotion ? 0 : Math.sin(view.hit * 42) * view.hit * .48;
-      view.rim.scale.setScalar(view.look.radius * (1.09 + (graphics.reducedMotion ? 0 : Math.sin(time * 3.5) * .035)));
+      const ringScale = view.look.radius * (1.06 + (graphics.reducedMotion ? 0 : Math.sin(time * 3.5) * .030));
+      view.rim.scale.set(ringScale, ringScale, ringScale * .26);
+      view.channels.visible = graphics.quality !== 'low' || view.state.specialTier > 0;
+      const scale = view.size * (1 + view.hit * .13);
+      view.crystal.scale.set(scale * (1 + view.hit * .16), scale * (1 - view.hit * .11), scale);
     }
     for (let i = numbers.length - 1; i >= 0; i--) {
       const number = numbers[i];
@@ -256,7 +363,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         numbers.splice(i, 1);
         continue;
       }
-      const lift = graphics.reducedMotion ? 0 : number.elapsed * 1.35;
+      const lift = graphics.reducedMotion ? 0 : THREE.MathUtils.smoothstep(number.elapsed, 0, .72) * 1.18;
       projectLabel(number.position, number.label, number.height + lift, graphics.collectionNumbers);
       number.label.style.opacity = String(Math.min(1, (.8 - number.elapsed) * 3.8));
     }
@@ -287,14 +394,43 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       shards.instanceMatrix.needsUpdate = true;
       shards.instanceColor.needsUpdate = true;
     }
+    for (let index = ripples.length - 1; index >= 0; index--) {
+      const ripple = ripples[index];
+      ripple.age += dt;
+      if (ripple.age >= ripple.life) ripples.splice(index, 1);
+    }
+    shockRings.count = graphics.reducedMotion || graphics.particles === 'off' ? 0 : ripples.length;
+    for (let index = 0; index < shockRings.count; index++) {
+      const { x, y, z, radius, age, life, breaking, color } = ripples[index];
+      const p = age / life;
+      const span = 1 + p * (breaking ? 1.28 : .63);
+      transform.position.set(x, y - p * .02, z);
+      transform.rotation.set(0, 0, 0);
+      transform.scale.set(radius * span, 1, radius * span);
+      transform.updateMatrix();
+      shockRings.setMatrixAt(index, transform.matrix);
+      shockRings.setColorAt(index, glint.set(color).multiplyScalar((1 - p) * (breaking ? .95 : .67)));
+    }
+    if (shockRings.count) {
+      shockRings.instanceMatrix.needsUpdate = true;
+      shockRings.instanceColor.needsUpdate = true;
+    }
   }
 
   function destroy() {
     for (const view of views.values()) disposeView(view);
     for (const number of numbers) number.label.remove();
-    for (const shape of geometry.values()) shape.dispose();
+    for (const parts of geometry.values()) for (const shape of Object.values(parts)) shape.dispose();
+    for (const vein of veinMaterials.values()) vein.dispose();
+    for (const mesh of [shards, shockRings]) {
+      scene.remove(mesh);
+      mesh.dispose();
+      mesh.material.dispose();
+    }
+    shockShape.dispose();
     material.dispose();
+    rockMaterial.dispose();
   }
 
-  return { sync, emit, animate, destroy, poses, get active() { return Boolean(bursts.length || numbers.length); } };
+  return { sync, emit, animate, destroy, poses, get active() { return Boolean(bursts.length || ripples.length || numbers.length); } };
 }

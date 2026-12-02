@@ -19,6 +19,8 @@ With matching Biome Expedition builds, a private room shares one map and each ex
 
 The 9.0 server extends these checks to the four new Overworld areas. Open the Dimension Atlas to travel. An assigned team stays in its field while you visit another area. The server records surveys when a player reaches the landmark and credits each landmark once per saved profile. [Overworld guide](../docs/petverse-9-overworld.md)
 
+The 10.0 server stores NPC visits, dialogue choices, and quest progress for each profile. It uses the player’s server position for conversations and checks the saved milestones before granting a quest reward. Existing profiles begin with an empty quest journal and can use milestones they already earned. [The Fractured Wayline guide](../docs/petverse-10-sunstep.md)
+
 Keep the browser profiles separate during the test. An online explorer can occupy one session at a time. The database stores a hash of the browser's resume token. Retain the browser profile and database to recover the save. A server restart closes the rooms and keeps saved guests. Create a new room and share its new code after a restart.
 
 The game sends your complete save when you join, take an inventory action, or finish a trade. Current clients receive only changed save fields during automatic mining, Gold pickup, and crank updates, so a large bestiary uses less bandwidth. Earlier clients still receive complete snapshots.

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from '../assets/petverse/vendor/three/three.module.min.js';
 import { createModelKit } from '../assets/petverse/models.js';
 import { buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from '../assets/petverse/sunstep-art.js';
+import { sunstepTexel } from '../assets/petverse/sunstep-materials.js';
 
 test('Sunstep has gradual traversable relief and preserves level interaction clearings', () => {
   const height = createSunstepHeight([
@@ -33,6 +34,7 @@ test('the landscape surface and stream use actual 3D geometry and support reduce
   const normals = surface.geometry.attributes.normal;
   assert.ok(vertices.array.some((value, index) => index % 3 === 1 && value > 2.5));
   assert.equal(normals.count, vertices.count);
+  assert.equal(surface.geometry.attributes.uv.count, vertices.count);
   assert.ok(normals.array.every(Number.isFinite));
   assert.ok(normals.array.every((value, index) => index % 3 !== 1 || value > 0));
 
@@ -51,4 +53,17 @@ test('the landscape surface and stream use actual 3D geometry and support reduce
   update(10, { reducedMotion: true, particles: 'high' });
   assert.equal(falls.material.uniforms.time.value, 0);
   assert.equal(mist.visible, false);
+});
+
+test('the authored ground, trail, mineral, wood, and foliage texture tiles have detail and repeat cleanly', () => {
+  const samples = [[.17, .63], [.45, .35], [.31, .89], [.61, .71], [.81, .13], [.70, .45]];
+  for (const kind of ['grass', 'trail', 'stone', 'wood', 'bark', 'leaves']) {
+    const texels = samples.map(([u, v]) => sunstepTexel(kind, u, v));
+    assert.ok(new Set(texels.map(texel => texel.map(Math.round).join(','))).size >= 4, kind);
+    for (const [u, v] of samples) {
+      const left = sunstepTexel(kind, u, v);
+      const right = sunstepTexel(kind, u - 1, v + 1);
+      assert.ok(left.every((channel, index) => Math.abs(channel - right[index]) < 1e-7), kind);
+    }
+  }
 });
