@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createProgress } from '../assets/petverse/model.js';
+import { soloKey } from '../assets/petverse/preferences.js';
+import { maxSaveSlots, openSaveSlots, saveSlotsKey } from '../assets/petverse/save-slots.js';
+
+const progressWith = sunbeams => {
+  const progress = createProgress();
+  progress.wallet.sunbeams = sunbeams;
+  return progress;
+};
+
+function storageFor(entries = {}) {
+  const values = new Map(Object.entries(entries).map(([id, value]) => [id, JSON.stringify(value)]));
+  return {
+    blocked: false,
+    getItem: key => values.get(key) ?? null,
+    setItem(key, value) {
+      if (this.blocked) throw new Error('Storage is full');
+      values.set(key, value);
+    }
+  };
+}
+
+test('migrates the old solo save and guide while keeping a new adventure separate', () => {
+  const legacy = progressWith(403);
+  const storage = storageFor({ [soloKey]: legacy });
+  const first = openSaveSlots(storage, { initialGuide: { mode: 'guided', step: 6, waypoints: false } });
+  assert.deepEqual(first.getProgress(), legacy);
+  assert.equal(first.create(), true);
+
+  const second = openSaveSlots(storage);
+  assert.equal(second.activeId, 2);
+  assert.equal(second.getProgress(), null);
+  assert.deepEqual(second.getGuide(), { mode: 'unselected', step: 0, waypoints: true });
+  assert.equal(second.saveProgress(progressWith(92)), true);
+  assert.equal(second.saveGuide({ mode: 'free', step: 2, waypoints: true }), true);
+  assert.deepEqual(second.export(1).progress, legacy);
+  assert.equal(second.export(1).guide.step, 6);
+  assert.equal(second.select(1), true);
+
+  const restored = openSaveSlots(storage);
+  assert.equal(restored.getGuide().waypoints, false);
+  assert.deepEqual(restored.getProgress(), legacy);
+  assert.equal(restored.export(2).progress.wallet.sunbeams, 92);
+  assert.equal(restored.export(2).guide.mode, 'free');
+  assert.deepEqual(JSON.parse(storage.getItem(soloKey)), legacy);
+});
+
+test('failed writes do not change the selected adventure or remove a save', () => {
+  const legacy = progressWith(256);
+  const storage = storageFor({ [soloKey]: legacy });
+  const first = openSaveSlots(storage);
+  assert.equal(first.create(), true);
+  const second = openSaveSlots(storage);
+  assert.equal(second.saveProgress(progressWith(99)), true);
+  storage.blocked = true;
+  assert.equal(second.remove(1), false);
+  assert.equal(second.select(1), false);
+  assert.equal(second.activeId, 2);
+  assert.deepEqual(openSaveSlots(storage).list().map(({ id, gold }) => [id, gold]), [[1, 256], [2, 99]]);
+});
+
+test('an old document cannot overwrite another adventure or revive a deleted slot', () => {
+  const storage = storageFor({ [soloKey]: progressWith(103) });
+  const older = openSaveSlots(storage);
+  const first = openSaveSlots(storage);
+  assert.equal(first.create(), true);
+  const second = openSaveSlots(storage);
+  assert.equal(second.saveProgress(progressWith(57)), true);
+  assert.equal(older.saveProgress(progressWith(109)), true);
+  assert.equal(JSON.parse(storage.getItem(soloKey)).wallet.sunbeams, 57);
+  assert.equal(older.remove(2), false);
+  assert.equal(second.remove(1), true);
+  assert.equal(older.saveProgress(progressWith(111)), false);
+  assert.equal(second.remove(2), true);
+  const blank = openSaveSlots(storage);
+  assert.equal(blank.activeId, 3);
+  assert.deepEqual(blank.list().map(slot => slot.id), [3]);
+  assert.equal(blank.getProgress(), null);
+  assert.equal(blank.export(2), null);
+});
+
+test('stale writes to the same save and malformed storage cannot replace saved progress', () => {
+  const storage = storageFor({ [soloKey]: progressWith(40) });
+  const first = openSaveSlots(storage);
+  const stale = openSaveSlots(storage);
+  assert.equal(first.saveProgress(progressWith(75)), true);
+  assert.equal(stale.saveProgress(progressWith(41)), false);
+  assert.equal(openSaveSlots(storage).getProgress().wallet.sunbeams, 75);
+  storage.setItem(saveSlotsKey, '{');
+  const unreadable = openSaveSlots(storage);
+  assert.equal(unreadable.getProgress().wallet.sunbeams, 75);
+  assert.equal(unreadable.saveProgress(progressWith(90)), false);
+  assert.equal(storage.getItem(saveSlotsKey), '{');
+});
+
+test('the save limit preserves every existing adventure', () => {
+  const storage = storageFor();
+  for (let i = 1; i < maxSaveSlots; i += 1) assert.equal(openSaveSlots(storage).create(), true);
+  const atLimit = openSaveSlots(storage);
+  assert.equal(atLimit.create(), false);
+  assert.equal(atLimit.list().length, maxSaveSlots);
+});

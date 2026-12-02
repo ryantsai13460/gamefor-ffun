@@ -10,7 +10,7 @@ function rewardText(reward, format = String) {
     format(reward[key]) + ' ' + { gold: 'Gold', crystals: 'Crystals', ascension: 'Ascension' }[key]).join(' · ');
 }
 
-export function createStoryHud({ el, button }, { onMode, onSkip, onQuests }) {
+export function createStoryHud({ el, button }, { onMode, onSkip, onQuests, onOpening }) {
   const root = el('aside', 'pv-story-hud');
   root.setAttribute('aria-label', 'Story and guided mode');
   root.hidden = true;
@@ -21,6 +21,7 @@ export function createStoryHud({ el, button }, { onMode, onSkip, onQuests }) {
   copy.append(heading, detail);
   const choice = el('div', 'pv-story-hud-actions');
   choice.append(button('Guided Mode', () => onMode('guided'), { primary: true }), button('Free Exploration', () => onMode('free')));
+  if (onOpening) choice.append(button('Watch opening', onOpening));
   const actions = el('div', 'pv-story-hud-actions');
   const journal = button('Quests', onQuests, { label: 'Open quest journal' });
   const skip = button('Skip step', onSkip);

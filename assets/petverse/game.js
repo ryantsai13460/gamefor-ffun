@@ -1,12 +1,13 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-3';
+  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-4';
 import { createOnlineClient } from './online.js?v=20261202-3';
-import { defaultPreferences, preferencesKey, readPreferences, readStorage, shiftLockKeys, soloKey,
-  sprintKeys, writeStorage } from './preferences.js?v=20261202-2';
+import { defaultPreferences, preferencesKey, readPreferences, shiftLockKeys,
+  sprintKeys, writeStorage } from './preferences.js?v=20261202-4';
+import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-4';
 import { createSound } from './sound.js?v=20261202-2';
-import { createPetPreviews } from './pet-preview.js?v=20261202-3';
+import { createPetPreviews } from './pet-preview.js?v=20261202-4';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
   farmSettings, farmingAreaAt } from './farming.js?v=20261202-3';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
@@ -15,13 +16,14 @@ import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDIT
   MEADOW_ARRIVAL, OVERWORLD_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
 import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-1';
 import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-2';
-import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-2';
+import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-4';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
 const { signal } = scope;
 const sound = createSound();
 const petPreviews = createPetPreviews();
+let petStudioDialog;
 const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const eggsById = new Map(EGGS.map(egg => [egg.id, egg]));
@@ -35,6 +37,7 @@ const petRarityById = new Map(PET_RARITIES.map(rarity => [rarity.id, rarity]));
 const currencyNames = { sunbeams: 'Gold', crystals: 'Crystals', ascension: 'Ascension' };
 const number = new Intl.NumberFormat('en');
 const percent = new Intl.NumberFormat('en', { maximumFractionDigits: 3, style: 'percent' });
+const saveDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const navNames = ['Explore', 'Hatch', 'Pets', 'Farming', 'Generator', 'Upgrades', 'Journal', 'Settings', 'Online'];
 const rankingMetrics = {
   collectionScore: 'Collection score', uniquePets: 'Unique species', shiny: 'Shiny discoveries', metallic: 'Metallic discoveries',
@@ -46,20 +49,28 @@ const rankingMetrics = {
   biomesCompleted: 'Biome collections completed', expeditionBonus: 'Expedition bonus',
   bestiarySpecies: 'Bestiary species', bestiaryBonus: 'Bestiary bonus', bestiaryEggsCompleted: 'Bestiary egg sets completed'
 };
-const settingGroups = ['Controls', 'Graphics', 'General', 'Guided Mode', 'Generation', 'Stop rules', 'Notifications', 'Audio', 'Inventory', 'Workshop', 'Accessibility'];
+const settingGroups = ['Controls', 'Graphics', 'General', 'Save Management', 'Guided Mode', 'Generation', 'Stop rules', 'Notifications', 'Audio', 'Inventory', 'Workshop', 'Accessibility'];
 const stopLabels = {
   'new-discovery': 'New species discovered', 'new-variant': 'New variant discovered', 'inventory-full': 'Inventory full',
   'insufficient-sunbeams': 'More Gold needed', 'egg-out-of-range': 'Return to the regional egg station'
 };
 
-const previousSave = readStorage(soloKey);
+let prefs = readPreferences();
+const saveSlots = openSaveSlots({
+  getItem: key => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value)
+}, { initialGuide: prefs.guide });
+const previousSave = saveSlots.getProgress();
+prefs.guide = saveSlots.getGuide();
 let solo = restoreProgress(previousSave) || createProgress();
 let progress = solo;
-let prefs = readPreferences();
 const showWelcome = !previousSave && prefs.guide.mode === 'unselected';
 let screen = showWelcome || (prefs.guide.mode === 'guided' && prefs.guide.step < guideSteps.length) ? null : 'Hatch';
 let storyDialog;
-const guideActions = new Set();
+let openingDialog;
+let loadingOpening = false;
+const soloGuideActions = new Set();
+let roomGuide;
 let settingsGroup = 'Generation';
 let petView = 'Inventory';
 let query = '';
@@ -279,7 +290,8 @@ const stopCranking = button('Stop Cranking', () => void setCranking(false));
 crankHud.append(crankTitle, crankMeter, crankDetails, stopCranking);
 crankHud.hidden = true;
 terrain.append(worldLabel, worldNotice, crosshair, touch, interact, talkNpc, farmHud, crankHud);
-const storyHud = createStoryHud({ el, button }, { onMode: setGuideMode, onSkip: skipGuideStep, onQuests: () => openJournal('Quests') });
+const storyHud = createStoryHud({ el, button }, { onMode: setGuideMode, onSkip: skipGuideStep,
+  onQuests: () => openJournal('Quests'), onOpening: watchOpening });
 terrain.append(storyHud.root);
 const fieldBar = el('div', 'pv-field-bar');
 fieldBar.append(worldHelp, resetCamera, shiftLock, lockStatus);
@@ -405,7 +417,9 @@ function updateWorld(farmingEvents) {
   const visibleProgress = self ? { ...progress, nodeReadyAt: { ...progress.nodeReadyAt, ...roomResources } } : progress;
   const generator = generatorPlan(progress);
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
-    overlayOpen: Boolean(screen || storyDialog?.open), magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
+    overlayOpen: Boolean(screen || storyDialog?.open || petStudioDialog?.open || openingDialog?.open),
+    renderSuspended: Boolean(petStudioDialog?.open || openingDialog?.open),
+    magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
       tier: generator.tier, rate: generator.speed, animate: prefs.workshop.crankAnimations } });
 }
@@ -478,8 +492,11 @@ function updateLockControl(state = pointerLockState) {
   lockStatus.hidden = !lockStatus.textContent;
 }
 
+function guidePreferences() { return roomGuide?.preferences || prefs.guide; }
+
 function activeGuideStep() {
-  return prefs.guide.mode === 'guided' ? guideSteps[prefs.guide.step] : null;
+  const guide = guidePreferences();
+  return guide.mode === 'guided' ? guideSteps[guide.step] : null;
 }
 
 function trackedQuest() {
@@ -492,7 +509,7 @@ function questAccessKey(quests = questJournal(progress)) {
 }
 
 function activeWaypoint() {
-  if (!prefs.guide.waypoints || screen || storyDialog?.open) return null;
+  if (!guidePreferences().waypoints || screen || storyDialog?.open) return null;
   const step = activeGuideStep();
   const quest = trackedQuest();
   const goal = quest?.objectives.find(objective => !objective.complete);
@@ -505,26 +522,32 @@ function activeWaypoint() {
 }
 
 function updateStoryHud() {
-  const hidden = Boolean(screen || storyDialog?.open || self && prefs.guide.mode === 'unselected');
+  const guide = guidePreferences();
+  const hidden = Boolean(screen || storyDialog?.open || self && guide.mode === 'unselected');
   storyHud.update({
-    showChoice: !previousSave && prefs.guide.mode === 'unselected',
-    step: activeGuideStep(), stepNumber: prefs.guide.step + 1, stepCount: guideSteps.length,
+    showChoice: !previousSave && guide.mode === 'unselected',
+    step: activeGuideStep(), stepNumber: guide.step + 1, stepCount: guideSteps.length,
     quest: hidden || activeGuideStep() ? null : trackedQuest(), hide: hidden
   });
 }
 
 function saveGuide() {
-  if (!writeStorage(preferencesKey, prefs)) showFeedback('Guide settings are available for this visit.');
+  if (!roomGuide) {
+    if (!saveSlots.saveGuide(prefs.guide)) showFeedback('The browser could not save this adventure’s guide settings.', { error: true });
+    writeStorage(preferencesKey, prefs);
+  }
   updateStoryHud();
   queueMicrotask(updateWorld);
 }
 
 function setGuideMode(mode, { reset = false } = {}) {
+  const guide = guidePreferences();
+  const guideActions = roomGuide?.actions || soloGuideActions;
   if (reset) {
     guideActions.clear();
-    prefs.guide.step = 0;
+    guide.step = 0;
   }
-  prefs.guide.mode = mode;
+  guide.mode = mode;
   if (mode === 'guided' && canEnterBiome(progress, 'blossom-gardens')) noteGuideAction('unlock');
   saveGuide();
   if (screen === 'Settings') refreshPanel();
@@ -532,11 +555,13 @@ function setGuideMode(mode, { reset = false } = {}) {
 }
 
 function advanceGuide(skip = false) {
+  const guide = guidePreferences();
+  const guideActions = roomGuide?.actions || soloGuideActions;
   let step = activeGuideStep();
   if (!step || !skip && !guideActions.has(step.action)) return;
   do {
     guideActions.delete(step.action);
-    prefs.guide.step += 1;
+    guide.step += 1;
     step = activeGuideStep();
   } while (step && guideActions.has(step.action));
   saveGuide();
@@ -547,7 +572,8 @@ function skipGuideStep() { advanceGuide(true); }
 
 function noteGuideAction(action) {
   if (!activeGuideStep()) return;
-  guideActions.add(action);
+  const actions = roomGuide?.actions || soloGuideActions;
+  actions.add(action);
   advanceGuide();
 }
 
@@ -595,7 +621,7 @@ function commit(next, farmingEvents) {
   progress = next;
   if (!self) {
     solo = next;
-    storageAvailable = writeStorage(soloKey, solo);
+    storageAvailable = saveSlots.saveProgress(solo);
   }
   updateHeader();
   updateWorld(farmingEvents);
@@ -723,6 +749,11 @@ function petPortrait(species, variant = 'normal', revealModel = true) {
 function statLine(text) { return el('p', 'pv-stats', text); }
 
 function changePreference(group, id, value) {
+  if (group === 'guide') {
+    guidePreferences()[id] = value;
+    saveGuide();
+    return;
+  }
   prefs[group][id] = value;
   if (!writeStorage(preferencesKey, prefs)) showFeedback('Settings are active for this visit. This browser could not save them.', { error: true });
   sound.configure(prefs.audio);
@@ -1213,6 +1244,117 @@ function rarityBadge(card, species) {
   return el('span', 'pv-rarity-badge', rarity.label);
 }
 
+function inspectPet(species, variants, initialVariant, ownedPet = null) {
+  if (petStudioDialog?.open) return;
+  const dialog = el('dialog', 'pv-dialog pv-pet-studio');
+  petStudioDialog = dialog;
+  const trigger = document.activeElement;
+  const title = el('h2', '', species.name);
+  title.id = 'pv-studio-title';
+  dialog.setAttribute('aria-labelledby', title.id);
+  const heading = el('div', 'pv-studio-heading');
+  const identity = el('div');
+  const entry = journalSpeciesById.get(species.id);
+  identity.append(title, row(rarityBadge(identity, species), el('span', 'pv-pet-meta', entry.habitat?.label || '')));
+  const done = button('Close', () => dialog.close(), { label: 'Close creature inspection' });
+  done.autofocus = true;
+  heading.append(identity, done);
+
+  const stage = el('div', 'pv-studio-stage');
+  const canvas = el('canvas');
+  canvas.setAttribute('aria-label', 'Rotatable 3D model of ' + species.name);
+  canvas.setAttribute('aria-describedby', 'pv-studio-orbit-help');
+  canvas.tabIndex = 0;
+  canvas.hidden = true;
+  const loading = el('p', 'pv-studio-loading', 'Preparing 3D preview…');
+  loading.setAttribute('role', 'status');
+  stage.append(canvas, loading);
+  const orbitHelp = el('p', 'pv-studio-help', 'Drag or use the arrow keys to rotate. Scroll or use + / − to zoom.');
+  orbitHelp.id = 'pv-studio-orbit-help';
+
+  let studio;
+  const viewButtons = row(...[['Front', 'front'], ['Side', 'side'], ['Rear', 'rear'], ['Reset view', 'reset']].map(([label, view]) =>
+    button(label, () => studio?.setView(view), { disabled: true })),
+  button('−', () => studio?.zoom(1 / 1.2), { label: 'Zoom out', disabled: true }),
+  button('+', () => studio?.zoom(1.2), { label: 'Zoom in', disabled: true }));
+  viewButtons.classList.add('pv-studio-actions');
+  viewButtons.setAttribute('role', 'group');
+  viewButtons.setAttribute('aria-label', 'Camera views');
+  const motionButtons = new Map([['Idle', 'idle'], ['Movement', 'move'], ['Crystal strike', 'attack']].map(([label, mode]) =>
+    [mode, button(label, () => setMotion(mode), { pressed: mode === 'idle', disabled: true })]));
+  const motions = row(...motionButtons.values());
+  motions.classList.add('pv-studio-actions');
+  motions.setAttribute('role', 'group');
+  motions.setAttribute('aria-label', 'Animation preview');
+
+  function setMotion(mode) {
+    studio?.setMode(mode);
+    for (const [itemMode, item] of motionButtons) item.setAttribute('aria-pressed', String(mode === itemMode));
+  }
+
+  const sidebar = el('div', 'pv-studio-spec');
+  const dimensions = el('dl', 'pv-studio-stats');
+  let variant = initialVariant;
+  if (variants.length > 1) sidebar.append(select('Discovered appearance', variant,
+    variants.map(item => [item, variantById.get(item).name]), value => { variant = value; setAppearance(); }));
+  sidebar.append(el('h3', '', ownedPet ? 'Your companion' : 'Species details'), dimensions);
+  if (species.description) sidebar.append(el('p', 'pv-studio-source', species.description));
+  if (entry.egg) sidebar.append(el('p', 'pv-studio-source', 'Hatches from ' + entry.egg.name));
+
+  function setAppearance() {
+    const stats = petCombatStats(ownedPet || { speciesId: species.id, variant }, ownedPet ? progress : undefined);
+    const scale = studio?.setVariant(variant, stats);
+    dimensions.replaceChildren();
+    metric(dimensions, 'Variant', variantById.get(variant).name);
+    metric(dimensions, 'Generation', String(species.generation));
+    if (scale) metric(dimensions, 'Relative size', `${format(scale)}×`);
+    if (species.combatRole in PET_COMBAT_ROLES) metric(dimensions, 'Farming role', PET_COMBAT_ROLES[species.combatRole].label);
+    metric(dimensions, ownedPet ? 'Damage' : 'Base damage', format(stats.damage) + ' / hit');
+    metric(dimensions, 'Attack rate', format(stats.attackRate) + ' hits/s');
+    metric(dimensions, 'Travel speed', format(stats.moveSpeed) + ' m/s');
+    metric(dimensions, 'Attack reach', format(stats.attackRange) + ' m');
+  }
+
+  function unavailable() {
+    studio?.dispose();
+    studio = undefined;
+    loading.hidden = false;
+    loading.textContent = 'This device could not start the 3D preview.';
+    canvas.hidden = true;
+    for (const item of [...viewButtons.children, ...motionButtons.values()]) item.disabled = true;
+  }
+
+  const presentation = el('div', 'pv-studio-display');
+  presentation.append(stage, viewButtons, motions, orbitHelp);
+  if (prefs.graphics.reducedMotion) presentation.append(el('p', 'pv-studio-help', 'Reduced motion is enabled.'));
+  const layout = el('div', 'pv-studio-layout');
+  layout.append(presentation, sidebar);
+  dialog.append(heading, layout);
+  dialog.addEventListener('close', () => {
+    studio?.dispose();
+    if (petStudioDialog === dialog) petStudioDialog = undefined;
+    dialog.remove();
+    world?.update({ renderSuspended: false });
+    if (!trigger?.isConnected) {
+      const key = trigger?.dataset.focusKey;
+      [...panel.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === key)?.focus({ preventScroll: true });
+    }
+  }, { once: true });
+  root.append(dialog);
+  dialog.showModal();
+  window.frameElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  world?.update({ renderSuspended: true });
+  setAppearance();
+  void import('./pet-studio.js?v=20261202-4').then(({ mountPetStudio }) => {
+    if (!dialog.open) return;
+    canvas.hidden = false;
+    studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
+    setAppearance();
+    loading.hidden = true;
+    for (const item of [...viewButtons.children, ...motionButtons.values()]) item.disabled = false;
+  }).catch(unavailable);
+}
+
 function petEntry(pet, manage = false) {
   const species = speciesById.get(pet.speciesId);
   const card = el('article', 'pv-card pv-pet-card');
@@ -1229,7 +1371,9 @@ function petEntry(pet, manage = false) {
   card.append(head);
   if (manage) {
     const name = describePet(pet);
-    card.append(row(button(equipped ? 'Unequip' : 'Equip', () => act({ type: 'equip', petId: pet.id }),
+    card.append(row(button('Inspect', () => inspectPet(species, [pet.variant], pet.variant, pet),
+      { label: 'Inspect ' + name, key: 'inspect-' + pet.id }),
+    button(equipped ? 'Unequip' : 'Equip', () => act({ type: 'equip', petId: pet.id }),
       { label: (equipped ? 'Unequip ' : 'Equip ') + name, key: 'equip-' + pet.id, pressed: equipped }),
     button(pet.favorite ? 'Favorited' : 'Favorite', () => act({ type: 'favorite', petId: pet.id }),
       { label: 'Favorite ' + name, key: 'favorite-' + pet.id, pressed: pet.favorite }),
@@ -1255,6 +1399,12 @@ function collectionEntry({ species, habitat, egg }, discovered, variantDiscoveri
   head.append(petPortrait(species, filterVariant || 'normal', encountered), copy);
   card.append(head);
   if (egg) card.append(el('p', 'pv-summary pv-journal-egg', egg.name));
+  if (encountered) {
+    const appearances = variants.length ? variants.map(item => item.id) : ['normal'];
+    card.append(row(button('Inspect', () => inspectPet(species, appearances,
+      appearances.includes(filterVariant) ? filterVariant : appearances[0]),
+    { label: 'Inspect ' + species.name, key: 'inspect-species-' + species.id })));
+  }
   return card;
 }
 
@@ -1800,7 +1950,7 @@ function renderSettings() {
   const group = el('div', 'pv-settings-group');
   group.append(el('h3', '', settingsGroup));
   const gameSetting = (label, id, hint) => checkbox(label, progress.settings[id], value => toggleSetting({ [id]: value }), hint);
-  const choice = (group, id, label, hint) => checkbox(label, prefs[group][id], value => {
+  const choice = (group, id, label, hint) => checkbox(label, (group === 'guide' ? guidePreferences() : prefs[group])[id], value => {
     changePreference(group, id, value);
     if (group === 'reveal') refreshPanel();
   }, hint);
@@ -1856,7 +2006,8 @@ function renderSettings() {
     select('Particles', prefs.graphics.particles, [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
       value => changePreference('graphics', 'particles', value)), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'),
     choice('graphics', 'ambientOcclusion', 'Ambient occlusion', 'Adds contact shadows on High and Ultra.'),
-    choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the sky in suitable materials on High and Ultra.'));
+    choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the sky in suitable materials on High and Ultra.'),
+    choice('graphics', 'compactGiants', 'Compact Giant and Titanium pets', 'Makes oversized pets smaller on this screen while keeping their stats and farming positions.'));
     for (const [id, label] of Object.entries({
       shadows: 'Dynamic shadows', antiAliasing: 'Anti-aliasing', bloom: 'Bloom',
       petGlow: 'Pet glow', shinyEffects: 'Shiny effects', rareAnimations: 'Rare variant animations', giantEffects: 'Giant pet effects',
@@ -1878,18 +2029,22 @@ function renderSettings() {
     ]) group.append(choice('workshop', id, label, hint));
     group.append(checkbox('Automatic Crystal Targeting', farmSettings(progress).enabled, enabled => updateFarmSettings({ enabled })),
       gameSetting('Auto-Collect Gold Drops', 'autoCollectGold', 'Requires the Auto Collect upgrade.'));
+  } else if (settingsGroup === 'Save Management') {
+    renderSaveManagement(group);
   } else if (settingsGroup === 'General') {
     group.append(button(document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen game', toggleFullscreen),
+      button('Watch opening', watchOpening),
       el('p', 'pv-summary', 'Your solo save lives in this browser. Connected players save their separate guest profile on the server.'));
     if (fullscreenError) group.append(el('p', 'pv-summary', fullscreenError));
   } else if (settingsGroup === 'Guided Mode') {
-    const guide = activeGuideStep();
-    group.append(el('p', 'pv-summary', guide ? 'Current objective · ' + guide.title :
-      prefs.guide.mode === 'guided' ? 'The guide is complete.' : 'Explore at your own pace or follow the introductory guide.'),
+    const guide = guidePreferences();
+    const step = activeGuideStep();
+    group.append(el('p', 'pv-summary', step ? 'Current objective · ' + step.title :
+      guide.mode === 'guided' ? 'The guide is complete.' : 'Explore at your own pace or follow the introductory guide.'),
     choice('guide', 'waypoints', 'Show story and guide waypoints'),
-    row(button('Free Exploration', () => setGuideMode('free'), { pressed: prefs.guide.mode === 'free' }),
-      button('Restart tutorial', () => { setGuideMode('guided', { reset: true }); closeMenu(); }, { primary: true })));
-    if (prefs.guide.mode === 'free' && prefs.guide.step > 0 && prefs.guide.step < guideSteps.length) {
+    row(button('Free Exploration', () => setGuideMode('free'), { pressed: guide.mode === 'free' }),
+      button('Restart tutorial', restartTutorial, { primary: true })));
+    if (guide.mode === 'free' && guide.step > 0 && guide.step < guideSteps.length) {
       group.append(button('Resume guide', () => { setGuideMode('guided'); closeMenu(); }));
     }
   } else if (settingsGroup === 'Accessibility') {
@@ -1898,6 +2053,105 @@ function renderSettings() {
   }
   area.append(group, button('Reset settings', askReset));
   panel.append(area);
+}
+
+function restartTutorial() {
+  setGuideMode('guided', { reset: true });
+  closeMenu();
+}
+
+async function watchOpening() {
+  if (openingDialog || loadingOpening) return;
+  loadingOpening = true;
+  const trigger = document.activeElement;
+  world?.releaseShiftLock();
+  try {
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-4');
+    if (signal.aborted) return;
+    openingDialog = openOpeningCinematic(root, { el, button,
+      reducedMotion: prefs.graphics.reducedMotion,
+      onClose() {
+        openingDialog = undefined;
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        updateWorld();
+      } });
+    updateWorld();
+  } catch {
+    showFeedback('The opening could not load. Try watching it again.', { error: true });
+  } finally { loadingOpening = false; }
+}
+
+function changeSave(change, reload = true) {
+  if (self || connecting) return;
+  if ((!storageAvailable && !saveSlots.saveProgress(solo)) || !change()) {
+    showFeedback('This browser could not update your save slots. Export any unsaved progress before reloading.', { error: true });
+    return;
+  }
+  storageAvailable = true;
+  if (!reload) { refreshPanel(); return; }
+  stopAuto('Changed adventure');
+  window.location.reload();
+}
+
+function exportAdventure(id) {
+  const file = saveSlots.export(id);
+  if (!self && !storageAvailable && id === saveSlots.activeId) {
+    exportSaveFile({ ...file, game: 'Petverse Online', schema: 1, adventure: id, savedAt: Date.now(), progress: solo, guide: prefs.guide });
+  } else if (file) exportSaveFile(file);
+}
+
+function exportSaveFile(file) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+  const link = el('a');
+  link.href = url;
+  link.download = `petverse-adventure-${file.adventure}.json`;
+  link.hidden = true;
+  root.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function confirmDeleteAdventure(slot) {
+  const dialog = el('dialog', 'pv-dialog');
+  const title = el('h2', '', `Delete Adventure ${slot.id}?`);
+  title.id = 'pv-delete-adventure-title';
+  dialog.setAttribute('aria-labelledby', title.id);
+  const cancel = button('Cancel', () => dialog.close());
+  dialog.append(title, el('p', 'pv-summary', 'This permanently removes this adventure’s pets, Gold, quests, and upgrades from this browser.'),
+    row(cancel, button('Permanently delete adventure', () => {
+      dialog.close();
+      changeSave(() => saveSlots.remove(slot.id), slot.id === saveSlots.activeId);
+    })));
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  root.append(dialog);
+  dialog.showModal();
+  cancel.focus();
+}
+
+function renderSaveManagement(group) {
+  const slots = saveSlots.list();
+  const online = Boolean(self || connecting);
+  group.append(el('p', 'pv-summary', online ? 'Return to solo play to change local adventures. Your private-room profile saves separately.' :
+    'Each solo adventure keeps its own pets, Gold, quests, and tutorial progress in this browser.'),
+  row(button('Continue current adventure', closeMenu, { primary: true, disabled: online }),
+    button('Create new save', () => changeSave(() => saveSlots.create()), { disabled: online || slots.length >= maxSaveSlots }),
+    button('Restart tutorial', restartTutorial, { disabled: online })));
+  const cards = el('ul', 'pv-cards');
+  for (const slot of slots) {
+    const active = slot.id === saveSlots.activeId;
+    const label = `Adventure ${slot.id}`;
+    const card = el('li', 'pv-card');
+    const canExport = slot.started || active && !online && !storageAvailable;
+    card.append(el('h4', '', label + (active ? ' · Current' : '')),
+      el('p', '', slot.started ? `${format(slot.pets)} pets · ${format(slot.gold)} Gold · ${format(slot.rebirths)} rebirths` : 'New adventure'));
+    if (slot.started && slot.savedAt) card.append(el('p', '', 'Last saved ' + saveDate.format(slot.savedAt)));
+    card.append(row(button('Select', () => changeSave(() => saveSlots.select(slot.id)), { label: `Select ${label}`, disabled: online || active }),
+        button('Export save', () => exportAdventure(slot.id), { label: `Export ${label}`, disabled: !canExport }),
+        button('Delete save', () => confirmDeleteAdventure(slot), { label: `Delete ${label}`, disabled: online })));
+    cards.append(card);
+  }
+  group.append(cards);
 }
 
 function askReset() {
@@ -2315,6 +2569,7 @@ async function joinOnline(newGuest = false) {
     if (revision !== connectionEpoch) return;
     soloReturnPosition = previousPosition;
     self = joined.self;
+    roomGuide = { preferences: { ...prefs.guide }, actions: new Set() };
     peers = joined.peers;
     room = joined.room;
     roomResources = joined.nodeReadyAt;
@@ -2354,6 +2609,7 @@ function clearOnline() {
     roomMode = 'join';
   }
   self = null;
+  roomGuide = undefined;
   peers = [];
   room = null;
   roomResources = {};
@@ -2415,7 +2671,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261202-3');
+    const { mountWorld } = await import('./world.js?v=20261202-4');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -2527,6 +2783,7 @@ document.addEventListener('visibilitychange', () => {
 }, { signal });
 
 window.addEventListener('pagehide', event => {
+  petStudioDialog?.close();
   stopAuto('Game closed');
   online.disconnect();
   clearOnline();

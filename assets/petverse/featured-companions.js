@@ -27,18 +27,6 @@ function loftGeometry(rings, columns = 20) {
   return geometry;
 }
 
-function spanGeometry(outline) {
-  const shape = new THREE.Shape();
-  for (const [index, [x, z]] of outline.entries()) {
-    if (index) shape.lineTo(x, z);
-    else shape.moveTo(x, z);
-  }
-  shape.closePath();
-  return new THREE.ExtrudeGeometry(shape, {
-    depth: .028, bevelSize: .027, bevelThickness: .025, bevelSegments: 2, steps: 1
-  }).rotateX(Math.PI / 2);
-}
-
 function addSweep(kit, parent, name, points, radii, material, sides = 8) {
   const geometry = kit.geometries[name] ||= (() => {
     const spine = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
@@ -239,121 +227,15 @@ function flintOwl(kit, anatomy, palette) {
   return { body, head, wings, motion: 'swoop', y: .60, z: -.12, scale: .72, stride: .11 };
 }
 
-function emberDragon(kit, anatomy, palette) {
-  const { hue, shell } = palette;
-  const body = hinge(anatomy, 0, 0, 0);
-  const head = hinge(body, 0, 1.008, .296);
-  const jaw = hinge(head, 0, -.113, .232);
-  const tail = hinge(body, 0, .489, -.645);
-  const tone = kit.paint(hue.clone().multiplyScalar(.65), 0, .10, 'soft');
-  const cobalt = kit.paint('#875478', 0, .085, 'soft');
-  const horn = kit.paint('#e09759', .025, .23, 'polished');
-  const belly = kit.paint('#e1b176', .02, .15, 'soft');
-  const bone = kit.paint('#ffdd9d', .035, .14, 'polished');
-  const ember = kit.paint('#ff9b44', .56, .08, 'polished');
-  const streak = kit.paint('#fbd277', .68, .08, 'polished');
-  const eyeGlow = kit.paint('#ffd892', .14, .10, 'polished');
-  const wings = [];
-  const joints = [];
-  const b = meshOf(kit, body);
-  const face = meshOf(kit, head);
-  const bite = meshOf(kit, jaw);
-
-  form(kit, body, 'embercoil-bodied', [
-    [-.83, .52, .018, .015], [-.68, .52, .225, .24], [-.44, .55, .385, .408], [-.11, .61, .36, .432],
-    [.17, .64, .347, .397], [.44, .76, .264, .298], [.59, .89, .175, .223], [.67, .93, .018, .026]
-  ], shell);
-  form(kit, head, 'embercoil-front', [
-    [-.322, .048, .013, .016], [-.242, .05, .226, .232], [-.038, .069, .363, .310], [.120, .052, .345, .290],
-    [.271, .009, .27, .198], [.44, -.017, .219, .117], [.59, -.033, .171, .081], [.641, -.038, .013, .016]
-  ], shell);
-  b('soft', belly, 0, .601, .374, .245, .308, .152, [-.21, 0, 0]);
-  for (let index = 0; index < 5; index++) {
-    b('soft', index % 2 ? horn : belly, 0, .414 + index * .095, .485 + Math.sin(index * .6) * .043,
-      .212 - index * .012, .035, .08, [-.3, 0, .015 * index]);
-  }
-  bite('soft', tone, 0, -.013, .162, .224, .093, .247, [-.07, 0, 0]);
-  bite('soft', '#5b2942', 0, .042, .151, .157, .038, .180);
-  headEyes(kit, palette, head, .125, .341, .241, .083, .92);
-
-  for (const side of sides) {
-    face('soft', cobalt, side * .249, .236, .252, .125, .052, .094, [-.18, side * .34, side * .295]);
-    face('bead', tone, side * .13, .011, .588, .032, .019, .028, [-.16, side * .19, 0]);
-    face('cone', bone, side * .188, -.109, .461, .026, .120, .034, [Math.PI, 0, 0]);
-    const crown = hinge(head, side * .224, .244, -.144);
-    crown.scale.x = side;
-    addSweep(kit, crown, 'embercoil-horn', [[0, 0, 0], [.086, .193, -.069], [.184, .351, -.169], [.239, .418, -.262]],
-      [.115, .077, .042, .001], horn, 10);
-    const cheek = face('gem', horn, side * .317, .028, .204, .081, .13, .092, [-.15, side * .20, side * .53]);
-    cheek.name = 'Temple scale';
-    for (const [index, z] of [.21, .046, -.15, -.353, -.53].entries()) {
-      const mark = b('facet', index % 2 ? cobalt : tone, side * (.285 + Math.sin(index) * .034), .777 - index * .034, z,
-        .099, .075, .107, [.24, .18 * index, side * -.37]);
-      mark.name = 'Layered flank plate';
-      if (index < 4) b('facet', cobalt, side * .306, .655 - index * .015, z - .07, .062, .055, .087);
-    }
-
-    for (const front of [true, false]) {
-      const leg = hinge(body, side * (front ? .238 : .270), front ? .540 : .443, front ? .280 : -.462);
-      const part = meshOf(kit, leg);
-      const length = front ? .366 : .266;
-      part('soft', shell, 0, -length * .43, -.015, front ? .113 : .168, length * .63, front ? .151 : .211, [.45, 0, 0]);
-      part('soft', tone, 0, -length, .048, .135, .096, .153);
-      for (const delta of [-1, 0, 1]) part('soft', horn, delta * .056, -length - .033, .147,
-        .030, .030, .072, [.31, -.10 * delta, 0]);
-      joints.push({ joint: leg, axis: 'x', phase: front === (side > 0) ? 0 : Math.PI });
-    }
-
-    const shoulder = hinge(body, side * .315, .825, -.245);
-    const rest = .34;
-    shoulder.rotation.z = side * rest;
-    const membrane = hinge(shoulder, 0, 0, 0);
-    membrane.scale.x = side;
-    const lead = meshOf(kit, membrane);
-    const surface = kit.paint(hue.clone().lerp(new THREE.Color('#dc876a'), .56), .020, .22, 'soft');
-    kit.geometries['embercoil-wing'] ||= spanGeometry([[0, 0], [.32, -.135], [.63, -.295], [1.03, -.368], [.87, -.133],
-      [.84, .083], [.89, .262], [.69, .176], [.56, .223], [.60, .461], [.41, .322], [.27, .535], [.22, .332], [.05, .225]]);
-    lead('embercoil-wing', surface, 0, 0, 0, 1, 1, 1, [-.25, 0, .12]).castShadow = true;
-    addSweep(kit, membrane, 'embercoil-leading-edge', [[.025, .038, .03], [.392, .028, -.131], [.728, -.017, -.244], [1.033, -.039, -.338]],
-      [.066, .045, .023, .004], tone);
-    addSweep(kit, membrane, 'embercoil-wing-finger', [[.281, .047, -.044], [.446, .031, .07], [.723, .028, .095], [.879, .040, .263]],
-      [.046, .031, .022, .004], tone);
-    addSweep(kit, membrane, 'embercoil-wing-webbing', [[.206, .039, .048], [.384, .042, .154], [.452, .081, .316], [.601, .098, .460]],
-      [.039, .024, .019, .004], horn);
-    wings.push({ shoulder, tip: membrane, side, rest });
-  }
-
-  for (let index = 0; index < 5; index++) {
-    const spike = b('gem', index === 1 ? ember : horn, 0, .882 + .102 * Math.sin(.8 * index), -.609 + index * .173,
-      .069, .146 - index * .01, .091, [.37, .22 * index, 0]);
-    if (index === 1) spike.userData.bloom = true;
-  }
-  addSweep(kit, tail, 'embercoil-tail', [[0, 0, 0], [0, -.071, -.299],
-    [.065, -.012, -.592], [.173, .140, -.868], [.262, .314, -.985]],
-  [.143, .122, .089, .054, .012], shell, 12);
-  meshOf(kit, tail)('gem', ember, .236, .222, -.934, .095, .165, .072, [-.39, .35, -.27]).userData.bloom = true;
-  for (const side of sides) face('gem', eyeGlow, side * .305, .314, .126, .043, .061, .035, [.13, .1, .4 * side]);
-
-  const breath = [];
-  for (let index = 0; index < 5; index++) {
-    const spark = face('gem', index % 2 ? ember : streak, 0, -.100, .496, .023, .023, .023);
-    spark.visible = false;
-    spark.userData.bloom = true;
-    breath.push(spark);
-  }
-  return { body, head, jaw, tail, wings, joints, breath, motion: 'breath', y: .59, z: -.15, scale: .79, stride: .18 };
-}
-
 export const featuredModels = Object.freeze({
   twigpup: (kit, anatomy, palette) => mammal(kit, anatomy, palette, false),
   brambleflare: (kit, anatomy, palette) => mammal(kit, anatomy, palette, true),
-  flintowl: flintOwl,
-  embercoil: emberDragon
+  flintowl: flintOwl
 });
 
-export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration, attackEffects = true }) {
+export function animateFeatured(rig, time, phase, { activity, reducedMotion, working, strikeAge, celebration }) {
   const movement = reducedMotion ? 0 : clamp(activity, 0, 1);
-  const flight = rig.motion === 'swoop' || rig.motion === 'breath';
+  const flight = rig.motion === 'swoop';
   const beat = time * (flight ? 6.3 : 10.7) + phase;
   const strike = reducedMotion || strikeAge < 0 || strikeAge >= .36 ? 0 : Math.sin(Math.PI * strikeAge / .36);
   const idle = reducedMotion ? 0 : Math.sin(time * 2.55 + phase);
@@ -383,17 +265,5 @@ export function animateFeatured(rig, time, phase, { activity, reducedMotion, wor
     shoulder.rotation.z = side * (rest + flap - strike * (rig.motion === 'swoop' ? .48 : .34));
     shoulder.rotation.y = side * (reducedMotion ? 0 : idle * .055 + strike * .115);
     tip.rotation.z = side * flap * .31;
-  }
-  if (rig.jaw) {
-    rig.jaw.rotation.x = strike * .49;
-    for (const [index, spark] of rig.breath.entries()) {
-      const travel = (strikeAge - .072) * (5.9 + index * .25);
-      spark.visible = attackEffects && !reducedMotion && travel > 0 && travel < 1.48;
-      if (!spark.visible) continue;
-      const radius = .046 + Math.sin(Math.PI * travel / 1.48) * (.073 - index * .007);
-      spark.position.set(Math.sin(index * 2.39) * travel * .124, -.099 + Math.cos(index * 2.39) * travel * .121, .57 + travel);
-      spark.scale.set(radius, radius, radius * 1.92);
-      spark.rotation.y = time * (3.1 + index * .23);
-    }
   }
 }

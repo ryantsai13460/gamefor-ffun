@@ -2,9 +2,9 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
 import { BIOME_LIGHT } from './expedition-art.js?v=20261202-3';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-3';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-4';
 import { createMeadow } from './meadow.js?v=20261202-3';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-3';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-4';
 import { STORY_POSTS } from './story.js?v=20261202-2';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
 import { createMineView } from './mine-art.js?v=20261202-3';
@@ -15,12 +15,13 @@ import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
+import { animateExplorer } from './explorer-model.js?v=20261202-4';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const displayOptions = {
   quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, rareAnimations: true,
-  showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, showPetNames: true,
+  showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false, showPetNames: true,
   collectionNumbers: true, shake: false, reducedMotion: false, cameraSensitivity: .5, cameraDistance: .5
 };
 const defaultControls = { shiftLockEnabled: true, shiftLockKey: 'ShiftLeft', sprintEnabled: true, sprintKey: 'KeyR' };
@@ -55,11 +56,11 @@ function disposeScene(scene, kit) {
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (material) materials.add(material);
     }
-    if (object.isInstancedMesh) object.dispose();
   });
+  disposeModelInstances(scene);
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) {
-    for (const name of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'envMap']) {
+    for (const name of ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'envMap']) {
       if (material[name]) textures.add(material[name]);
     }
     material.dispose();
@@ -152,6 +153,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let graphics = { ...displayOptions };
   let controls = { ...defaultControls };
   let overlayOpen = false;
+  let renderSuspended = false;
   const view = { ...cameraStart };
   let progress;
   let magnet = { radius: 3.3, speed: 7.5, maxSimultaneous: 2 };
@@ -170,8 +172,6 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let airTime = 0;
   let grounded = true;
   let landing = 0;
-  let stridePhase = 0;
-  let strideStrength = 0;
   let sprintHeld = false;
   let shoulder = 0;
   let shakeEnds = 0;
@@ -431,6 +431,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function releaseCharacter(entry) {
     scene.remove(entry.group);
+    disposeModelInstances(entry.group);
     if (entry.shadow) scene.remove(entry.shadow);
     entry.label?.remove();
     if (entry.companion) releaseCharacter(entry.companion);
@@ -528,7 +529,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function update({ progress: nextProgress, peers, graphics: nextGraphics, controls: nextControls, overlayOpen: nextOverlay,
-    magnetPreview: preview, farming, farmingEvents, farmOwnerId: owner, generator: nextGenerator, waypoint } = {}) {
+    renderSuspended: nextRenderSuspended, magnetPreview: preview, farming, farmingEvents, farmOwnerId: owner,
+    generator: nextGenerator, waypoint } = {}) {
+    if (typeof nextRenderSuspended === 'boolean') renderSuspended = nextRenderSuspended;
     if (waypoint !== undefined) {
       guideWaypoint = Number.isFinite(waypoint?.x) && Number.isFinite(waypoint.z) ? waypoint : null;
       if (guideWaypoint) {
@@ -774,39 +777,22 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       canvas.dataset.playerMotion = motion;
       if (motion === 'walk' || motion === 'sprint') onGuideAction?.(motion === 'walk' ? 'move' : 'sprint');
     }
-    stridePhase = (stridePhase + traveled * 2.08) % (Math.PI * 2);
-    strideStrength = THREE.MathUtils.damp(strideStrength,
-      Math.min(1, traveled / (Math.max(.001, dt) * PLAYER_WALK_SPEED)), 12, dt);
-    const animated = !graphics.reducedMotion && !generator.active;
-    const activity = animated && grounded ? strideStrength : 0;
-    const stride = Math.sin(stridePhase) * activity * (sprinting ? .80 : .53);
-    const airbornePose = animated && !grounded ? Math.min(.48, Math.max(.08, verticalSpeed * .057 + .28)) : 0;
-    const landDip = animated ? Math.sin(landing / .20 * Math.PI) * .075 : 0;
-    const idle = animated && grounded && !moving ? Math.sin(time * 2.2) * .013 : 0;
     traveler.position.y = floor + airHeight;
     footprint.position.set(traveler.position.x, .09 + floor, traveler.position.z);
     footprint.visible = !renderer.shadowMap.enabled;
     traveler.rotation.y = heading;
-    traveler.rotation.x = landDip + idle + (sprinting ? .08 * activity : 0);
-    traveler.userData.legs.forEach((leg, index) => {
-      leg.rotation.x = index === 0 ? stride + airbornePose : -stride - airbornePose * .62;
-      leg.rotation.z = shiftLock.active ? x * activity * .09 * (index === 0 ? 1 : -1) : 0;
-    });
     const positionChanged = Math.hypot(traveler.position.x - lastMovement.x, traveler.position.z - lastMovement.z) > .005;
     if ((positionChanged || Math.abs(angleDelta(heading, lastMovement.heading)) > .008) && time * 1000 - notifyAt >= 90) {
       notifyAt = time * 1000;
       lastMovement = getPosition();
       onMove?.(lastMovement);
     }
-  }
-
-  function animateTravelerArms() {
-    if (generator.active || graphics.reducedMotion) return;
-    const swing = Math.sin(stridePhase) * strideStrength * .24;
-    for (const { side, sleeve, hand } of traveler.userData.arms) {
-      sleeve.rotation.x += swing * side;
-      hand.position.z -= swing * side * .4;
-    }
+    const dx = (traveler.position.x - previousX) / (traveled || 1);
+    const dz = (traveler.position.z - previousZ) / (traveled || 1);
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    return { time, distance: traveled, pace: traveled / (Math.max(.001, dt) * PLAYER_WALK_SPEED),
+      side: dx * cos - dz * sin, forward: dx * sin + dz * cos, sprinting, grounded, verticalSpeed, landing };
   }
 
   function findPetSlot(entry, anchor, facing, side, distance, occupied) {
@@ -837,10 +823,20 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const bodyY = group.position.y + .88 * scale - y;
     const bodyZ = group.position.z - z;
     const length2 = lineX ** 2 + lineY ** 2 + lineZ ** 2;
-    const fraction = (bodyX * lineX + bodyY * lineY + bodyZ * lineZ) / length2;
-    if (!Number.isFinite(fraction) || fraction <= .025 || fraction >= .98) return false;
-    return (bodyX - lineX * fraction) ** 2 + (bodyY - lineY * fraction) ** 2 +
-      (bodyZ - lineZ * fraction) ** 2 < (.59 * scale) ** 2;
+    function intersects(fromX, fromY, fromZ, radius) {
+      const fraction = (fromX * lineX + fromY * lineY + fromZ * lineZ) / length2;
+      return fraction > .025 && fraction < .98 && (fromX - lineX * fraction) ** 2 +
+        (fromY - lineY * fraction) ** 2 + (fromZ - lineZ * fraction) ** 2 < radius ** 2;
+    }
+    if (intersects(bodyX, bodyY, bodyZ, .59 * scale)) return true;
+    const subtype = group.userData.featuredRig?.type;
+    if (subtype !== 'griffin' && subtype !== 'phoenix' && subtype !== 'dragon') return false;
+    // Broad wings can cross the view even when the body is outside it.
+    const wingX = Math.cos(group.rotation.y) * 1.25 * scale;
+    const wingZ = -Math.sin(group.rotation.y) * 1.25 * scale;
+    const wingY = bodyY + .27 * scale;
+    return intersects(bodyX + wingX, wingY, bodyZ + wingZ, .64 * scale) ||
+      intersects(bodyX - wingX, wingY, bodyZ - wingZ, .64 * scale);
   }
 
   function placeCompanion(entry, leader, facing, index, giantIndex, dt, time, snap = false, task, occupied) {
@@ -888,6 +884,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function animatePet(entry, leader, heading, dt, time, snap, working, pose) {
     const { group, label, variant, shadow } = entry;
     const huge = oversized(variant);
+    const displayed = huge && graphics.compactGiants ? 1.55 : entry.scale;
+    const renderScale = snap ? displayed : THREE.MathUtils.lerp(group.scale.x, displayed, 1 - Math.exp(-dt * 10));
+    group.scale.setScalar(renderScale);
+    shadow.scale.set(.55 * renderScale, 1, .43 * renderScale);
     const dx = entry.target.x - group.position.x;
     const dz = entry.target.z - group.position.z;
     const distance = Math.hypot(dx, dz);
@@ -925,7 +925,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     group.rotation.x = strike.pitch * rigInfluence;
     group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + celebration * .085;
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
-    group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, entry.scale));
+    group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, renderScale));
     shadow.visible = group.visible && !renderer.shadowMap.enabled;
     if (snap) group.rotation.y = heading;
     else {
@@ -944,7 +944,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     animateCompanion(group, time, { activity: Math.min(1, distance * 2), working, strikeAge: sinceStrike, strikeDistance,
       strikeHeading, attackEffects: graphics.particles !== 'off' && (!huge || graphics.giantEffects),
       celebration, reducedMotion: !animating });
-    rootPoint(group.position, label, 2.04 * entry.scale, graphics.showPetNames && group.visible);
+    rootPoint(group.position, label, 2.04 * renderScale, graphics.showPetNames && group.visible);
   }
 
   function updateCamera(dt, now) {
@@ -996,9 +996,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     if (document.hidden || viewportWidth <= 1 || viewportHeight <= 1) return;
     const time = now / 1000;
     // Keep slow displays responsive without allowing a long browser stall to award a large movement step.
-    updateTraveler(Math.min(elapsed, .38), time);
+    const movement = updateTraveler(Math.min(elapsed, .38), time);
     workshop.update(dt, { ...generator, reducedMotion: graphics.reducedMotion }, traveler);
-    animateTravelerArms();
+    animateExplorer(traveler, { ...movement, dt, crank: generator.active, reducedMotion: graphics.reducedMotion });
     meadow.rebirthCave?.update(traveler.position, { reducedMotion: graphics.reducedMotion });
     meadow.updateScenery?.(time, graphics, traveler.position);
     storyCharacters.update(time, traveler.position, graphics.reducedMotion);
@@ -1031,11 +1031,18 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     placeParty(dt, time, now);
     for (const entry of farmParty.values()) placeMiningCompanion(entry, entry.pose, dt, time);
     for (const entry of otherPlayers.values()) {
-      const walking = entry.group.position.distanceToSquared(entry.target) > .009;
+      const { x, z } = entry.group.position;
       entry.group.position.lerp(entry.target, 1 - Math.exp(-dt * 12));
       entry.group.rotation.y += angleDelta(entry.direction, entry.group.rotation.y) * (1 - Math.exp(-dt * 12));
-      const stride = walking && !graphics.reducedMotion ? Math.sin(time * 11 + entry.target.x) * .52 : 0;
-      entry.group.userData.legs.forEach((leg, index) => { leg.rotation.x = index ? -stride : stride; });
+      const distance = Math.hypot(entry.group.position.x - x, entry.group.position.z - z);
+      const dx = (entry.group.position.x - x) / (distance || 1);
+      const dz = (entry.group.position.z - z) / (distance || 1);
+      const sin = Math.sin(entry.group.rotation.y);
+      const cos = Math.cos(entry.group.rotation.y);
+      const speed = distance / Math.max(.001, dt);
+      animateExplorer(entry.group, { dt, time, distance, pace: speed / PLAYER_WALK_SPEED,
+        side: dx * cos - dz * sin, forward: dx * sin + dz * cos,
+        sprinting: speed > PLAYER_WALK_SPEED * 1.20, reducedMotion: graphics.reducedMotion });
       rootPoint(entry.group.position, entry.label, 2.43);
       if (entry.companion) placeCompanion(entry.companion, entry.group.position, entry.group.rotation.y, 0, 0, dt, time);
     }
@@ -1070,6 +1077,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
 
     updateAtmosphere(dt);
+    if (renderSuspended) return;
     renderQuality.draw(traveler.position);
     if (!ready) {
       ready = true;

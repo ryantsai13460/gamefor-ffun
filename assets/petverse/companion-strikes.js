@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three/three.module.min.js';
 
 const groups = {
-  breath: ['dragon', 'jade-serpent', 'petal-drake', 'rime-wyrm', 'seahorse', 'axolotl'],
-  swoop: ['bird', 'owl', 'magpie', 'hummingbird', 'manta', 'canopy-toucan', 'ice-tern', 'mesa-griffin'],
+  breath: ['dragon', 'jade-serpent', 'petal-drake', 'rime-wyrm', 'seahorse', 'axolotl', 'hydra'],
+  swoop: ['bird', 'owl', 'magpie', 'hummingbird', 'manta', 'canopy-toucan', 'ice-tern', 'mesa-griffin', 'phoenix'],
   swipe: ['fox', 'cat', 'lynx', 'stoat', 'sand-cat', 'pup', 'otter'],
   sting: ['moth', 'iris-moth', 'orchid-mantis', 'blossom-bee', 'beetle', 'sun-scarab', 'crab'],
   slam: ['bear', 'yak', 'turtle', 'armadillo', 'porcupine', 'deer', 'ibex', 'vine-tapir', 'glacier-muskox', 'avalanche-ram', 'wind-gazelle']
