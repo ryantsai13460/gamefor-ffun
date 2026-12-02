@@ -422,7 +422,7 @@ function updateWorld(farmingEvents) {
   const generator = generatorPlan(progress);
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
     overlayOpen: Boolean(screen || storyDialog?.open || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
-    renderSuspended: Boolean(petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
+    renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
     magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
       tier: generator.tier, rate: generator.speed, animate: prefs.workshop.crankAnimations } });
@@ -2679,6 +2679,7 @@ async function joinOnline(newGuest = false) {
   canStartGuest = false;
   const revision = ++connectionEpoch;
   updateHeader();
+  updateWorld();
   refreshPanel();
   try {
     const joined = await online.connect(endpoint, { newGuest, mode: roomMode, code: invitation, maxPlayers: Number(roomSize) });

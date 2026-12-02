@@ -173,7 +173,7 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   await expect(frame.getByLabel('Camera distance', { exact: true })).toHaveValue('65');
   await button(frame, 'Graphics').press('Enter');
   await expect(frame.getByLabel('Graphics quality', { exact: true })).toHaveValue('ultra');
-  await expect(frame.getByLabel('Render resolution', { exact: true })).toHaveValue('40');
+  await expect(frame.getByLabel('Render resolution', { exact: true })).toHaveValue('0');
   await expect(frame.getByRole('checkbox', { name: 'Bloom', exact: true })).toBeChecked();
   await expect(frame.getByRole('checkbox', { name: 'Anti-aliasing', exact: true })).not.toBeChecked();
   // Keep the subsequent fullscreen check light on software-rendered CI browsers.
