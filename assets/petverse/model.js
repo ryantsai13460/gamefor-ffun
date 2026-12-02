@@ -5,6 +5,7 @@ import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, G
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261124-1';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
 import { OVERWORLD_EGGS, OVERWORLD_HABITATS, OVERWORLD_PETS } from './overworld-pets.js?v=20261202-1';
+import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261202-2';
 
 export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES };
 
@@ -302,6 +303,7 @@ export function createProgress() {
     generator: createGeneratorProgress(),
     stats: Object.fromEntries(statsKeys.map(key => [key, 0])),
     achievements: [],
+    story: restoreStory(),
     surveyed: [],
     nodeReadyAt: {},
     drops: [],
@@ -588,6 +590,7 @@ function restoreDrops(progress, value, now) {
 export function restoreProgress(value, { now = Date.now() } = {}) {
   if (!value || value.version !== SAVE_VERSION || !Array.isArray(value.inventory)) return createProgress();
   const progress = createProgress();
+  progress.story = restoreStory(value.story);
   if (Array.isArray(value.surveyed)) {
     progress.surveyed = OVERWORLD_SURVEYS.filter(item => value.surveyed.includes(item.id)).map(item => item.id);
   }
@@ -1104,6 +1107,7 @@ function generatorHatch(progress, action, now, position, random) {
 }
 
 export function applyAction(progress, action, { now = Date.now(), random = Math.random, position, cranking = false } = {}) {
+  if (STORY_ACTIONS.includes(action?.type)) return applyStoryAction(progress, action, position);
   switch (action?.type) {
     case 'hatch': return hatch(progress, { ...action, mode: action.mode === 'auto' ? 'auto' : 'manual' }, timestamp(now), random, position);
     case 'gather': return gather(progress, action, timestamp(now), position);

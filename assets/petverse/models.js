@@ -2,6 +2,7 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
+import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-2';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', gold: '#ffb741', diamond: '#8feef8',
@@ -186,6 +187,13 @@ export function animatePetFace(pet, time, reducedMotion = false, activity = 0) {
     piece.rotation.y = spin + (reducedMotion ? 0 : time * .63);
   }
   if (pet.userData.overworldMotion) animateOverworldPet(pet, time, reducedMotion, activity);
+}
+
+export function animateCompanion(pet, time, { activity = 0, working = false, strikeAge = Infinity,
+  celebration = 0, reducedMotion = false } = {}) {
+  animatePetFace(pet, time, reducedMotion, activity);
+  const rig = pet.userData.featuredRig;
+  if (rig) animateFeatured(rig, time, pet.userData.facePhase, { activity, working, strikeAge, celebration, reducedMotion });
 }
 
 function makeTidecup({ part, mass, eyes, shell, accent, shade }) {
@@ -647,10 +655,19 @@ export function createPet(spec, variant, kit) {
   const bestiary = spec.bestiary && Object.hasOwn(bestiaryModels, spec.shape) ? bestiaryModels[spec.shape] : null;
   const overworld = Object.hasOwn(overworldModels, spec.shape) ? overworldModels[spec.shape] : null;
   const sculpt = overworld || bestiary || legacy;
-  const anatomy = bestiary || overworld ? new THREE.Group() : pet;
+  const featured = Object.hasOwn(featuredModels, spec.id) ? featuredModels[spec.id] : null;
+  const anatomy = featured || bestiary || overworld ? new THREE.Group() : pet;
   if (anatomy !== pet) pet.add(anatomy);
-  const details = sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
-  if (!sculpt) createMeadowPet(pet, spec.shape, kit, palette);
+  const details = featured ? featured(kit, anatomy, { ...palette,
+    eyes(host, ...args) {
+      expressiveEyes(host, ...args);
+      anatomy.userData.eyes = host.userData.eyes;
+    }
+  }) : sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
+  if (featured) {
+    pet.userData.featuredRig = details;
+    anatomy.userData.strideScale = details.stride;
+  } else if (!sculpt) createMeadowPet(pet, spec.shape, kit, palette);
   if (anatomy !== pet) Object.assign(pet.userData, anatomy.userData);
   pet.userData.facePhase = [...String(spec.id || spec.shape || '')].reduce((phase, character) =>
     phase + character.charCodeAt(0), 0) % 47 / 10;
@@ -664,11 +681,12 @@ export function createPet(spec, variant, kit) {
     const glow = titanium ? '#7be4ca' : special;
     const aura = mesh(pet, 'ring', paint(glow, titanium ? .19 : .27, .1), 0, .20, 0, .84, .84, .84, [Math.PI / 2, 0, 0]);
     pet.userData.aura = aura;
+    if (variant === 'mythic') aura.userData.bloom = true;
     const armor = details ? new THREE.Group() : pet;
     if (details) {
       armor.position.set(0, details.y - .77 * details.scale, details.z + .20 * details.scale);
       armor.scale.setScalar(details.scale);
-      anatomy.add(armor);
+      (featured ? details.body : anatomy).add(armor);
     }
     const body = (shape, material, x, y, z, w, h, d, rotation) => mesh(armor, shape, material, x, y, z, w, h, d, rotation);
     if (titanium) {
@@ -676,13 +694,13 @@ export function createPet(spec, variant, kit) {
       for (const side of [-1, 1]) {
         body('facet', shellPlate, side * .48, .77, -.20, .20, .27, .39, [.18, side * .24, side * .1]);
         body('box', paint(glow, .42), side * .63, .77, -.19, .027, .033, .26, [0, side * .15, 0]);
-        body('gem', paint(glow, .34), side * .55, .99, -.18, .035, .055, .038);
+        body('gem', paint(glow, .34), side * .55, .99, -.18, .035, .055, .038).userData.bloom = true;
       }
     } else if (variant === 'giant') {
       const trim = paint('#d98d58', .09, .37);
       const crystal = paint('#ffe1a5', .24, .18);
       body('facet', trim, 0, 1.21, -.48, .46, .22, .38, [.13, .28, 0]);
-      body('gem', crystal, 0, 1.42, -.41, .13, .36, .13, [-.14, .27, 0]);
+      body('gem', crystal, 0, 1.42, -.41, .13, .36, .13, [-.14, .27, 0]).userData.bloom = true;
       for (const side of [-1, 1]) {
         body('facet', trim, side * .50, .75, -.11, .21, .29, .30, [0, 0, side * .24]);
         body('gem', crystal, side * .59, 1.03, -.18, .073, .25, .072, [-.15, 0, -side * .34]);
@@ -700,7 +718,7 @@ function addVariantFinish(pet, variant, draw, kit, glow) {
     const edge = kit.paint(variant === 'diamond' ? '#d4fdff' : '#bf8bf2', .22, .21, 'polished');
     for (const side of sides) {
       draw('facet', base, side * .49, .83, -.29, .18, .28, .33, [.24, side * .24, side * .28]);
-      draw('gem', edge, side * .53, 1.08, -.32, .083, .262, .093, [-.30, .42, side * -.52]);
+      draw('gem', edge, side * .53, 1.08, -.32, .083, .262, .093, [-.30, .42, side * -.52]).userData.bloom = true;
       draw('gem', light, side * .615, .94, -.42, .063, .153, .067, [-.42, .31, side * -.74]);
     }
   } else if (variant === 'metallic' || variant === 'gold') {
@@ -715,6 +733,7 @@ function addVariantFinish(pet, variant, draw, kit, glow) {
       const lift = side === 1 ? 1.04 : 1.23;
       const spin = side * .34;
       const piece = draw('gem', light, side * .68, lift, -.16, .077, .132, .077, [.31, spin, side * .36]);
+      piece.userData.bloom = true;
       return { piece, lift, spin };
     });
     pet.userData.shimmer = [...(pet.userData.shimmer || []), ...ornaments];

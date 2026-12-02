@@ -2,16 +2,19 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
 import { BIOME_LIGHT } from './expedition-art.js?v=20261123-4';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-1';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-1';
-import { createMeadow } from './meadow.js?v=20261202-1';
-import { animatePetFace, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-1';
-import { createMineView } from './mine-art.js?v=20261202-1';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-2';
+import { createMeadow } from './meadow.js?v=20261202-2';
+import { animateCompanion, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-2';
+import { STORY_POSTS } from './story.js?v=20261202-2';
+import { createStoryCharacters } from './story-characters.js?v=20261202-2';
+import { createMineView } from './mine-art.js?v=20261202-2';
+import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261123-4';
 import { canFarmArea } from './farming.js?v=20261202-1';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
-import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261125-1';
+import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
@@ -56,15 +59,17 @@ function disposeScene(scene, kit) {
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) {
-    if (material.map) textures.add(material.map);
-    if (material.envMap) textures.add(material.envMap);
+    for (const name of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'envMap']) {
+      if (material[name]) textures.add(material[name]);
+    }
     material.dispose();
   }
   for (const texture of textures) texture.dispose();
 }
 
 /** Mount a real WebGL game scene and return controls for the host interface. */
-export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onReady, onProximity, onBiome, onLockChange } = {}) {
+export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onReady, onProximity, onBiome, onLockChange,
+  onGuideAction, onStoryProximity } = {}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const canvas = document.createElement('canvas');
@@ -82,7 +87,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       onReady?.({ available: false });
       onLockChange?.({ active: false, available: false, pending: false, reason: '' });
     });
-    return { update() {}, setInput() {}, resetCamera() {}, interact() {}, jump() {}, showBurst() {},
+    return { update() {}, setInput() {}, resetCamera() {}, interact() {}, talk() {}, jump() {}, showBurst() {},
       toggleShiftLock() {}, releaseShiftLock() {}, getPosition: () => ({ ...SPAWN, heading: 0 }), setPosition() {}, destroy() {} };
   }
   host.prepend(canvas);
@@ -91,6 +96,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   const kit = createModelKit();
   const meadow = createMeadow(scene, kit, NODES, EGGS);
   const workshop = createGeneratorWorkshop(scene, kit);
+  const storyCharacters = createStoryCharacters(scene, kit, STORY_POSTS, { groundHeight });
+  const talkingPosts = STORY_POSTS.map(post => ({
+    ...post, type: 'npc', label: 'Talk to ' + post.name, group: storyCharacters.characters.get(post.id)?.stand
+  }));
   meadow.interactables.push(workshop.target);
   meadow.obstacles.push(...workshop.obstacles);
   const renderQuality = createRenderQuality(renderer, scene, camera, { canvas, skylight, sun });
@@ -103,10 +112,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   const party = new Map();
   const otherPlayers = new Map();
   const farmParty = new Map();
-  const rewards = new Map();
-  const rewardCoins = kit.paint('#eec568', .16, .3);
-  const rewardCrystals = kit.paint('#a5e5df', .22, .2);
-  const rewardTrail = new THREE.MeshBasicMaterial({ color: '#ffda83', transparent: true, opacity: .34, depthWrite: false });
+  const rewardView = createRewardView(scene, kit, { groundHeight, onCollect });
   const rangeRing = new THREE.Mesh(new THREE.RingGeometry(.988, 1, 64).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: '#63ffe3', transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: false }));
   rangeRing.visible = false;
@@ -118,6 +124,17 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   const cameraAnchor = new THREE.Vector3();
   const cameraPivot = new THREE.Vector3();
   const projection = new THREE.Vector3();
+  const trail = new THREE.Group();
+  const trailGem = kit.mesh(trail, 'gem', kit.paint('#b4f4e0', .40, .18), 0, 1.75, 0, .24, .36, .24);
+  trailGem.userData.bloom = '#a1fbe5';
+  kit.mesh(trail, 'ring', kit.paint('#a1e4ce', .2, .15), 0, .075, 0, .86, .86, .86, [-Math.PI / 2, 0, 0]);
+  trail.visible = false;
+  scene.add(trail);
+  const trailLabel = nameTag(host, '');
+  trailLabel.className = 'pv-guide-waypoint-label';
+  trailLabel.hidden = true;
+  let guideWaypoint;
+  let cameraLookTravel = 0;
   const particles = [];
   const pointGeometry = new THREE.BufferGeometry();
   const pointPositions = new THREE.BufferAttribute(new Float32Array(120 * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -143,14 +160,14 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let farmOwnerId = 'solo';
   let generator = { active: false, ratio: 0, tier: 1 };
   let stopGeneratorAt = 0;
-  let previousDropList;
-  const collecting = new Set();
   let harvestTask;
   let activeTarget;
+  let activeTalk;
   let heading = 0;
   let verticalSpeed = 0;
   let airHeight = 0;
   let jumpAt = 0;
+  let airTime = 0;
   let grounded = true;
   let landing = 0;
   let stridePhase = 0;
@@ -223,7 +240,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       verticalSpeed = 7;
       grounded = false;
       jumpAt = performance.now() / 1000;
+      airTime = 0;
       landing = 0;
+      onGuideAction?.('jump');
     }
   }
 
@@ -250,6 +269,11 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     return true;
   }
 
+  function talk() {
+    const target = nearestInteractable(talkingPosts);
+    return Boolean(target && interact(target));
+  }
+
   function configuredCameraDistance() {
     return 8 + clamp(graphics.cameraDistance, 0, 1) * 14.6;
   }
@@ -272,11 +296,19 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const sensitivity = .5 + clamp(graphics.cameraSensitivity, 0, 1);
     view.yaw = angleDelta(view.yaw - dx * .009 * sensitivity, 0);
     view.tilt = clamp(view.tilt + dy * .0055 * sensitivity, .20, 1.12);
+    cameraLookTravel += Math.abs(dx) + Math.abs(dy);
+    if (cameraLookTravel >= 9) {
+      cameraLookTravel = 0;
+      onGuideAction?.('look');
+    }
   }
 
   const shiftLock = mountPointerLock(canvas, {
     signal, canLock: () => controls.shiftLockEnabled && !overlayOpen && !destroyed,
-    onChange: onLockChange, onRotate: rotateCamera, clearInput
+    onChange(state) {
+      onLockChange?.(state);
+      if (state.active) onGuideAction?.('shift-lock');
+    }, onRotate: rotateCamera, clearInput
   });
 
   canvas.addEventListener('keydown', event => {
@@ -292,9 +324,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       event.preventDefault();
       held.set(event.code, keys.get(event.code));
     } else if (event.code === 'KeyE') {
-      if (!canInteract(workshop.target)) return;
+      const target = nearestInteractable([...talkingPosts, workshop.target]);
+      if (!target) return;
       event.preventDefault();
-      if (!event.repeat) interact(workshop.target);
+      if (!event.repeat) interact(target);
     } else if (event.code === 'Space' || event.code === 'KeyF' || event.code === 'Enter') {
       event.preventDefault();
       if (!event.repeat) {
@@ -349,8 +382,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function interactFromCamera(x, y) {
     hitPoint.set(x, y);
     raycaster.setFromCamera(hitPoint, camera);
-    const options = meadow.interactables.filter(canInteract);
-    const hit = raycaster.intersectObjects(options.map(target => target.group), true)[0];
+    const options = [...meadow.interactables, ...talkingPosts].filter(canInteract);
+    const hit = raycaster.intersectObjects(options.map(target => target.group).filter(Boolean), true)[0];
     for (let object = hit?.object; object; object = object.parent) {
       const target = options.find(item => item.group === object);
       if (target) return interact(target);
@@ -495,12 +528,19 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function update({ progress: nextProgress, peers, graphics: nextGraphics, controls: nextControls, overlayOpen: nextOverlay,
-    magnetPreview: preview, farming, farmingEvents, farmOwnerId: owner, generator: nextGenerator } = {}) {
+    magnetPreview: preview, farming, farmingEvents, farmOwnerId: owner, generator: nextGenerator, waypoint } = {}) {
+    if (waypoint !== undefined) {
+      guideWaypoint = Number.isFinite(waypoint?.x) && Number.isFinite(waypoint.z) ? waypoint : null;
+      if (guideWaypoint) {
+        trail.position.set(guideWaypoint.x, groundHeight(guideWaypoint.x, guideWaypoint.z), guideWaypoint.z);
+        trailLabel.textContent = guideWaypoint.label || 'Waypoint';
+      }
+    }
     if (nextProgress) {
       progress = nextProgress;
       syncParty();
       magnet = magnetStats(progress);
-      if (progress.drops !== previousDropList) syncRewards(progress.drops);
+      rewardView.sync(progress.drops);
       for (const [id, field] of meadow.fieldViews) {
         field.open.visible = canFarmArea(progress, id);
         if (field.locked) field.locked.visible = !field.open.visible;
@@ -548,7 +588,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function rootPoint(target, label, height, visible = true) {
     projection.set(target.x, target.y + height, target.z).project(camera);
-    const outside = projection.z > 1 || Math.abs(projection.x) > 1.02 || Math.abs(projection.y) > 1.02;
+    const outside = Math.abs(projection.z) > 1 || Math.abs(projection.x) > 1.02 || Math.abs(projection.y) > 1.02;
     label.hidden = !visible || outside;
     if (!label.hidden) {
       label.style.left = `${(projection.x * .5 + .5) * viewportWidth}px`;
@@ -556,35 +596,28 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
   }
 
-  function syncRewards(drops) {
-    previousDropList = drops;
-    const pending = new Map((drops || []).map(drop => [drop.id, drop]));
-    for (const [id, reward] of rewards) {
-      const next = pending.get(id);
-      if (next?.expiresAt === reward.drop.expiresAt && next?.nodeId === reward.drop.nodeId) {
-        reward.drop = next;
-        continue;
-      }
-      scene.remove(reward.group);
-      rewards.delete(id);
+  function updateTrail(time) {
+    const here = biomeAt(traveler.position)?.id;
+    trail.visible = Boolean(!overlayOpen && guideWaypoint && here === (guideWaypoint.areaId || undefined));
+    if (trail.visible) {
+      trailGem.rotation.y = graphics.reducedMotion ? .4 : time * .52;
+      trailGem.position.y = graphics.reducedMotion ? 1.75 : 1.75 + Math.sin(time * 2) * .19;
     }
-    for (const [id, drop] of pending) {
-      if (rewards.has(id) || drop.expiresAt <= Date.now() || !Number.isFinite(drop.x) || !Number.isFinite(drop.z)) continue;
-      const group = new THREE.Group();
-      const floor = groundHeight(drop.x, drop.z);
-      group.position.set(drop.x, floor + .68, drop.z);
-      const coin = drop.kind === 'crystal-gold' || !drop.crystals;
-      const token = !coin
-        ? kit.mesh(group, 'gem', rewardCrystals, 0, 0, 0, .28, .48, .28)
-        : kit.mesh(group, 'beam', rewardCoins, 0, 0, 0, .32, .105, .32, [Math.PI / 2, 0, 0]);
-      if (coin) {
-        kit.mesh(group, 'ring', rewardCoins, 0, 0, .06, .214, .214, .214);
-        kit.mesh(group, 'gem', kit.paint('#fff2ba', .13, .28), 0, 0, .067, .089, .158, .026);
+    rootPoint(trail.position, trailLabel, 2.2, trail.visible);
+  }
+
+  function nearestInteractable(targets) {
+    let closest;
+    let bestDistance = Infinity;
+    for (const target of targets) {
+      if (!canInteract(target)) continue;
+      const distance = Math.hypot(target.x - traveler.position.x, target.z - traveler.position.z);
+      if (distance < bestDistance) {
+        closest = target;
+        bestDistance = distance;
       }
-      const wisps = [-1, 1].map(side => kit.mesh(group, 'round', rewardTrail, side * .27, 0, -.28, .075, .075, .075));
-      scene.add(group);
-      rewards.set(id, { drop, group, floor, token, wisps, retryAt: 0, phase: rewards.size * 1.75 });
     }
+    return closest;
   }
 
   function animateRewards(dt, time) {
@@ -593,39 +626,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       rangeRing.position.set(traveler.position.x, groundHeight(traveler.position.x, traveler.position.z) + .06, traveler.position.z);
       rangeRing.scale.set(magnet.radius, 1, magnet.radius);
     }
-    const now = Date.now();
-    const attracting = [...rewards.values()].filter(({ drop }) => drop.expiresAt > now &&
-      Math.hypot(drop.x - traveler.position.x, drop.z - traveler.position.z) <= magnet.radius &&
-      (drop.kind === 'crystal-gold' || !drop.readyAt || drop.readyAt <= now));
-    const localDrops = new Set(attracting.slice(0, magnet.maxSimultaneous || 1).map(({ drop }) => drop.id));
-    for (const [id, reward] of rewards) {
-      const { drop, group, floor, token, wisps, phase } = reward;
-      if (drop.expiresAt <= now) {
-        scene.remove(group);
-        rewards.delete(id);
-        continue;
-      }
-      const moving = localDrops.has(id);
-      const x = (moving ? traveler.position.x : drop.x) - group.position.x;
-      const z = (moving ? traveler.position.z : drop.z) - group.position.z;
-      const distance = Math.hypot(x, z);
-      const pull = distance && Math.min(1, dt * (moving ? magnet.speed : 7) / distance);
-      group.position.x += x * pull;
-      group.position.z += z * pull;
-      const targetY = moving ? traveler.position.y + .82 : floor + .68;
-      const lift = graphics.reducedMotion ? 0 : Math.sin(time * 4.6 + phase) * .12;
-      group.position.y = THREE.MathUtils.damp(group.position.y, targetY + lift, 6, dt);
-      group.rotation.y = moving ? Math.atan2(x, z) : phase + (graphics.reducedMotion ? 0 : time * 2.1);
-      token.rotation.z = moving && !graphics.reducedMotion ? -time * 5 : 0;
-      for (const wisp of wisps) wisp.visible = moving && !graphics.reducedMotion && graphics.particles !== 'off';
-      if (!onCollect || !moving || drop.readyAt > now || (distance > .42 && !graphics.reducedMotion) ||
-          collecting.has(id) || reward.retryAt > now) continue;
-      collecting.add(id);
-      reward.retryAt = now + 320;
-      Promise.resolve().then(() => onCollect(id)).then(accepted => {
-        if (accepted === true) group.visible = false;
-      }).catch(() => {}).finally(() => { collecting.delete(id); });
-    }
+    rewardView.animate(dt, time, traveler.position, magnet, graphics);
   }
 
   function showBurst({ kind, nodeId, variant = 'normal', amount, currency } = {}) {
@@ -649,8 +650,12 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     if (['hatch', 'titanium'].includes(kind) && graphics.shake && showBurstEffect) shakeEnds = performance.now() + 230;
     if (['collect', 'gather'].includes(kind) && Number.isFinite(amount) && graphics.collectionNumbers) {
+      const sum = kind === 'collect' && effect?.currency === currency && effect.elapsed < .22 ? effect.amount + amount : amount;
       effect?.label.remove();
-      effect = { label: nameTag(host, `+${amount} ${currency === 'gold' ? 'Gold' : 'Sunbeams'}`), x: source.x, z: source.z, elapsed: 0 };
+      const label = nameTag(host, `+${sum.toLocaleString('en')} ${currency === 'gold' ? 'Gold' : 'Sunbeams'}`);
+      label.style.cssText += ';z-index:2;background:#594027e8;border-color:#f8d47f;color:#ffeeac;box-shadow:0 3px 10px #30201372;font:800 .88rem system-ui';
+      label.dataset.collectAmount = String(sum);
+      effect = { label, x: source.x, y: groundHeight(source.x, source.z), z: source.z, amount: sum, currency, elapsed: 0 };
     }
   }
 
@@ -744,9 +749,11 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         heading = angleDelta(heading + turn * (1 - Math.exp(-dt * 14)), 0);
       }
       if (!grounded) {
-        const airtime = Math.max(0, time - jumpAt);
-        airHeight = 7 * airtime - 10.5 * airtime * airtime;
-        verticalSpeed = 7 - 21 * airtime;
+        // A delayed render can slow the jump, but must not skip its rise and landing phases.
+        airTime += Math.min(.14, Math.max(0, time - jumpAt));
+        jumpAt = time;
+        airHeight = 7 * airTime - 10.5 * airTime * airTime;
+        verticalSpeed = 7 - 21 * airTime;
         if (airHeight <= 0 && verticalSpeed < 0) {
           airHeight = verticalSpeed = 0;
           grounded = true;
@@ -759,7 +766,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const moving = traveled > .0001;
     const motion = generator.active ? 'crank' : !grounded ? (verticalSpeed > 0 ? 'jump' : 'fall') :
       landing > 0 ? 'land' : moving ? (sprinting ? 'sprint' : 'walk') : 'idle';
-    if (canvas.dataset.playerMotion !== motion) canvas.dataset.playerMotion = motion;
+    if (canvas.dataset.playerMotion !== motion) {
+      canvas.dataset.playerMotion = motion;
+      if (motion === 'walk' || motion === 'sprint') onGuideAction?.(motion === 'walk' ? 'move' : 'sprint');
+    }
     stridePhase = (stridePhase + traveled * 2.08) % (Math.PI * 2);
     strideStrength = THREE.MathUtils.damp(strideStrength,
       Math.min(1, traveled / (Math.max(.001, dt) * PLAYER_WALK_SPEED)), 12, dt);
@@ -905,8 +915,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const sinceBreak = time - (entry.celebrateTime ?? -1000) / 1000;
     const celebration = animating && (!huge || graphics.giantEffects) && sinceBreak >= 0 && sinceBreak < .5
       ? Math.sin(Math.PI * sinceBreak / .5) : 0;
-    group.position.y = hop + floor + strike * (huge ? .11 : .27) + celebration * (huge ? .12 : .32);
-    group.rotation.x = strike * (huge ? .12 : .24);
+    const rigStrike = group.userData.featuredRig ? strike * .27 : strike;
+    group.position.y = hop + floor + rigStrike * (huge ? .11 : .27) + celebration * (huge ? .12 : .32);
+    group.rotation.x = rigStrike * (huge ? .12 : .24);
     group.rotation.z = (huge ? stride * .023 : 0) + celebration * .085;
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
     group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, entry.scale));
@@ -922,7 +933,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     group.userData.wings?.forEach((wing, index) => { wing.rotation.z = animating ? Math.sin(time * 7.2) * .24 * (index ? 1 : -1) : 0; });
     if (group.userData.tail) group.userData.tail.rotation.y = animating ? Math.sin(time * cadence) * .22 : 0;
-    animatePetFace(group, time, !animating, Math.min(1, distance * 2));
+    animateCompanion(group, time, { activity: Math.min(1, distance * 2), working,
+      strikeAge: pose ? sinceStrike : Infinity, celebration, reducedMotion: !animating });
     rootPoint(group.position, label, 2.04 * entry.scale, graphics.showPetNames && group.visible);
   }
 
@@ -965,7 +977,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function draw(now) {
     if (destroyed) return;
     frame = requestAnimationFrame(draw);
-    const active = held.size || touch.size || pointer || shiftLock.active || !grounded || particles.length || rewards.size ||
+    const active = held.size || touch.size || pointer || shiftLock.active || !grounded || particles.length || rewardView.active ||
       mine.active || generator.active || velocity.lengthSq() > .02;
     const minimumInterval = graphics.quality === 'low' ? (active ? 30 : 50) : (active ? 0 : 28);
     if (prior && now - prior < minimumInterval) return;
@@ -980,21 +992,18 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     animateTravelerArms();
     meadow.rebirthCave?.update(traveler.position, { reducedMotion: graphics.reducedMotion });
     meadow.updateScenery?.(time, graphics, traveler.position);
+    storyCharacters.update(time, traveler.position, graphics.reducedMotion);
     animateRewards(dt, time);
 
-    let proximity;
-    let bestDistance = Infinity;
-    for (const target of meadow.interactables) {
-      if (!canInteract(target)) continue;
-      const distance = Math.hypot(target.x - traveler.position.x, target.z - traveler.position.z);
-      if (distance < bestDistance) {
-        proximity = target;
-        bestDistance = distance;
-      }
-    }
+    const proximity = nearestInteractable(meadow.interactables);
     if (proximity !== activeTarget) {
       activeTarget = proximity;
       onProximity?.(proximity ? { type: proximity.type, id: proximity.id, label: proximity.label } : null);
+    }
+    const speaker = nearestInteractable(talkingPosts);
+    if (speaker !== activeTalk) {
+      activeTalk = speaker;
+      onStoryProximity?.(speaker ? { id: speaker.id, name: speaker.name, label: speaker.label } : null);
     }
     for (const [id, model] of meadow.nodeViews) {
       model.resource.visible = (progress?.nodeReadyAt?.[id] || 0) <= Date.now();
@@ -1007,6 +1016,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
 
     updateCamera(dt, now);
+    updateTrail(time);
 
     mine.animate(dt, time, traveler.position, graphics);
     placeParty(dt, time, now);
@@ -1041,7 +1051,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     if (effect) {
       effect.elapsed += dt;
-      rootPoint({ x: effect.x, y: 0, z: effect.z }, effect.label, 1.7 + effect.elapsed * .73, graphics.collectionNumbers);
+      const lift = graphics.reducedMotion ? 0 : THREE.MathUtils.smoothstep(effect.elapsed, 0, .9) * .94;
+      rootPoint(effect, effect.label, 1.9 + lift, graphics.collectionNumbers);
       effect.label.style.opacity = String(clamp((1.15 - effect.elapsed) * 2, 0, 1));
       if (effect.elapsed > 1.15) {
         effect.label.remove();
@@ -1058,7 +1069,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   frame = requestAnimationFrame(draw);
-  return { update, setInput, getPosition, setPosition, jump, interact, resetCamera, showBurst,
+  return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, showBurst,
     toggleShiftLock: shiftLock.toggle, releaseShiftLock: shiftLock.release, destroy() {
     if (destroyed) return;
     destroyed = true;
@@ -1070,8 +1081,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     effect?.label.remove();
     for (const entry of otherPlayers.values()) entry.companion?.label.remove();
     mine.destroy();
+    rewardView.destroy();
+    trailLabel.remove();
     disposeScene(scene, kit);
-    rewardTrail.dispose();
     renderQuality.dispose();
     renderer.dispose();
     renderer.forceContextLoss();

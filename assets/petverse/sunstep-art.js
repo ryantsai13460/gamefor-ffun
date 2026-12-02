@@ -53,22 +53,26 @@ export function createSunstepHeight(anchors) {
   };
 }
 
-export function buildSunstepSurface(terrainHeight, colorPatches) {
+export function buildSunstepSurface(terrainHeight, colorPatches, material) {
   const segments = 96;
   const rings = 66;
   const positions = [0, terrainHeight(0, 0), 0];
   const colors = [];
+  const uv = [0, 0];
   const indices = [];
-  const root = new THREE.Color('#86ae79');
-  const low = new THREE.Color('#6a9a76');
-  const upper = new THREE.Color('#aac181');
-  const dry = new THREE.Color('#b5ba7d');
+  const root = new THREE.Color('#9dc581');
+  const low = new THREE.Color('#579457');
+  const upper = new THREE.Color('#c4d997');
+  const dry = new THREE.Color('#bbb986');
+  const bankTint = new THREE.Color('#679777');
   const tint = new THREE.Color();
   function shade(x, y, z) {
     const wave = Math.sin(x * .19 + Math.sin(z * .17)) * Math.cos(z * .24 - Math.sin(x * .25));
-    tint.copy(root).lerp(low, .26 + wave * .24).lerp(upper, Math.min(.68, y * .19));
+    const textureWave = Math.cos(z * .71 + x * .17) * Math.cos(x * .61 - z * .17);
+    tint.copy(root).lerp(low, .26 + wave * .24 + textureWave * .06).lerp(upper, Math.min(.68, y * .19));
     const rim = smooth(29, bankRadius, Math.hypot(x, z));
     tint.lerp(dry, rim * (.3 + wave * .16));
+    tint.lerp(bankTint, (1 - smooth(2.8, 5.9, sunstepCreekDistance(x, z))) * .32);
     for (const patch of colorPatches) {
       const dx = x - patch.x;
       const dz = z - patch.z;
@@ -88,6 +92,7 @@ export function buildSunstepSurface(terrainHeight, colorPatches) {
       const z = Math.sin(angle) * radius;
       const y = terrainHeight(x, z);
       positions.push(x, y, z);
+      uv.push(x / 5.5, z / 5.5);
       shade(x, y, z);
       const at = 1 + (ring - 1) * segments + item;
       const next = 1 + (ring - 1) * segments + (item + 1) % segments;
@@ -98,9 +103,10 @@ export function buildSunstepSurface(terrainHeight, colorPatches) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const surface = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+  const surface = new THREE.Mesh(geometry, material || new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: .96, metalness: 0
   }));
   surface.name = 'sunstep-heightfield';
@@ -157,15 +163,19 @@ function waterPaint(falling = false) {
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: { value: 0 },
-      waterColor: { value: new THREE.Color(falling ? '#95d9d6' : '#529e9d') },
+      waterColor: { value: new THREE.Color(falling ? '#74bec8' : '#2e8b8a') },
       foamColor: { value: new THREE.Color('#e1fff0') },
+      riverbed: { value: new THREE.Color('#94b780') },
+      reflection: { value: new THREE.Color('#96bdd1') },
       isFall: { value: Number(falling) }
     }]),
     vertexShader: `
       #include <fog_pars_vertex>
       varying vec2 ribbon;
+      varying vec3 surfacePosition;
       void main() {
         ribbon = uv;
+        surfacePosition = (modelMatrix * vec4(position, 1.0)).xyz;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -177,25 +187,40 @@ function waterPaint(falling = false) {
       uniform float isFall;
       uniform vec3 waterColor;
       uniform vec3 foamColor;
+      uniform vec3 riverbed;
+      uniform vec3 reflection;
       varying vec2 ribbon;
+      varying vec3 surfacePosition;
       void main() {
         vec2 flow = ribbon;
-        float lateral = sin(flow.x * (36.0 + 14.0 * isFall) + 2.6 * sin(flow.y * 28.0 - time * 1.7));
-        float run = sin(flow.y * (106.0 - 57.0 * isFall) - time * (4.4 + 3.9 * isFall)
-          + sin(flow.x * 19.0) * 2.2);
-        float margin = 1.0 - min(flow.x, 1.0 - flow.x) * 2.0;
-        float foam = smoothstep(0.80, 1.0, margin) * (0.17 + run * 0.12);
-        float vein = smoothstep(0.61, 1.0, lateral * 0.67 + run * 0.33);
-        float current = (0.16 + vein * 0.27) + isFall * (0.10 + run * 0.07);
-        gl_FragColor = vec4(mix(waterColor, foamColor, current + foam), 1.0);
-        #include <colorspace_fragment>
+        float wave = flow.y * (108.0 - 67.0 * isFall) - time * (2.4 + 6.4 * isFall);
+        float a = sin(flow.x * (36.0 + 14.0 * isFall) + 1.9 * sin(wave * .25));
+        float b = sin(wave + sin(flow.x * 21.0) * 2.2);
+        float c = sin(flow.y * 184.0 + flow.x * 23.0 - time * 4.8);
+        float shore = 1.0 - min(flow.x, 1.0 - flow.x) * 2.0;
+        float depth = smoothstep(0.28, 0.96, shore + b * 0.058);
+        vec3 view = normalize(cameraPosition - surfacePosition);
+        vec3 normal = normalize(mix(vec3(0.11 * a, 1.0, 0.09 * b), vec3(0.20 * a, 0.22, 1.0), isFall));
+        float angle = pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 3.3);
+        float glint = pow(max(dot(normal, normalize(vec3(-0.24, 0.92, 0.37) + view)), 0.0), 25.0);
+        float lace = smoothstep(.83, 1.0, .57 * b + .44 * c);
+        vec3 bottom = mix(waterColor, riverbed, depth * (1.0 - isFall) * (0.81 + 0.15 * c));
+        vec3 reflected = reflection * (0.85 + a * 0.10 + b * 0.09);
+        vec3 color = mix(bottom, reflected, clamp(angle * .71 + .09, 0.0, .79) * (1.0 - depth * .68));
+        color += vec3(0.26, 0.37, 0.35) * glint * (.75 + c * .25) * (1.0 - isFall);
+        float foam = smoothstep(.82, 1.0, shore) * (.27 + lace * .56) +
+          isFall * (.12 + smoothstep(.53, 1.0, .45 * b + .55 * a) * .45 + smoothstep(.75, 1.0, flow.y) * .32) +
+          (1.0 - isFall) * lace * .18;
+        gl_FragColor = vec4(mix(color, foamColor, min(.9, foam)), 1.0);
         #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `
   });
 }
 
-export function buildMeadowWater(parent, kit) {
+export function buildMeadowWater(parent, kit, material) {
   const curve = new THREE.CatmullRomCurve3(creek.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   function channel(width, height) {
     return waterRibbon(72, 6, (t, across) => {
@@ -206,8 +231,8 @@ export function buildMeadowWater(parent, kit) {
       return [point.x - tangent.z * side, height, point.z + tangent.x * side];
     });
   }
-  const bank = new THREE.Mesh(channel(6.2, .027), new THREE.MeshStandardMaterial({
-    color: '#7eaf91', roughness: .96, side: THREE.DoubleSide
+  const bank = new THREE.Mesh(channel(5.5, .027), new THREE.MeshStandardMaterial({
+    color: '#779c79', roughness: .96, side: THREE.DoubleSide
   }));
   const stream = new THREE.Mesh(channel(4.5, .062), waterPaint());
   bank.receiveShadow = true;
@@ -233,8 +258,8 @@ export function buildMeadowWater(parent, kit) {
     [0, 1.28, -1.13, 2.18, 2.17, 1.56], [0, 3.28, -1.32, 2.10, 1.78, 1.42]
   ];
   strata.forEach(([x, y, z, w, h, d], index) => {
-    const tone = ['#708a85', '#829a8c', '#5c7e79'][index % 3];
-    mesh(falls, 'facet', tone, x, y, z, w, h, d, [.14, index * .53, -.06]).castShadow = true;
+    const tone = ['#7a9595', '#8da8a0', '#658584'][index % 3];
+    mesh(falls, 'facet', material?.('stone', tone) || tone, x, y, z, w, h, d, [.14, index * .53, -.06]).castShadow = true;
     if (index === 6 || index === 7) mesh(falls, 'round', '#81ac7e', x, y + .44, z, w * .79, .22, d * .88);
   });
 

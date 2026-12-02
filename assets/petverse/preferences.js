@@ -1,4 +1,4 @@
-import { audioDefaults } from './sound.js?v=20261202-1';
+import { audioDefaults } from './sound.js?v=20261202-2';
 
 export const soloKey = 'ffun-petverse-solo-v1';
 export const preferencesKey = 'ffun-petverse-preferences-v1';
@@ -18,10 +18,12 @@ export function defaultPreferences() {
       showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true,
       showPetNames: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
+      ambientOcclusion: true, environmentReflections: true,
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
     },
     controls: { shiftLockEnabled: true, shiftLockKey: 'ShiftLeft', sprintEnabled: true, sprintKey: 'KeyR' },
     hatching: { autoLimit: 'none' },
+    guide: { mode: 'unselected', step: 0, waypoints: true },
     inventory: { sort: 'power', showDuplicates: true },
     workshop: { keepAssigned: true, recallOnWorldChange: false, generatorSounds: true, crankAnimations: true,
       showProgress: true, showRemoteRewards: true, showIncome: true, showPetActivity: true }
@@ -36,7 +38,8 @@ const availableValues = {
   shiftLockKey: shiftLockKeys.map(([key]) => key),
   sprintKey: sprintKeys.map(([key]) => key),
   autoLimit: ['none', '10', '25', '50', '100'],
-  sort: ['power', 'rarity', 'name', 'recent', 'generation', 'variant']
+  sort: ['power', 'rarity', 'name', 'recent', 'generation', 'variant'],
+  mode: ['unselected', 'guided', 'free']
 };
 
 export function readStorage(key) {
@@ -54,7 +57,9 @@ export function readPreferences() {
     for (const [id, fallback] of Object.entries(fields)) {
       const value = stored?.[group]?.[id];
       if (typeof fallback === 'boolean' && typeof value === 'boolean') fields[id] = value;
-      if (typeof fallback === 'number' && Number.isFinite(value)) fields[id] = Math.max(0, Math.min(1, value));
+      if (group === 'guide' && id === 'step') {
+        if (Number.isSafeInteger(value) && value >= 0) fields[id] = value;
+      } else if (typeof fallback === 'number' && Number.isFinite(value)) fields[id] = Math.max(0, Math.min(1, value));
       if (availableValues[id]?.includes(value)) fields[id] = value;
     }
   }

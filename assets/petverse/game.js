@@ -1,18 +1,20 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-1';
-import { createOnlineClient } from './online.js?v=20261202-1';
+  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-2';
+import { createOnlineClient } from './online.js?v=20261202-2';
 import { defaultPreferences, preferencesKey, readPreferences, readStorage, shiftLockKeys, soloKey,
-  sprintKeys, writeStorage } from './preferences.js?v=20261202-1';
-import { createSound } from './sound.js?v=20261202-1';
-import { createPetPreviews } from './pet-preview.js?v=20261202-1';
+  sprintKeys, writeStorage } from './preferences.js?v=20261202-2';
+import { createSound } from './sound.js?v=20261202-2';
+import { createPetPreviews } from './pet-preview.js?v=20261202-2';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, createFarmingWorld, farmSettings, farmingAreaAt } from './farming.js?v=20261202-1';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261123-4';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
   MEADOW_ARRIVAL, OVERWORLD_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
 import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-1';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-2';
+import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-2';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -23,6 +25,8 @@ const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const eggsById = new Map(EGGS.map(egg => [egg.id, egg]));
 const biomesById = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));
+const storyCharacters = new Map(STORY_CHARACTERS.map(character => [character.id, character]));
+const storyPosts = new Map(STORY_POSTS.map(post => [post.id, post]));
 const overworldIds = new Set(OVERWORLD_BIOMES.map(biome => biome.id));
 const landmarkIds = new Set(OVERWORLD_BIOMES.map(biome => biome.survey?.id).filter(Boolean));
 const allHabitats = [...BESTIARY_HABITATS, ...OVERWORLD_HABITATS];
@@ -41,16 +45,20 @@ const rankingMetrics = {
   biomesCompleted: 'Biome collections completed', expeditionBonus: 'Expedition bonus',
   bestiarySpecies: 'Bestiary species', bestiaryBonus: 'Bestiary bonus', bestiaryEggsCompleted: 'Bestiary egg sets completed'
 };
-const settingGroups = ['Controls', 'Graphics', 'General', 'Generation', 'Stop rules', 'Notifications', 'Audio', 'Inventory', 'Workshop', 'Accessibility'];
+const settingGroups = ['Controls', 'Graphics', 'General', 'Guided Mode', 'Generation', 'Stop rules', 'Notifications', 'Audio', 'Inventory', 'Workshop', 'Accessibility'];
 const stopLabels = {
   'new-discovery': 'New species discovered', 'new-variant': 'New variant discovered', 'inventory-full': 'Inventory full',
   'insufficient-sunbeams': 'More Gold needed', 'egg-out-of-range': 'Return to the regional egg station'
 };
 
-let solo = restoreProgress(readStorage(soloKey)) || createProgress();
+const previousSave = readStorage(soloKey);
+let solo = restoreProgress(previousSave) || createProgress();
 let progress = solo;
 let prefs = readPreferences();
-let screen = 'Hatch';
+const showWelcome = !previousSave && prefs.guide.mode === 'unselected';
+let screen = showWelcome || (prefs.guide.mode === 'guided' && prefs.guide.step < guideSteps.length) ? null : 'Hatch';
+let storyDialog;
+const guideActions = new Set();
 let settingsGroup = 'Generation';
 let petView = 'Inventory';
 let query = '';
@@ -117,6 +125,7 @@ let atlasRegion = 'meadow';
 let atlasError = '';
 let atlasOwnsFullscreen = false;
 let portalAnimation;
+let questLogAccess;
 const expanded = new Set();
 
 function el(tag, className, text) {
@@ -192,6 +201,7 @@ const modes = el('nav', 'pv-play-modes');
 modes.setAttribute('aria-label', 'Play modes');
 const soloChoice = button('Play Solo', () => {
   if (self || connecting) leaveOnline();
+  else if (!previousSave && prefs.guide.mode === 'unselected') setGuideMode('free');
   closeMenu();
 });
 const createChoice = button('Create Private Server', () => chooseRoom('create'));
@@ -238,6 +248,12 @@ for (const [direction, glyph] of Object.entries(controls)) {
 }
 touch.append(button('Jump', () => world?.jump(), { className: 'pv-button pv-jump' }));
 const interact = button('Interact', () => world?.interact(), { className: 'pv-button pv-primary pv-interact', disabled: true });
+const talkNpc = button('Talk', () => world?.talk(), { className: 'pv-button pv-primary pv-npc-talk' });
+talkNpc.hidden = true;
+talkNpc.title = 'Press E to speak';
+talkNpc.setAttribute('aria-keyshortcuts', 'E');
+const talkKey = el('kbd', 'pv-talk-shortcut', 'E');
+talkKey.setAttribute('aria-hidden', 'true');
 const resetCamera = button('Reset camera', () => world?.resetCamera(), { className: 'pv-button pv-reset-camera' });
 const lockStatus = el('span', 'pv-lock-message');
 lockStatus.setAttribute('role', 'status');
@@ -261,7 +277,9 @@ const crankDetails = el('small');
 const stopCranking = button('Stop Cranking', () => void setCranking(false));
 crankHud.append(crankTitle, crankMeter, crankDetails, stopCranking);
 crankHud.hidden = true;
-terrain.append(worldLabel, worldNotice, crosshair, touch, interact, farmHud, crankHud);
+terrain.append(worldLabel, worldNotice, crosshair, touch, interact, talkNpc, farmHud, crankHud);
+const storyHud = createStoryHud({ el, button }, { onMode: setGuideMode, onSkip: skipGuideStep, onQuests: () => openJournal('Quests') });
+terrain.append(storyHud.root);
 const fieldBar = el('div', 'pv-field-bar');
 fieldBar.append(worldHelp, resetCamera, shiftLock, lockStatus);
 const toast = el('aside', 'pv-toast');
@@ -382,10 +400,11 @@ function updateHeader() {
 function updateWorld(farmingEvents) {
   root.dataset.reducedMotion = String(prefs.graphics.reducedMotion);
   updateLockControl();
+  updateStoryHud();
   const visibleProgress = self ? { ...progress, nodeReadyAt: { ...progress.nodeReadyAt, ...roomResources } } : progress;
   const generator = generatorPlan(progress);
-  world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls, overlayOpen: Boolean(screen),
-    magnetPreview: screen === 'Upgrades',
+  world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
+    overlayOpen: Boolean(screen || storyDialog?.open), magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
       tier: generator.tier, rate: generator.speed, animate: prefs.workshop.crankAnimations } });
 }
@@ -401,6 +420,7 @@ function refreshPanel({ resetScroll = false } = {}) {
   }) : [];
   root.dataset.menuOpen = String(Boolean(screen));
   root.dataset.screen = screen?.toLowerCase() || '';
+  root.dataset.journalView = screen === 'Journal' ? journalView.toLowerCase() : '';
   play.inert = screen === 'Atlas';
   panel.hidden = !screen;
   menuClose.hidden = !screen;
@@ -419,6 +439,7 @@ function refreshPanel({ resetScroll = false } = {}) {
   if (screen === 'Online') renderOnline();
   syncAutoPanel();
   updateActivity();
+  updateStoryHud();
   panel.scrollTop = resetScroll ? 0 : scroll;
   for (const [selector, left, top] of atlasScroll) {
     if (!resetScroll) panel.querySelector(selector)?.scrollTo(left, top);
@@ -432,6 +453,7 @@ function closeMenu() {
 }
 
 function openScreen(next) {
+  if (next && storyDialog?.open) storyDialog.close();
   if (screen === 'Atlas' && next !== 'Atlas' && atlasOwnsFullscreen) {
     atlasOwnsFullscreen = false;
     if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
@@ -455,6 +477,119 @@ function updateLockControl(state = pointerLockState) {
   lockStatus.hidden = !lockStatus.textContent;
 }
 
+function activeGuideStep() {
+  return prefs.guide.mode === 'guided' ? guideSteps[prefs.guide.step] : null;
+}
+
+function trackedQuest() {
+  const tracked = progress.story?.activeQuest;
+  return tracked ? questJournal(progress).find(quest => quest.id === tracked && ['active', 'ready'].includes(quest.status)) : null;
+}
+
+function questAccessKey(quests = questJournal(progress)) {
+  return quests.map(quest => quest.status + ':' + quest.objectives.map(objective => objective.current).join(',')).join('|');
+}
+
+function activeWaypoint() {
+  if (!prefs.guide.waypoints || screen || storyDialog?.open) return null;
+  const step = activeGuideStep();
+  const quest = trackedQuest();
+  const goal = quest?.objectives.find(objective => !objective.complete);
+  const waypoint = step ? step.waypoint : goal?.waypoint || quest?.waypoint;
+  if (!waypoint) return null;
+  const here = visibleBiome || 'meadow';
+  if ((waypoint.areaId || 'meadow') === here) return waypoint;
+  const destination = biomesById.get(waypoint.areaId);
+  return here === 'meadow' && destination ? { ...STORY_ATLAS_WAYPOINT, label: 'Atlas · ' + destination.label } : null;
+}
+
+function updateStoryHud() {
+  const hidden = Boolean(screen || storyDialog?.open || self && prefs.guide.mode === 'unselected');
+  storyHud.update({
+    showChoice: !previousSave && prefs.guide.mode === 'unselected',
+    step: activeGuideStep(), stepNumber: prefs.guide.step + 1, stepCount: guideSteps.length,
+    quest: hidden || activeGuideStep() ? null : trackedQuest(), hide: hidden
+  });
+}
+
+function saveGuide() {
+  if (!writeStorage(preferencesKey, prefs)) showFeedback('Guide settings are available for this visit.');
+  updateStoryHud();
+  queueMicrotask(updateWorld);
+}
+
+function setGuideMode(mode, { reset = false } = {}) {
+  if (reset) {
+    guideActions.clear();
+    prefs.guide.step = 0;
+  }
+  prefs.guide.mode = mode;
+  if (mode === 'guided' && canEnterBiome(progress, 'blossom-gardens')) noteGuideAction('unlock');
+  saveGuide();
+  if (screen === 'Settings') refreshPanel();
+  else if (!storyDialog?.open) terrain.querySelector('canvas')?.focus({ preventScroll: true });
+}
+
+function advanceGuide(skip = false) {
+  let step = activeGuideStep();
+  if (!step || !skip && !guideActions.has(step.action)) return;
+  do {
+    guideActions.delete(step.action);
+    prefs.guide.step += 1;
+    step = activeGuideStep();
+  } while (step && guideActions.has(step.action));
+  saveGuide();
+  if (!step) showFeedback('You finished the guide. The quest journal is available anytime.');
+}
+
+function skipGuideStep() { advanceGuide(true); }
+
+function noteGuideAction(action) {
+  if (!activeGuideStep()) return;
+  guideActions.add(action);
+  advanceGuide();
+}
+
+function openStoryDialogue(post) {
+  if (storyDialog?.open) return;
+  const character = storyCharacters.get(post.characterId);
+  if (!character) return;
+  if (screen) closeMenu();
+  const contract = {
+    questForId: id => questJournal(progress).find(quest => quest.id === id),
+    canAccept: () => !activeAction,
+    async onAnswer(choice) {
+      const epoch = connectionEpoch;
+      await activeAction;
+      if (epoch !== connectionEpoch) return null;
+      return act({ type: 'story-talk', postId: post.id, choice });
+    },
+    async onAccept(questId) {
+      const epoch = connectionEpoch;
+      await activeAction;
+      if (epoch !== connectionEpoch) return null;
+      return act({ type: 'quest-accept', questId });
+    },
+    onJournal: () => openJournal('Quests'),
+    onClose() {
+      storyDialog?.remove();
+      storyDialog = undefined;
+      updateStoryHud();
+      updateWorld();
+      if (!screen) terrain.querySelector('canvas')?.focus({ preventScroll: true });
+    }
+  };
+  const conversation = createStoryDialogue({ el, button }, { ...character, lines: post.lines || character.lines }, contract);
+  storyDialog = conversation.dialog;
+  root.append(storyDialog);
+  world?.releaseShiftLock();
+  storyDialog.showModal();
+  conversation.focus();
+  updateStoryHud();
+  updateWorld();
+  void contract.onAnswer();
+}
+
 function commit(next, farmingEvents) {
   progress = next;
   if (!self) {
@@ -463,6 +598,7 @@ function commit(next, farmingEvents) {
   }
   updateHeader();
   updateWorld(farmingEvents);
+  if (activeGuideStep() && canEnterBiome(progress, 'blossom-gardens')) noteGuideAction('unlock');
 }
 
 function toggleSetting(data) {
@@ -513,6 +649,12 @@ function describePet(pet) {
 }
 
 function reportAction(event, action, { quiet, automatic }) {
+  const guideAction = {
+    hatch: 'hatch', equip: 'equip', 'equip-best': 'equip', collect: 'collect', upgrade: 'upgrade',
+    'expedition-travel': 'unlock', 'story-talked': 'talk', fuse: 'fusion'
+  }[event.type];
+  if (guideAction) noteGuideAction(guideAction);
+  if (event.type === 'farm-settings' && event.farming.area) noteGuideAction('assign');
   if (event.type === 'hatch') {
     lastReveal = event.pets;
     const titan = event.pets.find(pet => pet.variant === 'titanium');
@@ -535,7 +677,7 @@ function reportAction(event, action, { quiet, automatic }) {
     if (event.crystalId || event.areaId || event.remote) income.push({ at: Date.now(), gold: event.sunbeams });
     const showAmount = prefs.graphics.collectionNumbers && (!event.remote || prefs.workshop.showRemoteRewards);
     world?.showBurst({ kind: 'collect', nodeId: event.nodeId, amount: showAmount ? event.sunbeams : undefined, currency: 'gold' });
-    sound.play('gather');
+    sound.play('gold');
     if (!quiet) showFeedback('Collected ' + format(event.sunbeams) + ' Gold' +
       (event.crystals ? ' and ' + format(event.crystals) + (event.crystals === 1 ? ' Crystal.' : ' Crystals.') : '.'));
   } else if (event.type === 'fuse') {
@@ -557,6 +699,11 @@ function reportAction(event, action, { quiet, automatic }) {
   } else if (event.type === 'claim') {
     sound.play('rare');
     showFeedback('Achievement reward claimed.');
+  } else if (event.type === 'quest-claimed') {
+    sound.play('rare');
+    showFeedback('Quest reward claimed.');
+  } else if (event.type === 'quest-accepted') {
+    showFeedback('Quest added to your journal.');
   }
 }
 
@@ -1187,6 +1334,7 @@ function renderPets() {
   area.classList.add('pv-inventory-screen');
   area.append(row(...['Inventory', 'Collection', 'Fusion'].map(view => button(view, () => {
     petView = view;
+    if (view === 'Collection') noteGuideAction('collection');
     refreshPanel();
   }, { pressed: petView === view }))));
   if (petView === 'Fusion') {
@@ -1479,15 +1627,27 @@ function renderUpgrades() {
 function openJournal(view) {
   journalView = view;
   openScreen('Journal');
+  if (view === 'Quests') panel.querySelector('[data-focus-key="quest-heading"]')?.focus();
 }
 
 function renderJournal() {
   const scores = collectionMetrics(progress);
   const area = section('Meadow journal', format(scores.collectionScore) + ' collection points · Generation ' + scores.generation);
-  area.append(row(...['Milestones', 'Rebirth Cave', 'Leaderboards'].map(view =>
+  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards'].map(view =>
     button(view, () => openJournal(view), { pressed: view === journalView }))));
   panel.append(area);
-  if (journalView === 'Rebirth Cave') renderRebirth();
+  if (journalView === 'Quests') {
+    const quests = questJournal(progress);
+    questLogAccess = questAccessKey(quests);
+    panel.append(renderQuestJournal({ el, button }, {
+      quests, activeQuest: progress.story?.activeQuest, format,
+      characterName: id => storyCharacters.get(id)?.name,
+      onAccept: questId => void act({ type: 'quest-accept', questId }),
+      onTrack: questId => void act({ type: 'quest-pin', questId: progress.story?.activeQuest === questId ? null : questId }),
+      onClaim: questId => void act({ type: 'quest-claim', questId })
+    }));
+  }
+  else if (journalView === 'Rebirth Cave') renderRebirth();
   else if (journalView === 'Leaderboards') renderRanks(scores);
   else renderMilestones(scores);
 }
@@ -1689,7 +1849,9 @@ function renderSettings() {
     select('Shadow quality', prefs.graphics.shadowQuality, qualityOptions, value => changePreference('graphics', 'shadowQuality', value)),
     select('Texture quality', prefs.graphics.textureQuality, qualityOptions.slice(0, 3), value => changePreference('graphics', 'textureQuality', value)),
     select('Particles', prefs.graphics.particles, [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
-      value => changePreference('graphics', 'particles', value)), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'));
+      value => changePreference('graphics', 'particles', value)), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'),
+    choice('graphics', 'ambientOcclusion', 'Ambient occlusion', 'Adds contact shadows on High and Ultra.'),
+    choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the sky in suitable materials on High and Ultra.'));
     for (const [id, label] of Object.entries({
       shadows: 'Dynamic shadows', antiAliasing: 'Anti-aliasing', bloom: 'Bloom',
       petGlow: 'Pet glow', shinyEffects: 'Shiny effects', rareAnimations: 'Rare variant animations', giantEffects: 'Giant pet effects',
@@ -1715,6 +1877,16 @@ function renderSettings() {
     group.append(button(document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen game', toggleFullscreen),
       el('p', 'pv-summary', 'Your solo save lives in this browser. Connected players save their separate guest profile on the server.'));
     if (fullscreenError) group.append(el('p', 'pv-summary', fullscreenError));
+  } else if (settingsGroup === 'Guided Mode') {
+    const guide = activeGuideStep();
+    group.append(el('p', 'pv-summary', guide ? 'Current objective · ' + guide.title :
+      prefs.guide.mode === 'guided' ? 'The guide is complete.' : 'Explore at your own pace or follow the introductory guide.'),
+    choice('guide', 'waypoints', 'Show story and guide waypoints'),
+    row(button('Free Exploration', () => setGuideMode('free'), { pressed: prefs.guide.mode === 'free' }),
+      button('Restart tutorial', () => { setGuideMode('guided', { reset: true }); closeMenu(); }, { primary: true })));
+    if (prefs.guide.mode === 'free' && prefs.guide.step > 0 && prefs.guide.step < guideSteps.length) {
+      group.append(button('Resume guide', () => { setGuideMode('guided'); closeMenu(); }));
+    }
   } else if (settingsGroup === 'Accessibility') {
     group.append(choice('graphics', 'reducedMotion', 'Reduced motion'), choice('graphics', 'showPetNames', 'Show pet names'),
       el('p', 'pv-summary', 'Move with WASD, the arrow keys, or the on-screen controls. Use F to interact and Space to jump.'));
@@ -1729,7 +1901,9 @@ function askReset() {
   dialog.append(el('h2', '', 'Restore default settings?'),
     el('p', 'pv-summary', 'Your pets, upgrades and balances will stay in your save.'), row(button('Cancel', close),
       button('Restore defaults', () => {
+        const { guide } = prefs;
         prefs = defaultPreferences();
+        prefs.guide = guide;
         writeStorage(preferencesKey, prefs);
         sound.configure(prefs.audio);
         updateWorld();
@@ -1988,6 +2162,7 @@ async function setCranking(active) {
     if (crankActive) {
       crankSoundAt = 0;
       closeMenu();
+      noteGuideAction('crank');
     }
   } catch (error) {
     if (epoch === connectionEpoch) showFeedback(error.message || 'The generator did not respond.', { error: true });
@@ -2004,6 +2179,7 @@ async function setCranking(active) {
 }
 
 function showFarmingEvents(events = []) {
+  if (events.some(event => event.type === 'break' && event.ownerId === (self?.id || 'solo'))) noteGuideAction('crystal-break');
   const position = world?.getPosition();
   if (position) {
     const nearbyEffect = event => Math.hypot(event.x - position.x, event.z - position.z) < 13;
@@ -2045,7 +2221,7 @@ function tickFarming() {
   farming = soloFarm.snapshot();
   if (next !== progress) {
     commit(next, events);
-    if (rewards.events.length) refreshRewardsPanel();
+    if (rewards.events.length || screen === 'Journal' && journalView === 'Quests') refreshRewardsPanel();
   }
   else {
     updateActivity();
@@ -2056,7 +2232,8 @@ function tickFarming() {
 
 function refreshRewardsPanel() {
   if (screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
-      (screen === 'Atlas' && atlasAccess !== atlasAccessKey())) refreshPanel();
+      (screen === 'Atlas' && atlasAccess !== atlasAccessKey()) ||
+      (screen === 'Journal' && journalView === 'Quests' && questLogAccess !== questAccessKey())) refreshPanel();
 }
 
 const online = createOnlineClient({
@@ -2098,7 +2275,7 @@ const online = createOnlineClient({
     if (event.type === 'trade') {
       showFeedback('Trade complete. Your new pets are in the journal.');
       refreshPanel();
-    } else if (event.type === 'collect') refreshRewardsPanel();
+    } else if (event.type === 'collect' || screen === 'Journal' && journalView === 'Quests') refreshRewardsPanel();
   },
   onTrade(next) {
     trade = next;
@@ -2215,6 +2392,11 @@ function setProximity(target) {
   interact.disabled = !target;
 }
 
+function setTalkProximity(target) {
+  talkNpc.hidden = !target;
+  if (target) talkNpc.replaceChildren(target.label, talkKey);
+}
+
 function updateLocation(biome) {
   if (visibleBiome === biome?.id) return;
   visibleBiome = biome?.id;
@@ -2228,7 +2410,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261202-1');
+    const { mountWorld } = await import('./world.js?v=20261202-2');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -2238,7 +2420,8 @@ async function startWorld() {
         return event?.type === 'collect';
       },
       onInteract(id) {
-        if (id === 'generator') void setCranking(!crankActive);
+        if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
+        else if (id === 'generator') void setCranking(!crankActive);
         else if (id === 'stop-generator') void setCranking(false);
         else if (id === 'upgrades') { upgradeView = 'All'; openScreen('Upgrades'); }
         else if (id === 'rebirth') openJournal('Rebirth Cave');
@@ -2276,8 +2459,10 @@ async function startWorld() {
         }
       },
       onBiome: updateLocation,
+      onGuideAction: noteGuideAction,
       onLockChange: updateLockControl,
       onProximity: setProximity,
+      onStoryProximity: setTalkProximity,
       onReady({ available }) {
         worldReady = available;
         worldNotice.hidden = available;
@@ -2309,6 +2494,9 @@ root.addEventListener('keydown', event => {
   if (event.code === 'KeyM' && !event.repeat && event.target.matches('.pv-world canvas')) {
     event.preventDefault();
     openAtlas();
+  } else if (event.code === 'KeyJ' && !event.repeat && event.target.matches('.pv-world canvas')) {
+    event.preventDefault();
+    openJournal('Quests');
   } else if (event.code === 'Escape' && screen === 'Atlas' && !document.fullscreenElement) {
     event.preventDefault();
     closeMenu();
