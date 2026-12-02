@@ -1,12 +1,13 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261123-4';
+import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
 import { BIOME_LIGHT } from './expedition-art.js?v=20261123-4';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261125-1';
-import { createMeadow } from './meadow.js?v=20261125-1';
-import { animatePetFace, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261125-1';
-import { createMineView } from './mine-art.js?v=20261125-1';
+import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-1';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-1';
+import { createMeadow } from './meadow.js?v=20261202-1';
+import { animatePetFace, createModelKit, createPet, createTraveler, petScale } from './models.js?v=20261202-1';
+import { createMineView } from './mine-art.js?v=20261202-1';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261123-4';
-import { canFarmArea } from './farming.js?v=20261123-4';
+import { canFarmArea } from './farming.js?v=20261202-1';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
@@ -236,6 +237,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function canInteract(target) {
     const distance = Math.hypot(traveler.position.x - target.x, traveler.position.z - target.z);
     if (target.areaId && !canEnterBiome(progress, target.areaId)) return false;
+    if (target.type === 'survey' && progress?.surveyed?.includes(target.id)) return false;
     if (target.type !== 'gather') return distance <= (target.radius ?? (target.type === 'rebirth' ? REBIRTH_ALTAR.radius : 3.1));
     return distance <= GATHER_DISTANCE && (progress?.nodeReadyAt?.[target.id] || 0) <= Date.now();
   }
@@ -663,7 +665,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const previousGate = meadow.fieldViews.get(activeBiome?.id)?.gate;
       if (previousGate) previousGate.visible = true;
       activeBiome = biome;
-      const light = BIOME_LIGHT[biome?.id] || meadowLight;
+      const light = OVERWORLD_LIGHT[biome?.id] || BIOME_LIGHT[biome?.id] || meadowLight;
       for (const key of Object.keys(atmosphere)) atmosphere[key].set(light[key]);
       const midX = biome?.x || 0;
       const midZ = biome?.z || 0;
@@ -677,12 +679,14 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     scene.fog.color.lerp(atmosphere.fog, mix);
     skylight.color.lerp(atmosphere.ambient, mix);
     sun.color.lerp(atmosphere.sunlight, mix);
-    const gate = meadow.fieldViews.get(biome?.id)?.gate;
+    const fieldView = meadow.fieldViews.get(biome?.id);
+    const gate = fieldView?.gate;
     if (gate) {
       const rayX = camera.position.x - traveler.position.x;
       const rayZ = camera.position.z - traveler.position.z;
-      const gateX = gate.position.x - traveler.position.x;
-      const gateZ = gate.position.z - traveler.position.z;
+      const gateLocation = fieldView.gateLocation || gate.position;
+      const gateX = gateLocation.x - traveler.position.x;
+      const gateZ = gateLocation.z - traveler.position.z;
       const along = (gateX * rayX + gateZ * rayZ) / (rayX ** 2 + rayZ ** 2);
       gate.visible = !(along > 0 && along < 1 && Math.hypot(gateX - along * rayX, gateZ - along * rayZ) < 2.7);
     }
@@ -918,7 +922,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     group.userData.wings?.forEach((wing, index) => { wing.rotation.z = animating ? Math.sin(time * 7.2) * .24 * (index ? 1 : -1) : 0; });
     if (group.userData.tail) group.userData.tail.rotation.y = animating ? Math.sin(time * cadence) * .22 : 0;
-    animatePetFace(group, time, !animating);
+    animatePetFace(group, time, !animating, Math.min(1, distance * 2));
     rootPoint(group.position, label, 2.04 * entry.scale, graphics.showPetNames && group.visible);
   }
 
@@ -975,7 +979,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     workshop.update(dt, { ...generator, reducedMotion: graphics.reducedMotion }, traveler);
     animateTravelerArms();
     meadow.rebirthCave?.update(traveler.position, { reducedMotion: graphics.reducedMotion });
-    meadow.updateScenery?.(time, graphics);
+    meadow.updateScenery?.(time, graphics, traveler.position);
     animateRewards(dt, time);
 
     let proximity;
@@ -996,6 +1000,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       model.resource.visible = (progress?.nodeReadyAt?.[id] || 0) <= Date.now();
       model.halo.visible = activeTarget?.id === id;
       if (model.halo.visible && !graphics.reducedMotion) model.halo.scale.setScalar(1.03 + Math.sin(time * 3.8) * .065);
+    }
+    for (const [id, marker] of meadow.markers) {
+      marker.sign.visible = marker.beacon.visible = !progress?.surveyed?.includes(id);
+      if (marker.beacon.visible && !graphics.reducedMotion) marker.beacon.rotation.y = time * .63;
     }
 
     updateCamera(dt, now);

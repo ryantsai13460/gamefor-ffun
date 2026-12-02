@@ -1,16 +1,18 @@
-import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, PET_RARITIES,
+import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, hatchOdds, hatchPlan, magnetStats,
-  petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261125-1';
-import { createOnlineClient } from './online.js?v=20261124-1';
+  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-1';
+import { createOnlineClient } from './online.js?v=20261202-1';
 import { defaultPreferences, preferencesKey, readPreferences, readStorage, shiftLockKeys, soloKey,
-  sprintKeys, writeStorage } from './preferences.js?v=20261125-1';
-import { createSound } from './sound.js?v=20261125-1';
-import { createPetPreviews } from './pet-preview.js?v=20261125-1';
-import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, createFarmingWorld, farmSettings, farmingAreaAt } from './farming.js?v=20261123-4';
+  sprintKeys, writeStorage } from './preferences.js?v=20261202-1';
+import { createSound } from './sound.js?v=20261202-1';
+import { createPetPreviews } from './pet-preview.js?v=20261202-1';
+import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, createFarmingWorld, farmSettings, farmingAreaAt } from './farming.js?v=20261202-1';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261123-4';
-import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES, MEADOW_ARRIVAL } from './biomes.js?v=20261123-4';
+import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
+  MEADOW_ARRIVAL, OVERWORLD_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-1';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -20,7 +22,10 @@ const petPreviews = createPetPreviews();
 const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const eggsById = new Map(EGGS.map(egg => [egg.id, egg]));
-const biomesById = new Map(EXPEDITION_BIOMES.map(biome => [biome.id, biome]));
+const biomesById = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));
+const overworldIds = new Set(OVERWORLD_BIOMES.map(biome => biome.id));
+const landmarkIds = new Set(OVERWORLD_BIOMES.map(biome => biome.survey?.id).filter(Boolean));
+const allHabitats = [...BESTIARY_HABITATS, ...OVERWORLD_HABITATS];
 const petRarityById = new Map(PET_RARITIES.map(rarity => [rarity.id, rarity]));
 const currencyNames = { sunbeams: 'Gold', crystals: 'Crystals', ascension: 'Ascension' };
 const number = new Intl.NumberFormat('en');
@@ -106,6 +111,12 @@ let upgradeView = 'All';
 let visibleBiome;
 let hatchStationInRange;
 let expeditionAccess;
+let atlasAccess;
+let atlasDimension = 'overworld';
+let atlasRegion = 'meadow';
+let atlasError = '';
+let atlasOwnsFullscreen = false;
+let portalAnimation;
 const expanded = new Set();
 
 function el(tag, className, text) {
@@ -173,7 +184,8 @@ const balances = Object.fromEntries(Object.entries(currencyNames).map(([id, name
 const level = el('span', 'pv-level');
 const fullscreen = button('Fullscreen', toggleFullscreen, { className: 'pv-button pv-fullscreen' });
 const headerActions = el('div', 'pv-header-actions');
-headerActions.append(button('Ranks', () => openJournal('Leaderboards'), { label: 'Open Leaderboards' }), fullscreen);
+headerActions.append(button('Atlas', openAtlas, { label: 'Open Dimension Atlas' }),
+  button('Ranks', () => openJournal('Leaderboards'), { label: 'Open Leaderboards' }), fullscreen);
 header.append(brand, wallet, level, headerActions);
 
 const modes = el('nav', 'pv-play-modes');
@@ -192,6 +204,8 @@ const layout = el('div', 'pv-layout');
 const play = el('section', 'pv-play');
 play.setAttribute('aria-label', 'Explore Sunstep Meadow');
 const terrain = el('div', 'pv-world');
+const portalTransition = el('div', 'pv-atlas-transition');
+portalTransition.setAttribute('aria-hidden', 'true');
 const worldLabel = el('p', 'pv-world-label', 'Sunstep Meadow');
 const worldHelp = el('p', 'pv-world-help', 'WASD to move · Drag to orbit · E to crank · F to interact');
 const worldNotice = el('p', 'pv-world-message', 'Loading the 3D meadow…');
@@ -253,7 +267,7 @@ fieldBar.append(worldHelp, resetCamera, shiftLock, lockStatus);
 const toast = el('aside', 'pv-toast');
 toast.hidden = true;
 toast.setAttribute('role', 'status');
-play.append(terrain, fieldBar, toast);
+play.append(terrain, portalTransition, fieldBar, toast);
 
 const consolePanel = el('section', 'pv-console');
 consolePanel.setAttribute('aria-label', 'Petverse game controls');
@@ -379,14 +393,22 @@ function updateWorld(farmingEvents) {
 function refreshPanel({ resetScroll = false } = {}) {
   const focus = panel.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const scroll = panel.scrollTop;
+  const atlasScroll = screen === 'Atlas' ? [
+    '.pv-atlas-body', '.pv-atlas-dimensions', '.pv-atlas-realm-list', '.pv-atlas-details'
+  ].map(selector => {
+    const element = panel.querySelector(selector);
+    return [selector, element?.scrollLeft || 0, element?.scrollTop || 0];
+  }) : [];
   root.dataset.menuOpen = String(Boolean(screen));
   root.dataset.screen = screen?.toLowerCase() || '';
+  play.inert = screen === 'Atlas';
   panel.hidden = !screen;
   menuClose.hidden = !screen;
   for (const [index, node] of navControls.entries()) node.setAttribute('aria-pressed', String(navNames[index] === screen));
   panel.replaceChildren();
   generatorControls = farmingControls = undefined;
   if (screen === 'Explore') renderExpedition();
+  if (screen === 'Atlas') renderAtlas();
   if (screen === 'Hatch') renderHatch();
   if (screen === 'Pets') renderPets();
   if (screen === 'Farming') renderFarming();
@@ -398,6 +420,9 @@ function refreshPanel({ resetScroll = false } = {}) {
   syncAutoPanel();
   updateActivity();
   panel.scrollTop = resetScroll ? 0 : scroll;
+  for (const [selector, left, top] of atlasScroll) {
+    if (!resetScroll) panel.querySelector(selector)?.scrollTo(left, top);
+  }
   if (focus) [...panel.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === focus)?.focus({ preventScroll: true });
 }
 
@@ -407,6 +432,10 @@ function closeMenu() {
 }
 
 function openScreen(next) {
+  if (screen === 'Atlas' && next !== 'Atlas' && atlasOwnsFullscreen) {
+    atlasOwnsFullscreen = false;
+    if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
+  }
   screen = next;
   updateHeader();
   updateWorld();
@@ -515,6 +544,9 @@ function reportAction(event, action, { quiet, automatic }) {
     showFeedback('Fused ' + describePet(event.pet), { pet: event.pet });
   } else if (event.type === 'expedition-travel') {
     arriveAtExpedition(event.areaId, event.position);
+  } else if (event.type === 'landmark-surveyed') {
+    sound.play('gather');
+    showFeedback('Surveyed ' + event.name + ' · +' + format(event.crystals) + ' Crystals');
   } else if (event.type === 'upgrade') {
     sound.play('upgrade');
     showFeedback((UPGRADES.find(upgrade => upgrade.id === action.id)?.name || 'Upgrade') + ' purchased.');
@@ -610,6 +642,89 @@ function expeditionAccessKey() {
   return [worldReady, ...EXPEDITION_BIOMES.map(biome => canEnterBiome(progress, biome.id))].join('/');
 }
 
+function atlasAccessKey() {
+  return [worldReady, visibleBiome, progress.discovered.length, progress.achievements.length, progress.surveyed?.length,
+    ...OVERWORLD_BIOMES.map(biome => canEnterBiome(progress, biome.id))].join('/');
+}
+
+function openAtlas() {
+  const current = biomeAt(world?.getPosition())?.id;
+  atlasDimension = 'overworld';
+  atlasRegion = overworldIds.has(current) ? current : 'meadow';
+  atlasError = '';
+  openScreen('Atlas');
+  panel.querySelector('[data-focus-key="atlas-close"]')?.focus({ preventScroll: true });
+}
+
+async function toggleAtlasFullscreen() {
+  try {
+    if (document.fullscreenElement === root) {
+      await document.exitFullscreen();
+      atlasOwnsFullscreen = false;
+    } else {
+      await root.requestFullscreen();
+      atlasOwnsFullscreen = true;
+    }
+    atlasError = '';
+  } catch {
+    atlasError = 'Browser fullscreen is unavailable. The atlas still fills the game.';
+  }
+  if (screen === 'Atlas') refreshPanel();
+}
+
+function renderAtlas() {
+  atlasAccess = atlasAccessKey();
+  const current = biomeAt(world?.getPosition())?.id || 'meadow';
+  const collections = new Map(overworldCollections(progress).map(collection => [collection.id, collection]));
+  const achievements = new Map(achievementStatus(progress).map(achievement => [achievement.id, achievement]));
+  const meadowEggs = [eggsById.get('sunmeadow'), eggsById.get('moonbloom')];
+  const meadowSpecies = new Set(meadowEggs.flatMap(egg => egg.pool.map(pet => pet.speciesId)));
+  const discovered = new Set(progress.discovered);
+  const localSpecies = species => [...species].filter(id => discovered.has(id)).map(id => speciesById.get(id).name);
+  const meadowDiscovered = localSpecies(meadowSpecies);
+  const regions = new Map([['meadow', {
+    current: current === 'meadow', unlocked: true,
+    description: 'Sunstep is home to the portal hub, the crank workshop, and the first crystal fields.',
+    collection: { discovered: meadowDiscovered.length, total: meadowSpecies.size },
+    eggs: meadowEggs, species: meadowDiscovered, achievement: achievements.get('meadow-complete')
+  }]]);
+  for (const biome of OVERWORLD_BIOMES) {
+    const egg = eggsById.get(biome.eggId);
+    regions.set(biome.id, {
+      current: current === biome.id, unlocked: canEnterBiome(progress, biome.id), requirement: unlockRequirement(biome),
+      description: biome.description, collection: collections.get(biome.id),
+      eggs: [egg], species: localSpecies(egg.pool.map(entry => entry.speciesId)), achievement: achievements.get(biome.achievementId),
+      survey: biome.survey && { label: biome.survey.label, found: progress.surveyed?.includes(biome.survey.id) }
+    });
+  }
+
+  panel.append(renderDimensionAtlas({ el, button }, {
+    dimension: atlasDimension, region: atlasRegion, location: biomesById.get(current)?.label || 'Sunstep Meadow',
+    fullscreen: document.fullscreenElement === root, error: atlasError, ready: worldReady, regions, format,
+    toggleFullscreen: toggleAtlasFullscreen, close: closeMenu,
+    selectDimension(id) {
+      atlasDimension = id;
+      atlasRegion = id === 'overworld' && overworldIds.has(current) ? current :
+        dimensions.find(dimension => dimension.id === id).areas[0].id;
+      atlasError = '';
+      refreshPanel();
+    },
+    selectRegion(id) {
+      atlasRegion = id;
+      atlasError = '';
+      refreshPanel();
+      if (root.clientWidth <= 790) panel.querySelector('.pv-atlas-details')?.scrollIntoView({ block: 'nearest' });
+    },
+    claim: id => void act({ type: 'claim', achievementId: id }),
+    async travel(id) {
+      if (!await travelTo(id) && screen === 'Atlas') {
+        atlasError = 'Travel is unavailable right now. Try again in a moment.';
+        refreshPanel();
+      }
+    }
+  }));
+}
+
 function renderExpedition() {
   expeditionAccess = expeditionAccessKey();
   const location = biomeAt(world?.getPosition());
@@ -617,7 +732,7 @@ function renderExpedition() {
   const current = el('div', 'pv-expedition-location');
   current.append(el('span', '', 'Current location'), el('strong', '', location?.label || 'Sunstep Meadow'));
   if (location) current.append(button('Return to Sunstep Meadow', () => void travelTo('meadow'), { disabled: !worldReady }));
-  area.append(current);
+  area.append(current, button('Dimension Atlas', openAtlas, { label: 'Open Dimension Atlas', primary: true }));
   const sets = new Map(expeditionCollections(progress).map(collection => [collection.id, collection]));
   for (const biome of EXPEDITION_BIOMES) {
     const open = canEnterBiome(progress, biome.id);
@@ -663,28 +778,37 @@ function expeditionScoreSection(showSets = false) {
 }
 
 function arriveAtExpedition(areaId, position) {
-  const label = biomesById.get(areaId)?.label || 'Sunstep Meadow';
+  const destination = biomesById.get(areaId);
+  const label = destination?.label || 'Sunstep Meadow';
   crankActive = false;
+  if (overworldIds.has(areaId)) {
+    eggView = 'overworld';
+    activeEgg = destination.eggId;
+  }
   stopAuto('Traveled to ' + label);
   world?.setPosition(position, { reorient: true });
   updateLocation(biomeAt(position));
   closeMenu();
   sound.play('portal');
+  portalAnimation?.cancel();
+  if (!prefs.graphics.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    portalAnimation = portalTransition.animate([{ opacity: .72 }, { opacity: .25, offset: .65 }, { opacity: 0 }],
+      { duration: 640, easing: 'ease-out' });
+  }
   showFeedback('Arrived at ' + label + '.');
 }
 
 async function travelTo(areaId) {
-  if (!worldReady || busy || connecting || crankPending) return;
+  if (!worldReady || busy || connecting || crankPending) return false;
   const destination = expeditionDestination(progress, areaId);
   if (!destination) {
     showFeedback('Meet the biome requirements to travel there.', { error: true });
-    return;
+    return false;
   }
-  if (self) await act({ type: 'expedition-travel', areaId });
-  else {
-    if (crankActive) await setCranking(false);
-    arriveAtExpedition(areaId, destination);
-  }
+  if (self) return (await act({ type: 'expedition-travel', areaId }))?.type === 'expedition-travel';
+  if (crankActive) await setCranking(false);
+  arriveAtExpedition(areaId, destination);
+  return true;
 }
 
 function renderHatch() {
@@ -695,9 +819,12 @@ function renderHatch() {
   const modes = row(button('Classic eggs', () => {
     eggView = 'classic';
     refreshPanel({ resetScroll: true });
-  }, { pressed: eggView === 'classic' }), button('Bestiary eggs', () => {
+  }, { pressed: eggView === 'classic' }), button('Overworld eggs', () => {
+    eggView = 'overworld';
+    refreshPanel({ resetScroll: true });
+  }, { pressed: eggView === 'overworld' }), button('Bestiary eggs', () => {
     const current = biomeAt(world?.getPosition());
-    if (eggView !== 'bestiary' && current) eggHabitat = current.id;
+    if (eggView !== 'bestiary' && current && !overworldIds.has(current.id)) eggHabitat = current.id;
     eggView = 'bestiary';
     refreshPanel({ resetScroll: true });
   }, { pressed: eggView === 'bestiary' }));
@@ -716,7 +843,11 @@ function renderHatch() {
     }));
   const cards = el('div', 'pv-cards');
   const selected = eggsById.get(activeEgg);
-  const visibleEggs = EGGS.filter(egg => eggView === 'bestiary' ? egg.habitatId === eggHabitat : !egg.bestiary);
+  const visibleEggs = EGGS.filter(egg => {
+    if (eggView === 'bestiary') return egg.bestiary && egg.habitatId === eggHabitat;
+    if (eggView === 'overworld') return overworldIds.has(egg.biomeId);
+    return !egg.bestiary && !overworldIds.has(egg.biomeId);
+  });
   const orderedEggs = selected?.biomeId && visibleEggs.includes(selected) ?
     [selected, ...visibleEggs.filter(egg => egg !== selected)] : visibleEggs;
   for (const egg of orderedEggs) {
@@ -912,7 +1043,7 @@ async function runAuto() {
 
 const petPageSize = 24;
 const petPages = { Inventory: 1, Collection: 1 };
-const journalHabitats = new Map(BESTIARY_HABITATS.map(habitat => [habitat.id, habitat]));
+const journalHabitats = new Map(allHabitats.map(habitat => [habitat.id, habitat]));
 const journalEggs = new Map(EGGS.flatMap(egg => egg.pool.map(({ speciesId }) => [speciesId, egg])));
 const originalHabitats = { sunmeadow: 'sunstep', moonbloom: 'fernwild', embergeode: 'emberdeep' };
 const journalSpecies = PETS.map(species => {
@@ -1081,7 +1212,7 @@ function renderPets() {
       filterRarity = value;
       filterChanged();
     }),
-    select('Habitat', filterBiome, [['', 'All habitats'], ...BESTIARY_HABITATS.map(item => [item.id, item.label])], value => {
+    select('Habitat', filterBiome, [['', 'All habitats'], ...allHabitats.map(item => [item.id, item.label])], value => {
       filterBiome = value;
       filterChanged();
     }),
@@ -1640,6 +1771,8 @@ async function toggleFullscreen() {
 
 document.addEventListener('fullscreenchange', () => {
   fullscreen.textContent = document.fullscreenElement === root ? 'Exit fullscreen' : 'Fullscreen';
+  if (document.fullscreenElement !== root) atlasOwnsFullscreen = false;
+  if (screen === 'Atlas') refreshPanel();
 }, { signal });
 
 function chooseRoom(mode) {
@@ -1922,7 +2055,8 @@ function tickFarming() {
 }
 
 function refreshRewardsPanel() {
-  if (screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey())) refreshPanel();
+  if (screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
+      (screen === 'Atlas' && atlasAccess !== atlasAccessKey())) refreshPanel();
 }
 
 const online = createOnlineClient({
@@ -2087,14 +2221,14 @@ function updateLocation(biome) {
   sound.setHabitat(visibleBiome);
   worldLabel.textContent = biome?.label || 'Sunstep Meadow';
   play.setAttribute('aria-label', 'Explore ' + worldLabel.textContent);
-  if (screen === 'Explore') refreshPanel();
+  if (screen === 'Explore' || screen === 'Atlas') refreshPanel();
 }
 
 let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261125-1');
+    const { mountWorld } = await import('./world.js?v=20261202-1');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -2109,11 +2243,15 @@ async function startWorld() {
         else if (id === 'upgrades') { upgradeView = 'All'; openScreen('Upgrades'); }
         else if (id === 'rebirth') openJournal('Rebirth Cave');
         else if (id === 'leaderboard') openJournal('Leaderboards');
+        else if (id === 'dimension-atlas') openAtlas();
+        else if (id === 'return-to-sunstep') void travelTo('meadow');
+        else if (landmarkIds.has(id)) void act({ type: 'survey-landmark', id });
         else {
           const egg = eggsById.get(id);
           if (egg) {
             activeEgg = id;
-            if (eggView === 'bestiary' && egg.biomeId) eggHabitat = egg.biomeId;
+            if (overworldIds.has(egg.biomeId)) eggView = 'overworld';
+            else if (eggView === 'bestiary' && egg.biomeId) eggHabitat = egg.biomeId;
             else eggView = 'classic';
           }
           openScreen('Hatch');
@@ -2123,7 +2261,7 @@ async function startWorld() {
         if (self) online.move(position);
         if (crankActive && !canOperateGenerator(position)) void setCranking(false);
         if (farmingControls || generatorControls) updateActivity();
-        const station = EXPEDITION_BIOMES.find(item => expeditionEggAt(position, item.id));
+        const station = TRAVEL_BIOMES.find(item => expeditionEggAt(position, item.id));
         if (station?.id !== hatchStationInRange) {
           hatchStationInRange = station?.id;
           const automaticBiome = eggsById.get(auto?.eggId)?.biomeId;
@@ -2144,7 +2282,7 @@ async function startWorld() {
         worldReady = available;
         worldNotice.hidden = available;
         worldNotice.textContent = available ? '' : '3D graphics are unavailable on this device.';
-        if (screen === 'Explore') refreshPanel();
+        if (screen === 'Explore' || screen === 'Atlas') refreshPanel();
       }
     });
     soloFarm = createFarmingWorld({ stats: petCombatStats });
@@ -2167,6 +2305,13 @@ root.addEventListener('keydown', event => {
     event.preventDefault();
     if (screen === 'Pets') closeMenu();
     else openScreen('Pets');
+  }
+  if (event.code === 'KeyM' && !event.repeat && event.target.matches('.pv-world canvas')) {
+    event.preventDefault();
+    openAtlas();
+  } else if (event.code === 'Escape' && screen === 'Atlas' && !document.fullscreenElement) {
+    event.preventDefault();
+    closeMenu();
   }
 }, { capture: true, signal });
 root.addEventListener('pointerdown', () => void sound.unlock(), { capture: true, once: true, signal });

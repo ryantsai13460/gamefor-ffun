@@ -1,10 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=20261123-4';
-import { EXPEDITION_BIOMES } from './biomes.js?v=20261123-4';
+import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, OVERWORLD_SURVEYS,
+  TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
 import { createExpeditionTerrain } from './expedition-art.js?v=20261123-4';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261123-4';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-1';
 import { GENERATOR_SITE } from './generator.js?v=20261123-4';
-import { REBIRTH_ALTAR } from './model.js?v=20261123-4';
+import { REBIRTH_ALTAR } from './model.js?v=20261202-1';
+import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-1';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261125-1';
 
 const TAU = Math.PI * 2;
@@ -58,7 +60,8 @@ export function createMeadow(scene, kit, nodes, eggs) {
   const nodeViews = new Map();
   const decorations = new Map();
   const meadowGeometries = { grass: buildMeadowTuft(), canopy: new THREE.IcosahedronGeometry(1, 1) };
-  const terrainHeight = createSunstepHeight([
+  const hub = { x: 5.3, z: -7.4 };
+  const sunstepHeight = createSunstepHeight([
     { x: 0, z: 11, radius: 3.0 },
     { x: 0, z: -3.68, radius: 4.85 },
     { x: -12.2, z: -5.7, radius: 3.4 },
@@ -66,9 +69,11 @@ export function createMeadow(scene, kit, nodes, eggs) {
     { x: -22, z: -18, radius: 7.7 },
     { x: 8.8, z: 12.99, radius: 2.7 },
     { x: 17.75, z: -25.1, radius: 3.3 },
+    { ...hub, radius: 3.8 },
     ...nodes.map(({ x, z }) => ({ x, z, radius: 1.2 })),
     ...CRYSTAL_SITES.map(({ x, z }) => ({ x, z, radius: 1.5 }))
   ]);
+  const terrainHeight = (x, z) => Math.max(sunstepHeight(x, z), overworldHeight(x, z, OVERWORLD_BIOMES));
 
   function groupAt(x, y, z, parent = world) {
     const group = new THREE.Group();
@@ -201,6 +206,34 @@ export function createMeadow(scene, kit, nodes, eggs) {
   path([[1.0, 11.24], [3.75, 12.3], [6.14, 13.62], [8.8, 14.6]], 1.94, '#e3cca5', .042);
   path([[-1.8, 18], [-6.45, 21.8], [-10.5, 24.2], [GENERATOR_SITE.x, GENERATOR_SITE.z]], 1.9, '#d6c9a0', .042);
 
+  const portal = groupAt(hub.x, 0, hub.z);
+  portal.name = 'Atlas Plaza';
+  const copper = kit.steel('#cbb285', true);
+  const blue = paint('#9ddbd9', .34, .34);
+  const portalLight = new THREE.MeshBasicMaterial({ color: '#a8d8ce', transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false });
+  mesh(portal, 'beam', '#7a8880', 0, .10, 0, 5.38, .20, 4.10);
+  mesh(portal, 'beam', '#acc3b1', 0, .25, 0, 4.82, .13, 3.64);
+  mesh(portal, 'beam', '#788f8c', 0, .34, .16, 3.59, .07, 2.70);
+  for (const side of [-1, 1]) {
+    mesh(portal, 'beam', '#6d8584', side * 1.86, .52, 0, .81, .47, .82);
+    mesh(portal, 'box', '#719992', side * 1.85, 1.16, 0, .52, 1.38, .48);
+    mesh(portal, 'box', copper, side * 1.86, 1.86, 0, .62, .10, .61);
+    mesh(portal, 'gem', blue, side * 1.85, 2.13, 0, .17, .37, .18);
+    obstacles.push({ x: hub.x + side * 1.86, z: hub.z, radius: .38, height: 2.45 });
+  }
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.38, .133, 12, 44), copper);
+  rim.position.y = 1.87;
+  portal.add(rim);
+  const aperture = new THREE.Mesh(new THREE.CircleGeometry(1.24, 44), portalLight);
+  aperture.position.y = 1.87;
+  portal.add(aperture);
+  for (let index = 0; index < 8; index++) {
+    const angle = index * TAU / 8;
+    mesh(portal, 'gem', blue, Math.sin(angle) * 1.37, 1.87 + Math.cos(angle) * 1.37, .11, .12, .17, .10, [0, 0, -angle]);
+  }
+  label(portal, 'Dimension Atlas', '#b8e8da', 3.85);
+  interactables.push({ ...hub, id: 'dimension-atlas', type: 'travel', label: 'Open Dimension Atlas', radius: 3, group: portal });
+
   const fieldViews = new Map();
   const fieldSigns = [
     { x: -1.93, z: 13.28, light: '#ffe2a7', soil: '#939c70', fabric: '#c0865e' },
@@ -232,7 +265,9 @@ export function createMeadow(scene, kit, nodes, eggs) {
     if (locked) open.visible = false;
   });
   const expedition = createExpeditionTerrain(kit, { groupAt, ground, label, path, batch: batchPlantedMeshes, sites: CRYSTAL_SITES, eggs });
-  for (const [id, view] of expedition.fieldViews) fieldViews.set(id, view);
+  const overworld = createOverworldTerrain(kit, { groupAt, ground, label, batch: batchPlantedMeshes, sites: CRYSTAL_SITES, eggs,
+    biomes: OVERWORLD_BIOMES, stationRadius: EXPEDITION_STATION_RADIUS });
+  for (const [id, view] of [...expedition.fieldViews, ...overworld.fieldViews]) fieldViews.set(id, view);
 
   const creek = buildMeadowWater(world, kit);
   obstacles.push(...creek.obstacles);
@@ -272,7 +307,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   batchPlantedMeshes(roost);
 
   const embergeode = eggs.find(egg => egg.id === 'embergeode');
-  const expeditionEggs = new Set(EXPEDITION_BIOMES.map(biome => biome.eggId));
+  const expeditionEggs = new Set(TRAVEL_BIOMES.map(biome => biome.eggId));
   eggs.filter(egg => !egg.bestiary && egg !== embergeode && !expeditionEggs.has(egg.id)).forEach((egg, index) => {
     const x = index % 2 === 0 ? -3.08 : 3.08;
     const z = -2.75 - Math.floor(index / 2) * 4.2;
@@ -324,10 +359,21 @@ export function createMeadow(scene, kit, nodes, eggs) {
   mesh(caveTrail, 'gem', paint('#87bfb2', .16), -.16, 1.38, .104, .135, .14, .046);
   label(caveTrail, 'Rebirth Cave', '#c6e7d3', 2.36);
 
-  const originalSites = CRYSTAL_SITES.filter(site => !expedition.fieldViews.has(site.areaId));
+  const originalSites = CRYSTAL_SITES.filter(site => !expedition.fieldViews.has(site.areaId) && !overworld.fieldViews.has(site.areaId));
   const limits = [...nodes, ...interactables, ...originalSites, ...fieldSigns, rebirthCave.waitingArea, { x: 0, z: 11 }, { x: 7.4, z: 5.5 }];
-  interactables.push(...expedition.interactables);
-  obstacles.push(...expedition.obstacles);
+  interactables.push(...expedition.interactables, ...overworld.interactables);
+  obstacles.push(...expedition.obstacles, ...overworld.obstacles);
+  const markers = new Map();
+  for (const survey of OVERWORLD_SURVEYS) {
+    const marker = groupAt(survey.x, 0, survey.z);
+    marker.name = survey.label;
+    mesh(marker, 'beam', '#758b86', 0, .18, 0, .74, .36, .74);
+    mesh(marker, 'box', '#acb89d', 0, .57, 0, .36, .48, .36);
+    const beacon = mesh(marker, 'gem', paint('#bdf1d2', .29, .23), 0, .94, 0, .25, .38, .25);
+    const sign = label(marker, 'Survey ' + survey.label, '#bdf1d2', 1.95);
+    markers.set(survey.id, { beacon, sign });
+    interactables.push({ ...survey, type: 'survey', label: 'Survey ' + survey.label, group: marker });
+  }
   const nearGenerator = (x, z) => Math.hypot(x - GENERATOR_SITE.x - .78, z - GENERATOR_SITE.z + 2.15) <= 4.7;
   const nearExpedition = (x, z) => EXPEDITION_BIOMES.some(biome =>
     Math.hypot(x - biome.x, z - biome.z) <= 14.5 || Math.hypot(x - biome.entry.x, z - biome.entry.z) <= 4.8);
@@ -472,5 +518,11 @@ export function createMeadow(scene, kit, nodes, eggs) {
     batchPlantedMeshes(cloud);
   }
 
-  return { interactables, obstacles, nodeViews, rebirthCave, fieldViews, sky, terrainHeight, updateScenery: creek.update };
+  function updateScenery(time, graphics, position) {
+    creek.update(time, graphics);
+    portalLight.opacity = graphics.reducedMotion ? .26 : .26 + Math.sin(time * 1.65) * .048;
+    overworld.updateScenery(time, graphics, position);
+  }
+
+  return { interactables, obstacles, nodeViews, rebirthCave, fieldViews, sky, terrainHeight, updateScenery, markers };
 }

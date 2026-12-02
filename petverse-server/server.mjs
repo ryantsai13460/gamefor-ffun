@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { applyAction, awardCrystalBreak, collectEligibleDrops, collectionMetrics, petCombatStats,
   SPAWN, VARIANTS } from '../assets/petverse/model.js';
-import { expeditionDestination, EXPEDITION_BIOMES, mayEnterExpeditionBiome } from '../assets/petverse/biomes.js';
+import { expeditionDestination, mayEnterExpeditionBiome, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { createFarmingWorld } from '../assets/petverse/farming.js';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, markGeneratorStart } from '../assets/petverse/generator.js';
 import { PLAYER_NETWORK_SPEED_LIMIT } from '../assets/petverse/movement-rules.js';
@@ -22,7 +22,7 @@ const travelCooldownMs = 1100;
 const farmInterval = 100;
 const generatorInterval = 500;
 const generatorUpgradeIds = new Set(GENERATOR_UPGRADES.map(upgrade => upgrade.id));
-const expeditionAreas = new Set(['meadow', ...EXPEDITION_BIOMES.map(biome => biome.id)]);
+const expeditionAreas = new Set(['meadow', ...TRAVEL_BIOMES.map(biome => biome.id)]);
 const requestPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const idPattern = /^[A-Za-z0-9_-]{1,48}$/;
@@ -83,6 +83,8 @@ function cleanAction(action) {
       return { type };
     case 'expedition-travel':
       return validId(action.areaId) ? { type, areaId: action.areaId } : null;
+    case 'survey-landmark':
+      return validId(action.id) ? { type, id: action.id } : null;
     case 'farm-settings': {
       const { settings } = action;
       if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return null;

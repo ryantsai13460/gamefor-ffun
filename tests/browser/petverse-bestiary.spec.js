@@ -89,17 +89,17 @@ async function walkAxis(page, frame, key, axis, target) {
   }
 }
 
-test('the mobile bestiary browses all 500 species and can filter the new rarity', async ({ page }) => {
+test('the mobile bestiary browses all 520 species and can filter by rarity', async ({ page }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const frame = await openPetverse(page, createProgress());
   await openCollection(frame);
-  await expect(frame.getByText('1 of 500 species discovered · 0.2%', { exact: true })).toBeVisible();
-  await expect(frame.getByText('Showing 1–24 of 500 species', { exact: true })).toBeVisible();
+  await expect(frame.getByText('1 of 520 species discovered · 0.192%', { exact: true })).toBeVisible();
+  await expect(frame.getByText('Showing 1–24 of 520 species', { exact: true })).toBeVisible();
   await expect(collectionCards(frame)).toHaveCount(24);
   const firstPage = await collectionCards(frame).getByRole('heading').allTextContents();
   await button(frame, 'Next page').click();
-  await expect(frame.getByText('Page 2 of 21', { exact: true })).toBeVisible();
+  await expect(frame.getByText('Page 2 of 22', { exact: true })).toBeVisible();
   const secondPage = await collectionCards(frame).getByRole('heading').allTextContents();
   expect(secondPage).toHaveLength(24);
   expect(secondPage.some(name => firstPage.includes(name))).toBe(false);

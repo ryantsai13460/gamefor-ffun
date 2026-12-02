@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { EXPEDITION_BIOMES } from '../assets/petverse/biomes.js';
+import { EXPEDITION_BIOMES, OVERWORLD_BIOMES } from '../assets/petverse/biomes.js';
 import { preferencesKey } from '../assets/petverse/preferences.js';
 import { createPetverseServer } from './server.mjs';
 import { openStore } from './store.mjs';
@@ -225,6 +225,66 @@ test('two room clients see an authorized coastal expedition and a locked guest r
     await expect(connection(host)).toHaveAttribute('data-state', 'solo');
     await expect(host.locator('.pv-world-label')).toHaveText('Sunstep Meadow');
     await expect.poll(() => guestMessage('peers')?.peers.some(peer => peer.id === hostId)).toBe(false);
+    await expect(guest.locator('.pv-world-label')).toHaveText('Sunstep Meadow');
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
+});
+
+test('private invitation members see the host travel to Blossom Gardens while the guest stays gated', async ({ browser }) => {
+  test.setTimeout(95_000);
+  const blossom = OVERWORLD_BIOMES.find(area => area.id === 'blossom-gardens');
+  const store = openStore(join(folder, 'profiles.sqlite'), 1000);
+  let token;
+  try {
+    const profile = store.create();
+    token = profile.token;
+    store.record(profile, { ...profile.progress, xp: 12 * blossom.level * (blossom.level - 1) },
+      'blossom-atlas-fixture', { type: 'test-fixture' });
+  } finally {
+    store.close();
+  }
+
+  const contexts = await Promise.all([0, 1].map(() => browser.newContext({ baseURL, viewport: { width: 840, height: 710 } })));
+  try {
+    const [hostPage, guestPage] = await Promise.all(contexts.map(context => context.newPage()));
+    const hostMessage = watchServer(hostPage);
+    const guestMessage = watchServer(guestPage);
+    await Promise.all([hostPage, guestPage].map(async (page, index) => {
+      await page.route('https://**/*', request => request.abort());
+      await page.addInitScript(({ prefsKey, token, endpoint }) => {
+        if (!location.pathname.endsWith('/petverse/index.html')) return;
+        localStorage.setItem(prefsKey, JSON.stringify({
+          graphics: { quality: 'low', particles: 'off', reducedMotion: true, antiAliasing: false }
+        }));
+        if (token) localStorage.setItem('gamefor-ffun-petverse-accounts-v1', JSON.stringify([[endpoint, token]]));
+      }, { prefsKey: preferencesKey, endpoint, token: index === 0 ? token : undefined });
+      await page.goto(route);
+    }));
+
+    const [host, guest] = [hostPage, guestPage].map(gameFrame);
+    const code = await createRoom(host);
+    await openPrivateMenu(guest, 'join');
+    await enterCode(guest, code);
+    await expect(connection(guest)).toHaveAttribute('data-state', 'online', { timeout: 15_000 });
+    expect(guestMessage('welcome').room.id).toBe(hostMessage('welcome').room.id);
+    const hostId = hostMessage('welcome').self.id;
+    for (const player of [host, guest]) {
+      await activate(control(player.locator('.pv-header'), 'Open Dimension Atlas'));
+      await activate(control(player, 'The Overworld'));
+      await activate(control(player, blossom.label));
+    }
+    const travelLabel = 'Travel to ' + blossom.label;
+    await expect(control(guest, travelLabel)).toBeDisabled();
+    await expect(guest.locator('.pv-atlas-details')).toContainText('Level ' + blossom.level);
+    await activate(control(host, travelLabel));
+    await expect(host.locator('.pv-world-label')).toHaveText(blossom.label);
+    await expect.poll(() => hostMessage('result:expedition-travel')?.event.position).toEqual(blossom.arrival);
+    await expect.poll(() => {
+      const peer = guestMessage('peers')?.peers.find(item => item.id === hostId);
+      return peer && Math.hypot(peer.x - blossom.arrival.x, peer.z - blossom.arrival.z);
+    }).toBeLessThan(.5);
+    await activate(control(guest, 'Close atlas'));
     await expect(guest.locator('.pv-world-label')).toHaveText('Sunstep Meadow');
   } finally {
     await Promise.all(contexts.map(context => context.close()));

@@ -42,11 +42,11 @@ function farmNode(progress, node, now) {
   return collected.progress;
 }
 
-test('all eggs disclose the exact weighted chances for 500 playable species and nine forms', () => {
-  assert.equal(PETS.length, 500);
-  assert.equal(EGGS.length, 26);
-  assert.equal(PETS.filter(pet => !pet.bestiary).length, 40);
-  assert.equal(EGGS.filter(egg => !egg.bestiary).length, 6);
+test('all eggs disclose the exact weighted chances for 520 playable species and nine forms', () => {
+  assert.equal(PETS.length, 520);
+  assert.equal(EGGS.length, 30);
+  assert.equal(PETS.filter(pet => pet.bestiary).length, 460);
+  assert.equal(EGGS.filter(egg => egg.bestiary).length, 20);
   assert.equal(VARIANTS.length, 9);
   assert.deepEqual(new Set(EGGS.flatMap(egg => egg.pool.map(entry => entry.speciesId))), new Set(PETS.map(pet => pet.id)));
   for (const egg of EGGS) {

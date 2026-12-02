@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXPEDITION_BIOMES } from '../assets/petverse/biomes.js';
+import { EXPEDITION_BIOMES, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { GENERATOR_SITE, generatorEggCost, generatorPlan } from '../assets/petverse/generator.js';
 import { achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets, expeditionCollections,
   generationStatus, hatchPlan, petCombatStats, PETS, progression, restoreProgress, SPAWN } from '../assets/petverse/model.js';
@@ -25,7 +25,7 @@ function hatchSpecies(progress, biome, index, { variantSample = 0 } = {}) {
 }
 
 test('regional eggs require both earned admission and reaching their own station', () => {
-  for (const biome of EXPEDITION_BIOMES) {
+  for (const biome of TRAVEL_BIOMES) {
     const action = { type: 'hatch', eggId: biome.eggId };
     const novice = explorer(biome.level - 1, biome.rebirths);
     assert.equal(applyAction(novice, action, { position: biome.egg }).event.code, 'egg-locked');
@@ -96,7 +96,9 @@ test('stronger regional pets improve the equipped team and require an unlocked d
   assert.ok(new Set(team.map(pet => pet.moveSpeed)).size > 2);
   const best = applyAction(progress, { type: 'equip-best' }).progress;
   assert.deepEqual(best.equipped, ['pet-4', 'pet-3']);
-  assert.ok(progression(progress).capacity >= PETS.filter(pet => !pet.bestiary).length);
+  const originalBiomeIds = new Set(EXPEDITION_BIOMES.map(({ id }) => id));
+  const originalPets = PETS.filter(pet => !pet.bestiary && (!pet.biomeId || originalBiomeIds.has(pet.biomeId)));
+  assert.ok(progression(progress).capacity >= originalPets.length);
   const novice = explorer(2, 0);
   const offered = applyAction(novice, { type: 'hatch', eggId: 'sunmeadow' }, { random: () => 0 }).progress;
   const trade = exchangePets(progress, offered, { firstIds: ['pet-2'], secondIds: ['pet-2'] });
@@ -120,5 +122,5 @@ test('the charged generator respects Generation 3 admission and hatches away fro
   assert.equal(result.event.spent, generatorEggCost(EGGS.find(egg => egg.id === biome.eggId)));
   assert.equal(generatorPlan(result.progress).energy, 0);
   assert.deepEqual(generationStatus(result.progress).map(item => [item.id, item.total, item.unlocked]),
-    [[1, 278, true], [2, 148, true], [3, 74, true]]);
+    [[1, 293, true], [2, 153, true], [3, 74, true]]);
 });

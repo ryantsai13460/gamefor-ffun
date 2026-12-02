@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { biomeAt, expeditionDestination, EXPEDITION_BIOMES, mayEnterExpeditionBiome } from '../assets/petverse/biomes.js';
+import { biomeAt, expeditionDestination, EXPEDITION_BIOMES, mayEnterExpeditionBiome, OVERWORLD_BIOMES } from '../assets/petverse/biomes.js';
 import { FARM_AREAS } from '../assets/petverse/farming.js';
 import { GENERATOR_SITE } from '../assets/petverse/generator.js';
 import { PLAYER_SPRINT_SPEED } from '../assets/petverse/movement-rules.js';
@@ -105,7 +105,8 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const egg = EGGS.find(item => item.bestiary && item.level === 1 && !item.biomeId);
   assert.ok(egg);
   const desiredSpecies = egg.pool[0].speciesId;
-  const owned = PETS.concat(PETS.slice(0, 30));
+  const owned = PETS.concat(PETS.slice(0, 10));
+  const variantCount = PETS.length * VARIANTS.length;
   const inventory = owned.map(({ id: speciesId }, index) => ({
     id: 'pet-' + (index + 1), speciesId, variant: 'normal', obtainedAt: 1780000000000, favorite: false, locked: false
   }));
@@ -117,8 +118,8 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
     inventory, discovered: PETS.map(pet => pet.id),
     variantDiscoveries: PETS.flatMap(pet => VARIANTS.map(variant => pet.id + ':' + variant.id))
   });
-  assert.equal(progress.discovered.length, 500);
-  assert.equal(progress.variantDiscoveries.length, 500 * VARIANTS.length);
+  assert.equal(progress.discovered.length, 520);
+  assert.equal(progress.variantDiscoveries.length, variantCount);
   assert.equal(progress.inventory.length, 530);
   seed.record(first, progress, 'bestiary-fixture', { type: 'test-fixture' });
   seed.record(second, { ...second.progress,
@@ -160,7 +161,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const guest = await connect(origin, { mode: 'join', code: welcome.room.code, token: second.token });
   const guestWelcome = await guest.receive(type('welcome'));
   assert.equal(welcome.progress.inventory.length, 530);
-  assert.equal(welcome.progress.variantDiscoveries.length, 4500);
+  assert.equal(welcome.progress.variantDiscoveries.length, variantCount);
   const welcomeBytes = Buffer.byteLength(JSON.stringify(wire.find(type('welcome'))));
   assert.ok(welcomeBytes > 100_000 && welcomeBytes < 400_000, 'the complete restore fits the browser frame cap');
 
@@ -224,7 +225,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const resumed = await player.connect(endpoint(origin), { mode: 'create' });
   assert.equal(resumed.self.id, welcome.self.id);
   assert.equal(resumed.progress.inventory.length, 531);
-  assert.equal(resumed.progress.variantDiscoveries.length, 4500);
+  assert.equal(resumed.progress.variantDiscoveries.length, variantCount);
   assert.equal(resumed.progress.wallet.sunbeams, hatch.progress.wallet.sunbeams);
 });
 
@@ -766,4 +767,44 @@ test('keeps command receipts across passive progress checkpoints', context => {
   assert.deepEqual(store.receipt(player, 'start-once'), receipt);
   assert.equal(store.restore(player.token).version, 162);
   assert.equal(store.restore(player.token).progress.xp, 159);
+});
+
+test('private rooms commit a survey at the actual landmark and reject duplicate credit', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-survey-'));
+  const dbPath = join(directory, 'profiles.sqlite');
+  const seed = openStore(dbPath, 10);
+  const profile = seed.create();
+  seed.record(profile, { ...profile.progress, xp: 24, farming: { ...profile.progress.farming, enabled: false } },
+    'seed-survey-test', { type: 'test-fixture' });
+  seed.close();
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const origin = await server.listen();
+  const player = await connect(origin, { token: profile.token });
+  const welcome = await player.receive(type('welcome'));
+  const [blossom] = OVERWORLD_BIOMES;
+  const action = { type: 'survey-landmark', id: blossom.survey.id };
+  const early = await player.action('survey-early', action);
+  assert.equal(early.event.code, 'landmark-out-of-range');
+  const arrived = await player.action('survey-travel', { type: 'expedition-travel', areaId: blossom.id });
+  assert.deepEqual(arrived.event.position, blossom.arrival);
+  await walk(player, blossom.arrival, blossom.survey);
+  const surveyed = await player.action('survey-commit', action);
+  assert.equal(surveyed.event.type, 'landmark-surveyed');
+  assert.equal(surveyed.progress.wallet.crystals, welcome.progress.wallet.crystals + blossom.survey.crystals);
+  assert.deepEqual(surveyed.progress.surveyed, [blossom.survey.id]);
+  const duplicate = await player.action('survey-twice', action);
+  assert.equal(duplicate.event.code, 'landmark-recorded');
+  assert.equal(duplicate.progress.wallet.crystals, surveyed.progress.wallet.crystals);
+  await player.close();
+
+  const resumed = await connect(origin, { token: profile.token });
+  const saved = await resumed.receive(type('welcome'));
+  assert.deepEqual(saved.progress.surveyed, surveyed.progress.surveyed);
+  assert.deepEqual(saved.progress.wallet, surveyed.progress.wallet);
+  await resumed.close();
 });

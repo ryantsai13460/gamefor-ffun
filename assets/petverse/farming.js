@@ -1,4 +1,5 @@
-import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, WORLD_EXTENT } from './biomes.js?v=20261123-4';
+import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, TRAVEL_BIOMES,
+  WORLD_EXTENT } from './biomes.js?v=20261202-1';
 
 const field = (id, label, x, z, radius, level, rebirths) => Object.freeze({ id, label, x, z, radius, level, rebirths });
 
@@ -6,7 +7,7 @@ export const FARM_AREAS = Object.freeze([
   field('sunstep', 'Sunstep Field', 0, 16, 9, 1, 0),
   field('fernwild', 'Fernwild Grove', 17, -8, 8, 2, 0),
   field('ember-verge', 'Ember Verge', -2, -20, 8, 3, 1),
-  ...EXPEDITION_BIOMES
+  ...TRAVEL_BIOMES
 ]);
 
 const priority = (id, label) => Object.freeze({ id, label });
@@ -19,8 +20,8 @@ export const FARM_PRIORITIES = Object.freeze([
   priority('special', 'Special Crystal Priority')
 ]);
 
-const family = (id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots) =>
-  Object.freeze({ id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots });
+const family = (id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, shape) =>
+  Object.freeze({ id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, shape });
 
 export const CRYSTAL_FAMILIES = Object.freeze([
   family('sun-glass', 'Sunglass', '#edac71', '#fff1b5', 12, 9, 1, 5_800, .58, 1),
@@ -31,8 +32,22 @@ export const CRYSTAL_FAMILIES = Object.freeze([
   family('tide-glass', 'Tideglass', '#147f8a', '#a9f2e3', 57, 43, 3, 8_800, .96, 3),
   family('pearl-stone', 'Pearlstone', '#a774aa', '#fff0c8', 104, 79, 5, 10_400, 1.15, 4),
   family('rime-heart', 'Rime Heart', '#437cb3', '#c5f5ff', 155, 110, 6, 11_800, 1.17, 4),
-  family('cinder-geode', 'Cinder Geode', '#73375b', '#ffae5b', 236, 174, 8, 13_200, 1.29, 5)
+  family('cinder-geode', 'Cinder Geode', '#73375b', '#ffae5b', 236, 174, 8, 13_200, 1.29, 5),
+  family('petal-flint', 'Petal Flint', '#bd5c7e', '#ffd6b9', 29, 21, 2, 7100, .81, 2, 'petals'),
+  family('rose-halo', 'Rose Halo', '#9d598f', '#ffcbe5', 62, 53, 3, 9800, 1.13, 3, 'petals'),
+  family('vine-beryl', 'Vine Beryl', '#3c8b62', '#c0eab1', 56, 43, 3, 8600, .90, 3, 'growth'),
+  family('canopy-jade', 'Canopy Jade', '#296b69', '#95eb9f', 108, 91, 5, 11_700, 1.15, 4, 'growth'),
+  family('amber-thread', 'Amber Thread', '#bd723d', '#ffd472', 84, 78, 4, 9000, .99, 3, 'needle'),
+  family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 157, 145, 6, 12_500, 1.25, 4, 'needle'),
+  family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 129, 104, 5, 11_200, 1.02, 3, 'pinnacle'),
+  family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 225, 195, 8, 13_600, 1.30, 5, 'pinnacle')
 ]);
+
+const overworldFamilies = [
+  ['petal-flint', 'rose-halo'], ['vine-beryl', 'canopy-jade'],
+  ['amber-thread', 'sunstone-vault'], ['hoarfrost', 'glacier-eye']
+];
+const overworldSiteOffsets = [[-5, 1, 0], [1, -8, 1], [-7, -6, 0], [8, 3, 1], [-8, 7, 0]];
 
 const sitesByArea = {
   sunstep: [
@@ -64,7 +79,9 @@ const sitesByArea = {
     [-38.7, 2.2, 'cinder-geode'], [-44.7, 8.1, 'cinder-geode'], [-47.8, 2.2, 'ember-crown'],
     [-41.5, 10.2, 'cinder-geode'], [-48, 9.2, 'cinder-geode'], [-36.8, 8.5, 'ember-crown'],
     [-50.6, 4.9, 'cinder-geode']
-  ]
+  ],
+  ...Object.fromEntries(OVERWORLD_BIOMES.map(({ id, x, z }, index) => [id,
+    overworldSiteOffsets.map(([dx, dz, tier]) => [x + dx, z + dz, overworldFamilies[index][tier]])]))
 };
 
 export const CRYSTAL_SITES = Object.freeze(FARM_AREAS.flatMap(({ id: areaId }) =>
@@ -93,6 +110,7 @@ export const FARM_OBSTACLES = Object.freeze([
     return [[egg.x, egg.z, .8], ...[-1, 1].map(side =>
       [entry.x - Math.sin(angle) * side * 2.1, entry.z + Math.cos(angle) * side * 2.1, .52])];
   }),
+  ...OVERWORLD_BIOMES.map(({ egg }) => [egg.x, egg.z, .85]),
   ...WORKSHOP_OBSTACLES, ...CAVE_OBSTACLES
 ].map(([x, z, radius]) => Object.freeze({ x, z, radius })));
 
@@ -188,10 +206,14 @@ function navigator(obstacles) {
   function grid(margin) {
     if (!grids.has(margin)) {
       const open = new Uint8Array(GRID_SIZE);
-      for (let index = 0; index < GRID_SIZE; index++) {
-        const point = gridPoint(index);
-        open[index] = Number(bounded(point) && obstacles.every(block =>
-          (block.x - point.x) ** 2 + (block.z - point.z) ** 2 >= (block.radius + margin) ** 2));
+      for (const land of EXPEDITION_LAND) {
+        for (let z = Math.max(-WORLD_SPAN, Math.ceil(land.z - land.radius)); z <= Math.min(WORLD_SPAN, land.z + land.radius); z++) {
+          const span = Math.sqrt(land.radius ** 2 - (z - land.z) ** 2);
+          for (let x = Math.max(-WORLD_SPAN, Math.ceil(land.x - span)); x <= Math.min(WORLD_SPAN, land.x + span); x++) {
+            open[(z + WORLD_SPAN) * GRID_SIDE + x + WORLD_SPAN] = Number(obstacles.every(block =>
+              (block.x - x) ** 2 + (block.z - z) ** 2 >= (block.radius + margin) ** 2));
+          }
+        }
       }
       grids.set(margin, { open, links: new Int16Array(GRID_SIZE).fill(-1), paths: new Map() });
     }
@@ -241,8 +263,8 @@ function navigator(obstacles) {
     const map = grid(margin);
     const routeId = start * GRID_SIZE + finish;
     if (map.paths.has(routeId)) return map.paths.get(routeId);
-    const source = new Int16Array(GRID_SIZE).fill(-1);
-    const queue = new Int16Array(GRID_SIZE);
+    const source = new Int32Array(GRID_SIZE).fill(-1);
+    const queue = new Int32Array(GRID_SIZE);
     let head = 0;
     let tail = 1;
     source[start] = start;
@@ -421,6 +443,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       const { equipped, inventory } = owner.progress;
       const equippedIds = new Set(equipped);
       const context = { owner, settings, fixed, area };
+      const ownerLand = landGroup(owner.position);
+      const fieldLand = fixed ? landGroup(fixed) : ownerLand;
       const key = `${area.id}/${Boolean(fixed)}/${settings.enabled}/${settings.policy}/${settings.preferSpecial}`;
       for (const spec of inventory) {
         if (!equippedIds.has(spec.id)) continue;
@@ -428,8 +452,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         present.add(id);
         const margin = spec.variant === 'titanium' || spec.variant === 'giant' ? .76 : .30;
         let pet = pets.get(id);
-        if (!pet) {
-          const spawn = nav.freePoint(owner.position, margin);
+        if (!pet || landGroup(pet) !== fieldLand) {
+          const spawn = nav.freePoint(fieldLand === ownerLand ? owner.position : fixed, margin);
           if (!spawn) continue;
           pet = { x: spawn.x, z: spawn.z, heading: owner.position.heading || 0, id: spec.id, ownerId: owner.id,
             runtimeId: id, state: 'wait', retryAt: 0 };

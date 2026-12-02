@@ -1,0 +1,364 @@
+const area = (id, name) => Object.freeze({ id, name });
+const dimension = (id, name, names) => Object.freeze({
+  id, name, areas: Object.freeze(names.map(name => typeof name === 'string' ? area(name.toLowerCase().replaceAll(' ', '-'), name) : name))
+});
+
+export const dimensions = Object.freeze([
+  dimension('overworld', 'The Overworld', [
+    area('meadow', 'Sunstep Meadow'), area('blossom-gardens', 'Blossom Gardens'),
+    area('emerald-jungle', 'Emerald Jungle'), area('amber-desert', 'Amber Desert'), area('frostveil-mountains', 'Frostveil Mountains')
+  ]),
+  dimension('mushroom', 'The Mystic Mushroom Realm', ['Mushroom Village', 'Luminous Grove', 'Sporewood Forest', 'Enchanted Hollow', 'Giant Mushroom Sanctuary']),
+  dimension('depths', 'Crystal Depths', ['Sapphire Caverns', 'Emerald Depths', 'Ruby Mines', 'Diamond Grotto', 'Prismatic Core']),
+  dimension('skybound', 'Skybound Islands', ['Cloudstep Village', 'Floating Gardens', 'Storm Islands', 'Sky Crystal Sanctuary', 'Horizon Palace']),
+  dimension('astral', 'The Astral Realm', ['Stardust Plains', 'Lunar Sanctuary', 'Nebula Gardens', 'Astral Observatory', 'Galaxy Core']),
+  dimension('mechanical', 'The Mechanical Realm', ['Gearwork City', 'Automation Factory', 'Energy Laboratory', 'Titanium Foundry', 'Mechanical Citadel']),
+  dimension('celestial', 'The Celestial Kingdom', ['Golden Gardens', 'Celestial Courtyard', 'Radiant Temple', 'Ascension Sanctuary', 'Eternal Palace']),
+  dimension('void', 'The Void', ['Void Entrance', 'Shadow Forest', 'Forgotten Ruins', 'Obsidian Abyss', 'Eternal Rift']),
+  dimension('prismatic', 'The Prismatic Realm', ['Rainbow Valley', 'Prism Gardens', 'Iridescent Caverns', 'Spectrum Sanctuary', 'Chromatic Palace']),
+  dimension('ocean', 'The Ocean Kingdom', ['Coral Gardens', 'Sapphire Reef', 'Ancient Shipwreck', 'Deep Ocean Caverns', 'Atlantis Sanctuary']),
+  dimension('emberdeep', 'Emberdeep', ['Ember Valley', 'Magma Caverns', 'Ashen Highlands', 'Inferno Fortress', 'Phoenix Sanctuary']),
+  dimension('frozen', 'The Frozen Kingdom', ['Snowfall Village', 'Frozen Lake', 'Aurora Forest', 'Glacier Caverns', 'Frost Crown Palace']),
+  dimension('ancient', 'The Ancient World', ['Ancient Jungle', 'Fossil Canyon', 'Lost Temple', 'Colossal Valley', 'Forgotten Kingdom']),
+  dimension('dream', 'The Dream Realm', ['Dream Gardens', 'Moonlight Village', 'Floating Wonderland', 'Crystal Dreams', 'Dreamkeeper Palace']),
+  dimension('infinity', 'The Infinity Realm', ['Infinity Gateway', 'Eternal Crystal Fields', 'Colossal Sanctuary', 'Ascension Citadel', 'Infinity Core'])
+]);
+
+const width = 960;
+const height = 560;
+const territories = {
+  meadow: { x: 480, y: 279, width: 133, height: 67, tilt: .2, color: '#b2bb7c', shadow: '#668560', light: '#c9cc91', ink: '#325846' },
+  'blossom-gardens': { x: 484, y: 440, width: 151, height: 60, tilt: .08, color: '#bd9b8b', shadow: '#8b6e78', light: '#e2baac', ink: '#6d4e60' },
+  'emerald-jungle': { x: 759, y: 276, width: 132, height: 85, tilt: .14, color: '#68a18a', shadow: '#33746a', light: '#8ebb8a', ink: '#15493e' },
+  'amber-desert': { x: 480, y: 104, width: 149, height: 55, tilt: -.07, color: '#c5a269', shadow: '#a4784e', light: '#e6bf76', ink: '#734c31' },
+  'frostveil-mountains': { x: 196, y: 276, width: 133, height: 81, tilt: -.12, color: '#95b4b7', shadow: '#699191', light: '#cce1d3', ink: '#375868' }
+};
+
+function coastline(context, seed, radiusX, radiusY) {
+  context.beginPath();
+  for (let segment = 0; segment < 80; segment++) {
+    const t = segment * Math.PI / 40;
+    const rock = 1 + Math.sin(t * 5 + seed) * .075 + Math.cos(t * 7 - seed) * .044 + Math.sin(t * 3 + seed) * .075;
+    const x = Math.cos(t) * radiusX * rock;
+    const y = Math.sin(t) * radiusY * rock;
+    if (segment === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  }
+  context.closePath();
+}
+
+function mountain(context, x, y, size, terrain) {
+  context.fillStyle = terrain.ink;
+  context.beginPath();
+  context.moveTo(x - size * .76, y);
+  context.lineTo(x - size * .22, y - size);
+  context.lineTo(x + size * .66, y);
+  context.closePath();
+  context.fill();
+  context.fillStyle = terrain.light;
+  context.beginPath();
+  context.moveTo(x - size * .58, y - size * .33);
+  context.lineTo(x - size * .22, y - size);
+  context.lineTo(x + size * .1, y - size * .62);
+  context.lineTo(x - size * .24, y - size * .66);
+  context.lineTo(x - size * .45, y - size * .39);
+  context.fill();
+}
+
+function foliage(context, x, y, size, color) {
+  context.fillStyle = color;
+  context.beginPath();
+  context.ellipse(x, y, size * 1.25, size * .7, -.55, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.ellipse(x + size * .5, y + size * .33, size * .83, size * .68, .19, 0, Math.PI * 2);
+  context.fill();
+}
+
+function decorate(context, id, terrain) {
+  if (id === 'frostveil-mountains') {
+    for (const [x, y, size] of [[-70, -10, 32], [-34, -20, 43], [9, -14, 35], [54, 0, 27], [-73, 21, 18], [69, 18, 15]]) {
+      mountain(context, x, y, size, terrain);
+    }
+    return;
+  }
+
+  if (id === 'amber-desert') {
+    for (const [x, y, radius] of [[-72, -5, 39], [-26, -12, 28], [37, -5, 38], [74, 14, 28], [9, 26, 36]]) {
+      context.strokeStyle = terrain.ink;
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.ellipse(x, y, radius, radius * .26, -.26, Math.PI, Math.PI * 1.8);
+      context.stroke();
+      context.strokeStyle = terrain.light;
+      context.beginPath();
+      context.ellipse(x + 1, y + 3, radius, radius * .25, -.26, Math.PI, Math.PI * 1.8);
+      context.stroke();
+    }
+    return;
+  }
+
+  if (id === 'blossom-gardens') {
+    context.lineWidth = 2;
+    context.strokeStyle = terrain.light;
+    for (const x of [-35, 0, 35]) {
+      context.beginPath();
+      context.ellipse(x, -5, 13, 35, .77, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }
+
+  const grove = id === 'emerald-jungle';
+  for (let index = 0; index < (grove ? 29 : 16); index++) {
+    const t = index * 2.39996;
+    const radius = 30 + index % 6 * 8;
+    const x = Math.cos(t) * radius * 1.34;
+    const y = Math.sin(t) * radius * .62;
+    const size = grove ? 7 + index % 8 : 3 + index % 5;
+    const color = id === 'blossom-gardens' && index % 3 ? '#f2cebb' : index % 3 === 0 ? terrain.ink : terrain.shadow;
+    foliage(context, x, y, size, color);
+  }
+}
+
+function paintMap(canvas) {
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const density = Math.min(1.5, Math.max(1, globalThis.devicePixelRatio || 1));
+  canvas.width = width * density;
+  canvas.height = height * density;
+  context.scale(density, density);
+
+  const water = context.createLinearGradient(0, 0, width, height);
+  water.addColorStop(0, '#294b42');
+  water.addColorStop(.55, '#1a3c38');
+  water.addColorStop(1, '#132f31');
+  context.fillStyle = water;
+  context.fillRect(0, 0, width, height);
+  context.strokeStyle = '#b7d2b51b';
+  context.lineWidth = 1;
+  context.beginPath();
+  for (let x = 0; x < width; x += 32) { context.moveTo(x, 0); context.lineTo(x, height); }
+  for (let y = 0; y < height; y += 32) { context.moveTo(0, y); context.lineTo(width, y); }
+  context.stroke();
+
+  // Compass lines represent portal routes between the separated islands.
+  context.strokeStyle = '#f8dfa57a';
+  context.lineWidth = 1.7;
+  context.setLineDash([4, 9]);
+  for (const [id, terrain] of Object.entries(territories)) {
+    if (id === 'meadow') continue;
+    context.beginPath();
+    context.moveTo(territories.meadow.x, territories.meadow.y);
+    context.quadraticCurveTo((terrain.x + territories.meadow.x) / 2 + 20, (terrain.y + territories.meadow.y) / 2 - 13, terrain.x, terrain.y);
+    context.stroke();
+  }
+  context.setLineDash([]);
+
+  for (const [index, [id, terrain]] of Object.entries(territories).entries()) {
+    const { x, y, width: radiusX, height: radiusY, tilt } = terrain;
+    context.save();
+    context.translate(x, y);
+    context.rotate(tilt);
+    for (const distance of [15, 27, 40]) {
+      coastline(context, index + .8, radiusX + distance, radiusY + distance * .7);
+      context.strokeStyle = '#cce4b935';
+      context.stroke();
+    }
+    coastline(context, index + .8, radiusX + 4, radiusY + 4);
+    context.fillStyle = terrain.shadow;
+    context.fill();
+    coastline(context, index + .8, radiusX, radiusY);
+    const land = context.createLinearGradient(-radiusX, -radiusY, radiusX, radiusY);
+    land.addColorStop(0, terrain.light);
+    land.addColorStop(1, terrain.color);
+    context.fillStyle = land;
+    context.fill();
+    context.strokeStyle = '#f1e5bfbb';
+    context.stroke();
+
+    context.save();
+    context.clip();
+    for (let index = 0; index < 17; index++) {
+      context.beginPath();
+      const y = index * 7 - 53;
+      context.moveTo(-radiusX * 1.25, y);
+      context.bezierCurveTo(-radiusX * .52, y - 24, radiusX * .32, y + 18, radiusX * 1.24, y - 9);
+      context.strokeStyle = index % 4 ? '#ffffe425' : '#ffffea50';
+      context.stroke();
+    }
+    decorate(context, id, terrain);
+    context.restore();
+    context.restore();
+  }
+}
+
+function badge(el, label, status) {
+  const node = el('span', 'pv-atlas-badge', label);
+  node.dataset.status = status;
+  return node;
+}
+
+function collectionPanel(el, label, current, total) {
+  const group = el('div', 'pv-atlas-progress');
+  const line = el('div', 'pv-atlas-detail-line');
+  line.append(el('span', '', label), el('strong', '', current + ' / ' + total));
+  const meter = el('progress');
+  meter.max = total;
+  meter.value = current;
+  meter.setAttribute('aria-label', label);
+  group.append(line, meter);
+  return group;
+}
+
+function renderRegion({ el, button }, model, region, data) {
+  const detail = el('section', 'pv-atlas-details');
+  detail.setAttribute('aria-labelledby', 'pv-atlas-region');
+  const title = el('h3', '', region.name);
+  title.id = 'pv-atlas-region';
+  detail.append(title);
+  if (!data) {
+    detail.append(badge(el, 'Under development', 'planned'));
+    return detail;
+  }
+
+  detail.append(badge(el, data.current ? 'You are here' : data.unlocked ? 'Unlocked' : data.requirement,
+    data.current ? 'current' : data.unlocked ? 'open' : 'locked'), el('p', 'pv-atlas-copy', data.description));
+  if (data.collection?.total > 0) {
+    detail.append(collectionPanel(el, 'Species discovered', data.collection.discovered, data.collection.total));
+    if (data.species.length) {
+      const discoveries = el('details', 'pv-atlas-discoveries');
+      const list = el('ul');
+      for (const name of data.species) list.append(el('li', '', name));
+      discoveries.append(el('summary', '', 'Discovered pets'), list);
+      detail.append(discoveries);
+    }
+  }
+  const eggs = el('div', 'pv-atlas-eggs');
+  eggs.append(el('h4', '', 'Egg stations'));
+  const list = el('ul');
+  for (const egg of data.eggs) {
+    const entry = el('li');
+    entry.append(el('span', '', egg.name), el('span', '', model.format(egg.cost) + ' Gold'));
+    list.append(entry);
+  }
+  eggs.append(list);
+  detail.append(eggs);
+
+  if (data.achievement) {
+    const achievement = data.achievement;
+    const group = el('div', 'pv-atlas-milestone');
+    group.append(el('h4', '', 'Regional achievement'), el('strong', '', achievement.name),
+      el('p', 'pv-atlas-copy', achievement.description),
+      collectionPanel(el, 'Achievement progress', Math.min(achievement.current, achievement.target), achievement.target));
+    if (achievement.isClaimed) group.append(badge(el, 'Reward claimed', 'open'));
+    if (achievement.isReady) group.append(button('Claim ' + model.format(achievement.reward) + ' Ascension',
+      () => model.claim(achievement.id), { label: 'Claim ' + achievement.name, key: 'atlas-claim-' + achievement.id, primary: true }));
+    detail.append(group);
+  }
+
+  if (data.survey) {
+    const survey = el('div', 'pv-atlas-milestone');
+    survey.append(el('h4', '', 'Landmark survey'), el('strong', '', data.survey.label),
+      badge(el, data.survey.found ? 'Survey recorded' : 'Unsurveyed', data.survey.found ? 'open' : 'locked'));
+    detail.append(survey);
+  }
+
+  if (!data.unlocked) detail.append(el('p', 'pv-atlas-lock', 'Unlocks at ' + data.requirement));
+  detail.append(button('Travel to ' + region.name, () => model.travel(region.id), {
+    key: 'atlas-travel-' + region.id, primary: true, disabled: !model.ready || data.current || !data.unlocked
+  }));
+  return detail;
+}
+
+export function renderDimensionAtlas({ el, button }, model) {
+  const realm = dimensions.find(dimension => dimension.id === model.dimension) || dimensions[0];
+  const picked = realm.areas.find(region => region.id === model.region) || realm.areas[0];
+  const hasTravel = realm.id === 'overworld';
+  const atlas = el('article', 'pv-atlas');
+  atlas.setAttribute('aria-labelledby', 'pv-atlas-title');
+
+  const header = el('header', 'pv-atlas-header');
+  const identity = el('div', 'pv-atlas-identity');
+  const title = el('h2', '', 'Dimension Atlas');
+  title.id = 'pv-atlas-title';
+  identity.append(title, el('p', '', 'Current location · ' + model.location));
+  if (model.error) {
+    const message = el('p', 'pv-atlas-error', model.error);
+    message.setAttribute('role', 'alert');
+    identity.append(message);
+  }
+  const actions = el('div', 'pv-atlas-actions');
+  actions.append(button(model.fullscreen ? 'Exit map fullscreen' : 'Fullscreen map', model.toggleFullscreen, { key: 'atlas-fullscreen' }),
+    button('Close atlas', model.close, { key: 'atlas-close' }));
+  header.append(identity, actions);
+  atlas.append(header);
+
+  const body = el('div', 'pv-atlas-body');
+  const nav = el('nav', 'pv-atlas-dimensions');
+  nav.setAttribute('aria-label', 'Dimensions');
+  nav.append(el('h3', '', 'Dimensions'));
+  const realms = el('div', 'pv-atlas-realm-list');
+  for (const dimension of dimensions) {
+    const active = dimension.id === realm.id;
+    const status = dimension.id === 'overworld' ? 'Playable' : 'Under development';
+    const selectRealm = button(dimension.name, () => model.selectDimension(dimension.id), {
+      label: dimension.name, key: 'atlas-realm-' + dimension.id, pressed: active
+    });
+    selectRealm.setAttribute('aria-description', status);
+    const state = el('small', '', status);
+    state.setAttribute('aria-hidden', 'true');
+    selectRealm.append(state);
+    realms.append(selectRealm);
+  }
+  nav.append(realms);
+  body.append(nav);
+
+  const center = el('section', 'pv-atlas-center');
+  center.setAttribute('aria-label', realm.name + ' areas');
+  const heading = el('div', 'pv-atlas-realm-heading');
+  heading.append(el('h3', '', realm.name), badge(el, hasTravel ? 'Playable' : 'Under development', hasTravel ? 'open' : 'planned'));
+  center.append(heading);
+
+  const locations = el('div', hasTravel ? 'pv-atlas-map' : 'pv-atlas-planned');
+  if (hasTravel) {
+    const map = el('canvas', 'pv-atlas-cartography');
+    map.setAttribute('aria-hidden', 'true');
+    locations.append(map);
+    paintMap(map);
+  }
+  for (const region of realm.areas) {
+    const data = model.regions.get(region.id);
+    const status = data?.current ? 'You are here' : data?.unlocked ? 'Unlocked' : data?.requirement || 'Under development';
+    const marker = button(region.name, () => model.selectRegion(region.id), {
+      label: region.name, key: 'atlas-region-' + region.id, pressed: region.id === picked.id
+    });
+    marker.dataset.status = data?.current ? 'current' : data?.unlocked ? 'open' : data ? 'locked' : 'planned';
+    marker.setAttribute('aria-description', status);
+    const state = el('small', '', status);
+    state.setAttribute('aria-hidden', 'true');
+    marker.append(state);
+    if (hasTravel) {
+      const territory = territories[region.id];
+      marker.style.setProperty('--atlas-x', (territory.x / width * 100) + '%');
+      marker.style.setProperty('--atlas-y', (territory.y / height * 100) + '%');
+    }
+    locations.append(marker);
+  }
+  center.append(locations);
+  if (hasTravel) {
+    const footer = el('div', 'pv-atlas-caption');
+    const unlocked = realm.areas.filter(region => model.regions.get(region.id)?.unlocked).length;
+    footer.append(el('span', '', 'Portal routes · schematic'), el('span', '', unlocked + ' / ' + realm.areas.length + ' areas unlocked'));
+    mapCompass(el, locations);
+    center.append(footer);
+  }
+  body.append(center, renderRegion({ el, button }, model, picked, model.regions.get(picked.id)));
+  atlas.append(body);
+  return atlas;
+}
+
+function mapCompass(el, map) {
+  const compass = el('span', 'pv-atlas-compass', 'N');
+  compass.setAttribute('aria-hidden', 'true');
+  map.append(compass);
+}

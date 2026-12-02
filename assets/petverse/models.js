@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
+import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
+import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', gold: '#ffb741', diamond: '#8feef8',
@@ -145,8 +147,36 @@ function expressiveEyes(host, kit, hue, spread, height, front, size, tall = 1.22
   }
 }
 
+const overworldMotionStyles = {
+  walk: { lift: 0, swing: .02, speed: 7.1, tilt: .015 },
+  hop: { lift: 0, swing: .076, speed: 5.7, tilt: .036 },
+  scuttle: { lift: 0, swing: .023, speed: 10.2, tilt: .027 },
+  fly: { lift: .29, swing: .075, speed: 4.6, tilt: .05, flap: 13.2, wingSpan: .42 },
+  float: { lift: .20, swing: .098, speed: 2.4, tilt: .04, flap: 5.5, wingSpan: .21 }
+};
+
+function animateOverworldPet(pet, time, reducedMotion, activity) {
+  const { body, style } = pet.userData.overworldMotion;
+  const { facePhase, appendages, wings } = pet.userData;
+  const step = Math.sin(time * style.speed + facePhase);
+  const movement = style.lift > 0 ? .55 + activity * .45 : activity;
+  const swing = reducedMotion ? 0 : Math.abs(step) * movement;
+  body.position.y = style.lift + swing * style.swing;
+  body.rotation.z = reducedMotion ? 0 : step * style.tilt * movement;
+  for (const { joint, axis, amplitude, speed, phase } of appendages || []) {
+    const amplitudeScale = speed > 5 ? .13 + .87 * activity : 1;
+    joint.rotation[axis] = reducedMotion ? 0 : Math.sin(time * speed + facePhase + phase) * amplitude * amplitudeScale;
+  }
+  if (style.flap) {
+    wings?.forEach((wing, index) => {
+      wing.rotation.z = reducedMotion ? 0 :
+        Math.sin(time * style.flap + facePhase) * style.wingSpan * (index ? 1 : -1);
+    });
+  }
+}
+
 /** Mild blinks and accessory motion complement the world's stride, wing and attack poses. */
-export function animatePetFace(pet, time, reducedMotion = false) {
+export function animatePetFace(pet, time, reducedMotion = false, activity = 0) {
   const { eyes, facePhase = 0, shimmer } = pet.userData;
   const moment = (time + facePhase) % 4.9;
   const blink = !reducedMotion && moment < .22 ? .12 + .88 * Math.abs(moment - .11) / .11 : 1;
@@ -155,6 +185,7 @@ export function animatePetFace(pet, time, reducedMotion = false) {
     piece.position.y = lift + (reducedMotion ? 0 : Math.sin(time * 2.5 + facePhase) * .041);
     piece.rotation.y = spin + (reducedMotion ? 0 : time * .63);
   }
+  if (pet.userData.overworldMotion) animateOverworldPet(pet, time, reducedMotion, activity);
 }
 
 function makeTidecup({ part, mass, eyes, shell, accent, shade }) {
@@ -440,6 +471,8 @@ const bestiaryModels = {
   ...bestiaryAnatomies
 };
 
+const overworldModels = { ...gardenCanopyAnatomies, ...frontierAnatomies };
+
 function createExpeditionPet(pet, spec, kit, { hue, shell, accent, face }, build, titanium) {
   const { mesh, paint, steel } = kit;
   const shape = host => (form, ...args) => mesh(host, form === 'round' ? 'soft' : form, ...args);
@@ -462,6 +495,12 @@ function createExpeditionPet(pet, spec, kit, { hue, shell, accent, face }, build
     pet.add(group);
     return group;
   }
+  function appendage(x, y, z, { axis = 'z', amplitude = .10, speed = 4, phase = 0 } = {}) {
+    const group = joint(x, y, z);
+    pet.userData.appendages ||= [];
+    pet.userData.appendages.push({ joint: group, axis, amplitude, speed, phase });
+    return shape(group);
+  }
   function tail(x, y, z) {
     pet.userData.tail = joint(x, y, z);
     return shape(pet.userData.tail);
@@ -473,7 +512,7 @@ function createExpeditionPet(pet, spec, kit, { hue, shell, accent, face }, build
       return group;
     });
   }
-  const details = build({ part, mass, eyes, tail, wings, shell, accent, shade, shine, face });
+  const details = build({ part, mass, eyes, tail, wings, appendage, shell, accent, shade, shine, face });
   pet.userData.strideScale = details.stride;
   if (spec.bestiary) dressBestiaryPet(pet, spec, kit, mainVolume, titanium);
   return details;
@@ -606,14 +645,20 @@ export function createPet(spec, variant, kit) {
   const palette = { hue, shell, accent, inner, face };
   const legacy = Object.hasOwn(expeditionModels, spec.id) ? expeditionModels[spec.id] : null;
   const bestiary = spec.bestiary && Object.hasOwn(bestiaryModels, spec.shape) ? bestiaryModels[spec.shape] : null;
-  const sculpt = bestiary || legacy;
-  const anatomy = bestiary ? new THREE.Group() : pet;
-  if (bestiary) pet.add(anatomy);
+  const overworld = Object.hasOwn(overworldModels, spec.shape) ? overworldModels[spec.shape] : null;
+  const sculpt = overworld || bestiary || legacy;
+  const anatomy = bestiary || overworld ? new THREE.Group() : pet;
+  if (anatomy !== pet) pet.add(anatomy);
   const details = sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
   if (!sculpt) createMeadowPet(pet, spec.shape, kit, palette);
-  if (bestiary) Object.assign(pet.userData, anatomy.userData);
+  if (anatomy !== pet) Object.assign(pet.userData, anatomy.userData);
   pet.userData.facePhase = [...String(spec.id || spec.shape || '')].reduce((phase, character) =>
     phase + character.charCodeAt(0), 0) % 47 / 10;
+  if (overworld) {
+    const style = overworldMotionStyles[details.motion] || overworldMotionStyles.walk;
+    anatomy.position.y = style.lift;
+    pet.userData.overworldMotion = { body: anatomy, style };
+  }
 
   if (special) {
     const glow = titanium ? '#7be4ca' : special;
