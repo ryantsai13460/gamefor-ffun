@@ -1,13 +1,49 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-1';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-3';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
-  { name: 'Prismatic', color: '#8e6bc3', light: '#ffe1fa', stone: '#5c566f' }
+  { name: 'Exotic', color: '#8e6bc3', light: '#ffe1fa', stone: '#5c566f' }
 ];
 const maximumShards = 90;
 const maximumRings = 12;
 const turn = Math.PI * 2;
+const healthColors = ['#8de8b3', '#e5db79', '#ffac72', '#f27779'];
+const fractureLines = [
+  [[[.10, .17], [.23, .31], [.17, .48], [.24, .64]], [[.23, .31], [.37, .38]]],
+  [[[.03, .48], [.20, .45], [.33, .28], [.48, .21], [.72, .12]], [[.33, .28], [.43, .44]],
+    [[.48, .21], [.57, .09]]],
+  [[[.09, .68], [.16, .56], [.32, .43], [.29, .27], [.52, .14]], [[.32, .43], [.47, .34]],
+    [[.29, .27], [.08, .17]]]
+];
+const statusAmounts = new Intl.NumberFormat('en');
+
+function fractureStage(ratio) {
+  return Number(ratio <= .75) + Number(ratio <= .5) + Number(ratio <= .25);
+}
+
+function faceCracks(bottom, top, side, angle, routes, thickness) {
+  const vertices = [];
+  const point = ([u, v]) => bottom.map((coordinate, axis) => coordinate * (1 - u - v) + side[axis] * u +
+    top[axis] * v + (axis === 0 ? Math.cos(angle) * .011 : axis === 2 ? Math.sin(angle) * .011 : 0));
+  for (const route of routes) {
+    const edges = route.map(([u, v], index) => {
+      const from = route[Math.max(0, index - 1)];
+      const to = route[Math.min(route.length - 1, index + 1)];
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const width = thickness * (index === 0 || index === route.length - 1 ? .34 : 1);
+      const dx = (from[1] - to[1]) / length * width;
+      const dy = (to[0] - from[0]) / length * width;
+      return [point([u + dx, v + dy]), point([u - dx, v - dy])];
+    });
+    for (let index = 1; index < edges.length; index++) {
+      const [left, right] = edges[index - 1];
+      const [nextLeft, nextRight] = edges[index];
+      vertices.push(...left, ...right, ...nextLeft, ...nextLeft, ...right, ...nextRight);
+    }
+  }
+  return vertices;
+}
 const formations = {
   'sun-glass': { height: .92, width: 1.01, lean: 1.09, stone: '#776c57', sides: 5,
     shards: [[.34, 1.22, -.12, 0, .06], [.26, .80, .27, .31, -.2], [.16, .66, -.19, -.34, -.15], [.14, .37, .082, -.16, .38]] },
@@ -47,11 +83,12 @@ const regionalFormations = {
       [.25, 1.12, .10, .38, -.29], [.18, .95, -.03, -.37, -.35], [.20, .89, .16, .41, .31]] }
 };
 
-function prism(radii, offset, faces) {
+function prism(radii, offset, faces, shardIndex) {
   const [width, height, lean] = radii;
   const vertices = [];
   const colors = [];
   const veins = [];
+  const cracks = [[], [], []];
   const layers = [[-.04, .77], [.15, 1], [.66, .89], [.78, .62], [1, .08]].map(([y, radius], layer) =>
     Array.from({ length: faces }, (_, index) => {
       const angle = index * turn / faces + offset;
@@ -78,10 +115,16 @@ function prism(radii, offset, faces) {
           (axis === 0 ? Math.cos(angle) * .009 : axis === 2 ? Math.sin(angle) * .009 : 0));
         veins.push(...point(.35, .30), ...point(.045, .083), ...point(.24, .48));
       }
+      if (layer === 1 || layer === 2) {
+        const stage = layer === 2 ? 1 + i % 2 : (i + shardIndex) % 3;
+        const angle = (i + .5) * turn / faces + offset;
+        cracks[stage].push(...faceCracks(bottom[i], top[i], bottom[next], angle,
+          fractureLines[stage], .019 + .009 * stage));
+      }
     }
   }
   for (let i = 0; i < faces; i++) triangle(layers.at(-1)[i], [lean, height * 1.015, 0], layers.at(-1)[(i + 1) % faces], .91, 1);
-  return { vertices, colors, veins };
+  return { vertices, colors, veins, cracks };
 }
 
 function clusterGeometry(color, light, formation, tier) {
@@ -96,6 +139,7 @@ function clusterGeometry(color, light, formation, tier) {
   const positions = [];
   const tint = [];
   const veins = [];
+  const cracks = [[], [], []];
   const base = new THREE.Color(color);
   const tip = new THREE.Color(light);
   const face = new THREE.Color();
@@ -106,21 +150,31 @@ function clusterGeometry(color, light, formation, tier) {
   for (const [index, { shape, spin, x, z }] of chunks.entries()) {
     const [width, height, lean] = shape;
     const radii = formation ? [width * formation.width, height * formation.height, lean * formation.lean] : shape;
-    const { vertices, colors, veins: lines } = prism(radii, spin, formation?.sides || 6);
+    const { vertices, colors, veins: lines, cracks: splits } = prism(radii, spin, formation?.sides || 6, index);
     for (let i = 0; i < vertices.length; i += 3) {
       positions.push(vertices[i] + x, vertices[i + 1], vertices[i + 2] + z);
       face.copy(base).lerp(tip, Math.min(1, colors[i] * .68 + colors[i + 1] * .46 + index % 3 * .055));
       tint.push(face.r, face.g, face.b);
     }
     for (let i = 0; i < lines.length; i += 3) veins.push(lines[i] + x, lines[i + 1], lines[i + 2] + z);
+    for (let stage = 0; stage < splits.length; stage++) {
+      const split = splits[stage];
+      for (let i = 0; i < split.length; i += 3) cracks[stage].push(split[i] + x, split[i + 1], split[i + 2] + z);
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
   geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
   const channel = new THREE.BufferGeometry();
   channel.setAttribute('position', new THREE.Float32BufferAttribute(veins, 3));
-  return { geometry, channel };
+  const fractures = cracks.map(positions => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    return geometry;
+  });
+  return { geometry, channel, ...Object.fromEntries(fractures.map((shape, index) => ['crack' + index, shape])) };
 }
 
 function bedGeometry(stone, mineral, shape) {
@@ -157,17 +211,25 @@ function bedGeometry(stone, mineral, shape) {
 function healthTag(host, id) {
   const label = document.createElement('span');
   label.dataset.crystalId = id;
-  label.setAttribute('aria-hidden', 'true');
   label.style.cssText = 'position:absolute;z-index:1;transform:translate(-50%,-100%);min-width:5.2rem;padding:.25rem .43rem;background:#142f2cf0;color:#fff6df;border:1px solid #f9e4afaa;border-radius:7px;pointer-events:none;text-align:center;white-space:nowrap;font:720 .67rem system-ui;box-shadow:0 3px 10px #132c365e';
   const title = document.createElement('span');
+  const size = document.createElement('small');
+  size.style.cssText = 'margin-left:.35rem;color:#f2d9a0;font-size:.56rem;font-weight:650';
   const health = document.createElement('meter');
-  health.style.cssText = 'display:block;width:100%;height:.53rem;margin-top:.05rem;accent-color:#88e8b7';
+  health.style.cssText = 'position:absolute;inset:0;opacity:0;width:100%;height:100%';
+  const track = document.createElement('span');
+  track.style.cssText = 'position:relative;display:block;height:.39rem;margin:.22rem 0 .12rem;border-radius:5px;background:#091c19;overflow:hidden';
+  const hpFill = document.createElement('span');
+  hpFill.dataset.crystalHealthFill = '';
+  hpFill.setAttribute('aria-hidden', 'true');
+  hpFill.style.cssText = 'display:block;height:100%;border-radius:inherit;background:#8de8b3;transform-origin:left;box-shadow:inset 0 1px #ffffff4b';
+  track.append(health, hpFill);
   const fraction = document.createElement('span');
-  fraction.style.cssText = 'display:block;color:#c5efd3;font-size:.59rem;font-variant-numeric:tabular-nums';
-  label.append(title, health, fraction);
+  fraction.style.cssText = 'display:block;color:#f1f7dd;font-size:.65rem;font-variant-numeric:tabular-nums';
+  label.append(title, size, track, fraction);
   label.hidden = true;
   host.append(label);
-  return { label, title, health, fraction };
+  return { label, title, size, health, hpFill, fraction };
 }
 
 /** Scene geometry and screen labels are projections of the farming simulator's authoritative state. */
@@ -192,6 +254,8 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .25, metalness: .13,
     clearcoat: .62, clearcoatRoughness: .24, emissive: '#21342d', emissiveIntensity: .095, flatShading: true });
   const rockMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, flatShading: true });
+  const crackMaterial = new THREE.MeshBasicMaterial({ color: '#302638', side: THREE.DoubleSide, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   for (const mesh of [shards, shockRings]) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -207,6 +271,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       color: rare ? new THREE.Color(family?.color || '#bc8b75').lerp(new THREE.Color(rare.color), .58) : family?.color || '#bc8b75',
       light: rare?.light || family?.glow || '#ffd4ab',
       name: rare ? `${rare.name} ${family?.label || 'crystal'}` : family?.label || 'Meadow crystal',
+      sizeLabel: state.specialTier === 2 ? 'Exotic' : family?.size,
       formation, stone: rare?.stone || formation?.stone || '#696962', radius: family?.radius || .9
     };
   }
@@ -235,10 +300,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       radius * .93, radius * .93, radius * .28, [-Math.PI / 2, 0, .2]);
     rim.userData.bloom = state.specialTier > 0;
     const crystal = new THREE.Mesh(parts.geometry, material);
-    const size = (.46 + radius * .63) * (state.specialTier ? 1.19 : 1);
+    const scale = (.46 + radius * .63) * (state.specialTier ? 1.19 : 1);
     crystal.position.y = .11;
     crystal.rotation.y = state.x * .63 - state.z * .12;
-    crystal.scale.setScalar(size);
+    crystal.scale.setScalar(scale);
     crystal.castShadow = true;
     crystal.receiveShadow = true;
     if (!veinMaterials.has(key)) veinMaterials.set(key, new THREE.MeshBasicMaterial({
@@ -247,15 +312,36 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     const channels = new THREE.Mesh(parts.channel, veinMaterials.get(key));
     channels.userData.bloom = state.specialTier ? true : false;
     crystal.add(channels);
+    const fractures = Array.from({ length: 3 }, (_, index) => {
+      const crack = new THREE.Mesh(parts['crack' + index], crackMaterial);
+      crack.name = 'Fracture stage ' + (index + 1);
+      crack.visible = false;
+      crystal.add(crack);
+      return crack;
+    });
+    const chips = new THREE.InstancedMesh(kit.geometries.gem, veinMaterials.get(key), 8);
+    chips.name = 'Loose crystal fragments';
+    for (let index = 0; index < 8; index++) {
+      const angle = index * 2.39996;
+      const distance = radius * (1.05 + index % 3 * .13);
+      const span = radius * (.11 + (index % 3) * .025);
+      transform.position.set(Math.cos(angle) * distance, span * .64 + .03, Math.sin(angle) * distance);
+      transform.rotation.set(.61 * Math.sin(angle), angle, 1.28 * Math.cos(angle));
+      transform.scale.set(span, span * 1.38, span * .79);
+      transform.updateMatrix();
+      chips.setMatrixAt(index, transform.matrix);
+    }
+    chips.visible = false;
+    group.add(chips);
     group.add(crystal);
     scene.add(group);
-    parts.geometry.computeBoundingBox();
-    return { group, crystal, channels, rim, size, look, height: size * parts.geometry.boundingBox.max.y + .4,
+    return { group, crystal, channels, rim, fractures, chips, scale, look, height: scale * parts.geometry.boundingBox.max.y + .4,
       ...healthTag(host, state.id) };
   }
 
   function disposeView(view) {
     scene.remove(view.group);
+    view.chips.dispose();
     view.label.remove();
   }
 
@@ -280,12 +366,25 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         view = build(state);
         views.set(state.id, view);
         view.title.textContent = view.look.name;
+        if (view.look.sizeLabel) {
+          view.label.dataset.crystalSize = view.look.sizeLabel;
+          if (state.specialTier !== 2) view.size.textContent = view.look.sizeLabel;
+        }
+        view.health.setAttribute('aria-label', view.look.name + ' health');
       }
       if (view.state?.health !== state.health || view.state?.maxHealth !== state.maxHealth) {
+        const ratio = THREE.MathUtils.clamp(state.health / state.maxHealth, 0, 1);
+        const stage = fractureStage(ratio);
+        if (!view.state || state.health > view.state.health) view.displayRatio = ratio;
+        view.healthRatio = ratio;
         view.health.max = state.maxHealth;
         view.health.value = state.health;
-        view.fraction.textContent = `${Math.ceil(state.health)} / ${state.maxHealth}`;
-        view.health.style.accentColor = state.health / state.maxHealth < .34 ? '#fbb07c' : '#88e8b7';
+        view.fraction.textContent = statusAmounts.format(state.health) + ' / ' + statusAmounts.format(state.maxHealth);
+        view.hpFill.style.backgroundColor = healthColors[stage];
+        view.label.dataset.fractureStage = String(stage);
+        for (const [index, crack] of view.fractures.entries()) crack.visible = index < stage;
+        view.chips.visible = state.health > 0 && stage >= 2;
+        view.chips.count = stage >= 3 ? 8 : 4;
       }
       view.state = state;
       view.crystal.visible = state.health > 0;
@@ -321,19 +420,20 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
           scale: (breaking ? .09 : .043) + Math.random() * .09, spin: Math.random() * 3.1
         });
       }
-      if (breaking || !graphics.collectionNumbers || !Number.isFinite(event.damage) || event.ownerId !== ownerId) continue;
+      if (breaking || !graphics.collectionNumbers || !Number.isFinite(event.damage) ||
+          event.ownerId !== ownerId && !ownerTargets.has(event.crystalId)) continue;
       const recent = numbers.find(number => number.crystalId === event.crystalId);
       if (recent) {
         recent.damage = recent.elapsed < .22 ? recent.damage + event.damage : event.damage;
         recent.elapsed = 0;
-        recent.label.textContent = `−${recent.damage}`;
+        recent.label.textContent = '−' + statusAmounts.format(recent.damage);
         continue;
       }
       if (numbers.length >= 14) numbers.shift().label.remove();
       const label = document.createElement('span');
       label.dataset.crystalDamage = event.crystalId;
       label.setAttribute('aria-hidden', 'true');
-      label.textContent = `−${event.damage}`;
+      label.textContent = '−' + statusAmounts.format(event.damage);
       label.style.cssText = 'position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;color:#fff4bc;text-shadow:0 2px 3px #502913,0 0 4px #502913;font:850 1.05rem system-ui;font-variant-numeric:tabular-nums';
       host.append(label);
       numbers.push({ label, crystalId: event.crystalId, damage: event.damage, elapsed: 0,
@@ -347,12 +447,15 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       const distance = Math.hypot(view.state.x - traveler.x, view.state.z - traveler.z);
       const visible = targeted && view.state.health > 0 && distance <= 20;
       projectLabel(view.group.position, view.label, view.height, visible);
+      if (graphics.reducedMotion || Math.abs(view.displayRatio - view.healthRatio) < .001) view.displayRatio = view.healthRatio;
+      else view.displayRatio = THREE.MathUtils.damp(view.displayRatio, view.healthRatio, 13, dt);
+      if (visible) view.hpFill.style.transform = 'scaleX(' + view.displayRatio + ')';
       view.hit = Math.max(0, (view.hit || 0) - dt);
       view.crystal.rotation.z = graphics.reducedMotion ? 0 : Math.sin(view.hit * 42) * view.hit * .48;
       const ringScale = view.look.radius * (1.06 + (graphics.reducedMotion ? 0 : Math.sin(time * 3.5) * .030));
       view.rim.scale.set(ringScale, ringScale, ringScale * .26);
       view.channels.visible = graphics.quality !== 'low' || view.state.specialTier > 0;
-      const scale = view.size * (1 + view.hit * .13);
+      const scale = view.scale * (1 + view.hit * .13);
       view.crystal.scale.set(scale * (1 + view.hit * .16), scale * (1 - view.hit * .11), scale);
     }
     for (let i = numbers.length - 1; i >= 0; i--) {
@@ -430,6 +533,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     shockShape.dispose();
     material.dispose();
     rockMaterial.dispose();
+    crackMaterial.dispose();
   }
 
   return { sync, emit, animate, destroy, poses, get active() { return Boolean(bursts.length || ripples.length || numbers.length); } };

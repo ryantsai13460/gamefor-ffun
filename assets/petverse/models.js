@@ -2,7 +2,9 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
-import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-2';
+import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-3';
+import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-3';
+export { companionStrikePose } from './companion-strikes.js?v=20261202-3';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', gold: '#ffb741', diamond: '#8feef8',
@@ -10,6 +12,7 @@ const mutationColors = {
 };
 
 const mutationScales = { metallic: 1.13, gold: 1.29, diamond: 1.50, obsidian: 1.80, titanium: 3, mythic: 1.65, giant: 3.8 };
+const modelKits = new WeakMap();
 export function petScale(variant) { return mutationScales[variant] || 1; }
 
 // A small procedural sky supplies soft reflection bands without a remote texture or a second camera.
@@ -190,10 +193,13 @@ export function animatePetFace(pet, time, reducedMotion = false, activity = 0) {
 }
 
 export function animateCompanion(pet, time, { activity = 0, working = false, strikeAge = Infinity,
-  celebration = 0, reducedMotion = false } = {}) {
+  strikeDistance, strikeHeading, attackEffects = true, celebration = 0, reducedMotion = false } = {}) {
   animatePetFace(pet, time, reducedMotion, activity);
   const rig = pet.userData.featuredRig;
-  if (rig) animateFeatured(rig, time, pet.userData.facePhase, { activity, working, strikeAge, celebration, reducedMotion });
+  if (rig) animateFeatured(rig, time, pet.userData.facePhase,
+    { activity, working, strikeAge, attackEffects, celebration, reducedMotion });
+  const kit = modelKits.get(pet);
+  if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
 }
 
 function makeTidecup({ part, mass, eyes, shell, accent, shade }) {
@@ -708,6 +714,8 @@ export function createPet(spec, variant, kit) {
     } else addVariantFinish(pet, variant, body, kit, glow);
   }
   pet.scale.multiplyScalar(petScale(variant));
+  pet.userData.attackProfile = companionAttackProfile(spec, variant);
+  modelKits.set(pet, kit);
   return pet;
 }
 

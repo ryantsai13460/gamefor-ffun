@@ -1,13 +1,14 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-2';
-import { createOnlineClient } from './online.js?v=20261202-2';
+  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-3';
+import { createOnlineClient } from './online.js?v=20261202-3';
 import { defaultPreferences, preferencesKey, readPreferences, readStorage, shiftLockKeys, soloKey,
   sprintKeys, writeStorage } from './preferences.js?v=20261202-2';
 import { createSound } from './sound.js?v=20261202-2';
-import { createPetPreviews } from './pet-preview.js?v=20261202-2';
-import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, createFarmingWorld, farmSettings, farmingAreaAt } from './farming.js?v=20261202-1';
+import { createPetPreviews } from './pet-preview.js?v=20261202-3';
+import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
+  farmSettings, farmingAreaAt } from './farming.js?v=20261202-3';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261123-4';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
@@ -1223,7 +1224,7 @@ function petEntry(pet, manage = false) {
   const role = PET_COMBAT_ROLES[species.combatRole]?.label;
   copy.append(el('h3', '', describePet(pet)), row(badge, el('span', 'pv-pet-meta',
     ['Gen ' + species.generation, role, equipped ? 'Equipped' : ''].filter(Boolean).join(' · '))),
-    el('p', 'pv-summary', `${stats.damage} damage · ${stats.attackRate} hits/s · ${stats.moveSpeed} m/s`));
+    el('p', 'pv-summary', `${stats.damage} damage · ${stats.attackRate} hits/s · ${stats.moveSpeed} m/s · ${stats.attackRange} m reach`));
   head.append(petPortrait(species, pet.variant), copy);
   card.append(head);
   if (manage) {
@@ -1532,6 +1533,10 @@ function renderFarming() {
   checkbox('Automatic Crystal Targeting', settings.enabled, enabled => updateFarmSettings({ enabled })),
   checkbox('Prioritize Special Crystals', settings.preferSpecial, preferSpecial => updateFarmSettings({ preferSpecial })),
   select('Target priority', settings.policy, FARM_PRIORITIES.map(item => [item.id, item.label]), policy => updateFarmSettings({ policy })));
+  const odds = crystalRespawnOdds(progress.upgrades.specialCrystalLuck, canSpawnExotic(progress));
+  area.append(disclosure('respawn-odds', 'Crystal respawn chances', el('p', 'pv-summary',
+    'When your team earns the break · ' + percent.format(odds.gleam) + ' Gleam · ' +
+    (odds.exotic ? percent.format(odds.exotic) + ' Exotic' : 'Exotic unlocks at Level 4 or after a rebirth') + '.')));
   const locked = FARM_AREAS.filter(item => !canFarmArea(progress, item.id));
   if (locked.length) area.append(...locked.map(field => statLine(field.label + ' unlocks at Level ' + field.level +
     (field.rebirths ? ' after ' + field.rebirths + ' rebirth' : ''))));
@@ -2410,7 +2415,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261202-2');
+    const { mountWorld } = await import('./world.js?v=20261202-3');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),

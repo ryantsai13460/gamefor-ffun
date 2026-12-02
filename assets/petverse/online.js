@@ -198,9 +198,10 @@ function readFarmPet(item) {
 function readFarmEvent(item) {
   if (!farmPosition(item) || !Number.isSafeInteger(item.id) || item.id < 0 || !farmEventTypes.has(item.type) ||
       !farmId(item.crystalId) || !farmId(item.areaId) || !farmId(item.familyId) || !specialTier(item.specialTier)) return null;
-  const { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ownerId, petId, damage, gold } = item;
+  const { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ownerId, attackerId, petId, damage, gold } = item;
   return { id, type, crystalId, areaId, familyId, x, z, specialTier: tier,
     ...(farmId(ownerId) ? { ownerId } : {}), ...(farmId(petId) ? { petId } : {}),
+    ...(farmId(attackerId) ? { attackerId } : {}),
     ...(farmPoints(damage) ? { damage } : {}), ...(farmPoints(gold) ? { gold } : {}) };
 }
 

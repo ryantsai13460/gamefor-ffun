@@ -1,0 +1,155 @@
+import * as THREE from './vendor/three/three.module.min.js';
+
+const groups = {
+  breath: ['dragon', 'jade-serpent', 'petal-drake', 'rime-wyrm', 'seahorse', 'axolotl'],
+  swoop: ['bird', 'owl', 'magpie', 'hummingbird', 'manta', 'canopy-toucan', 'ice-tern', 'mesa-griffin'],
+  swipe: ['fox', 'cat', 'lynx', 'stoat', 'sand-cat', 'pup', 'otter'],
+  sting: ['moth', 'iris-moth', 'orchid-mantis', 'blossom-bee', 'beetle', 'sun-scarab', 'crab'],
+  slam: ['bear', 'yak', 'turtle', 'armadillo', 'porcupine', 'deer', 'ibex', 'vine-tapir', 'glacier-muskox', 'avalanche-ram', 'wind-gazelle']
+};
+const profileByShape = new Map(Object.entries(groups).flatMap(([name, shapes]) => shapes.map(shape => [shape, name])));
+
+const styles = Object.freeze({
+  breath: { duration: .42, lift: .04, pitch: -.15, lean: 0, light: '#ffc276', edge: '#ee7962' },
+  swoop: { duration: .32, lift: .20, pitch: .30, lean: .12, light: '#def2ff', edge: '#8dcbe4' },
+  swipe: { duration: .28, lift: .07, pitch: -.10, lean: -.21, light: '#ffe0a0', edge: '#cb886a' },
+  sting: { duration: .27, lift: .10, pitch: .25, lean: .08, light: '#f9d0fb', edge: '#c481dc' },
+  slam: { duration: .39, lift: .14, pitch: .22, lean: .035, light: '#f9da9d', edge: '#e5a477' },
+  leap: { duration: .34, lift: .29, pitch: .16, lean: -.07, light: '#e7f9bb', edge: '#a8db8e' }
+});
+const rush = name => name === 'swoop' || name === 'leap';
+const stopped = Object.freeze({ lift: 0, pitch: 0, lean: 0, strength: 0 });
+const limit = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
+
+export function companionAttackProfile(spec, variant) {
+  const kind = profileByShape.get(spec.shape) || 'leap';
+  const heavy = variant === 'titanium' || variant === 'giant';
+  const style = styles[kind];
+  return {
+    kind, heavy, style,
+    duration: heavy ? style.duration + .10 : style.duration,
+    light: variant === 'titanium' ? '#cbfff7' : variant === 'giant' ? '#fff0bb' : style.light,
+    edge: variant === 'titanium' ? '#72d7ff' : variant === 'giant' ? '#eda968' : style.edge
+  };
+}
+
+export function companionStrikePose(pet, age, reducedMotion = false) {
+  const profile = pet.userData.attackProfile;
+  if (reducedMotion || !profile || !(age >= 0 && age < profile.duration)) return stopped;
+  const { kind, style, heavy, duration } = profile;
+  const progress = age / duration;
+  const pulse = Math.sin(Math.PI * progress);
+  const impact = Math.pow(pulse, heavy ? .7 : 1.30);
+  const weight = heavy ? .73 : 1;
+  return {
+    lift: style.lift * (rush(kind) ? pulse : impact) * weight,
+    pitch: style.pitch * impact * (rush(kind) && progress < .35 ? -.5 : 1) * weight,
+    lean: style.lean * impact * weight,
+    strength: impact
+  };
+}
+
+// A curved, pointed ribbon avoids the box silhouette of a cross or generic line.
+function arc(kit) {
+  if (kit.geometries.strikeArc) return kit.geometries.strikeArc;
+  const positions = [];
+  const faces = [];
+  for (let index = 0; index <= 18; index++) {
+    const progress = index / 18;
+    const angle = .22 + progress * 2.39;
+    const taper = Math.sin(progress * Math.PI) ** .7;
+    const radius = .79 + progress * .18;
+    const width = .13 * taper;
+    for (const side of [-1, 1]) positions.push(Math.cos(angle) * (radius + side * width),
+      Math.sin(angle) * (radius + side * width), Math.sin(progress * Math.PI) * .14);
+    if (!index) continue;
+    const corner = index * 2;
+    faces.push(corner - 2, corner - 1, corner, corner - 1, corner + 1, corner);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(faces);
+  geometry.computeVertexNormals();
+  return kit.geometries.strikeArc = geometry;
+}
+
+function finish(kit, hue) {
+  const key = 'strike:' + hue;
+  if (!kit.materials.has(key)) kit.materials.set(key, new THREE.MeshBasicMaterial({
+    color: hue, side: THREE.DoubleSide, depthWrite: false, transparent: true, opacity: .84
+  }));
+  return kit.materials.get(key);
+}
+
+function buildEffect(pet, kit, profile) {
+  const group = new THREE.Group();
+  group.name = 'companion-strike-' + profile.kind;
+  const { kind, light, edge, heavy } = profile;
+  const bright = finish(kit, light);
+  const trim = finish(kit, edge);
+  const ring = kind === 'slam' || heavy ? new THREE.Mesh(kit.geometries.ring, trim) : null;
+  if (ring) {
+    ring.rotation.x = -Math.PI / 2;
+    group.add(ring);
+  }
+  const count = kind === 'breath' ? 6 : kind === 'swipe' ? 2 : kind === 'slam' ? 5 : 3;
+  const geometry = kind === 'swipe' || kind === 'swoop' ? arc(kit) : kit.geometries.gem;
+  const shards = Array.from({ length: count }, (_, index) => {
+    const part = new THREE.Mesh(geometry, index % 2 ? trim : bright);
+    if ((heavy || kind === 'breath') && index < 2) part.userData.bloom = light;
+    group.add(part);
+    return part;
+  });
+  pet.add(group);
+  return { group, shards, ring };
+}
+
+export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion }) {
+  const profile = pet.userData.attackProfile;
+  const pulse = companionStrikePose(pet, strikeAge, reducedMotion);
+  let effect = pet.userData.strikeEffect;
+  if (!attackEffects || pulse.strength <= 0) {
+    if (effect) effect.group.visible = false;
+    return;
+  }
+  effect ||= pet.userData.strikeEffect = buildEffect(pet, kit, profile);
+  const { group, shards, ring } = effect;
+  const { kind, heavy, duration } = profile;
+  const progress = strikeAge / duration;
+  const scale = pet.scale.x;
+  const reach = limit((strikeDistance ?? 1.35) / scale, .35, 3.25);
+  const amount = Math.pow(pulse.strength, .76) * (heavy ? .93 : 1);
+  group.visible = true;
+  group.rotation.y = Number.isFinite(strikeHeading) ? strikeHeading - pet.rotation.y : 0;
+
+  for (const [index, part] of shards.entries()) {
+    const side = index % 2 ? -1 : 1;
+    const time = limit(progress * 1.22 - index * .075, 0, 1);
+    if (kind === 'breath') {
+      const trail = Math.sin(index * 2.39) * time;
+      part.position.set(trail * .23, .93 - time * .31 + side * .06, .40 + (reach - .40) * time);
+      part.rotation.set(time * 4, index * .9, index);
+      part.scale.set(.065 * amount, .074 * amount, (.24 + time * .10) * amount);
+    } else if (kind === 'swipe' || kind === 'swoop') {
+      const offset = kind === 'swoop' ? side * .24 : side * (.09 + progress * .15);
+      part.position.set(offset, .62 + side * .1 + (kind === 'swoop' ? .22 * (1 - progress) : 0),
+        reach * (.64 + progress * .25) - index * .09);
+      part.rotation.set(-.18 + progress * .62, side * .34, side * .47 - progress * 1.46);
+      part.scale.set((.42 - index * .058) * amount, .27 * amount, .26 * amount);
+    } else {
+      const angle = index * 2.39;
+      const spread = (kind === 'slam' ? .42 : .18) * time;
+      part.position.set(Math.cos(angle) * spread, .22 + Math.sin(time * Math.PI) * .29 + index * .04,
+        .38 + (reach - .38) * (kind === 'sting' ? Math.min(1, time * 1.6) : time));
+      part.rotation.set(.52 + .25 * time, angle, progress * 3);
+      part.scale.set(.073 * amount, (kind === 'sting' ? .27 : .12) * amount, .081 * amount);
+    }
+  }
+  if (ring) {
+    // Oversized pets produce a larger ground pulse while retaining their own species attack.
+    const span = (heavy ? .30 : .18) + progress * (heavy ? .71 : .51);
+    ring.position.set(0, .10 + .05 * progress, reach * .7);
+    ring.scale.set(span, span, Math.max(.13, amount * .6));
+    ring.visible = progress < .76;
+  }
+}

@@ -20,27 +20,27 @@ export const FARM_PRIORITIES = Object.freeze([
   priority('special', 'Special Crystal Priority')
 ]);
 
-const family = (id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, shape) =>
-  Object.freeze({ id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, shape });
+const family = (id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, size, shape) =>
+  Object.freeze({ id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, size, shape });
 
 export const CRYSTAL_FAMILIES = Object.freeze([
-  family('sun-glass', 'Sunglass', '#edac71', '#fff1b5', 12, 9, 1, 5_800, .58, 1),
-  family('moss-opal', 'Moss Opal', '#62b685', '#ccffd0', 26, 17, 2, 6_800, .83, 2),
-  family('honey-spire', 'Honeyspire', '#c98852', '#ffd17d', 43, 27, 2, 8_000, .99, 3),
-  family('ember-crown', 'Ember Crown', '#b4666b', '#ffbb86', 70, 41, 3, 9_600, 1.12, 3),
-  family('star-quartz', 'Star Quartz', '#9774bd', '#e7ceff', 112, 65, 4, 11_200, 1.24, 4),
-  family('tide-glass', 'Tideglass', '#147f8a', '#a9f2e3', 57, 43, 3, 8_800, .96, 3),
-  family('pearl-stone', 'Pearlstone', '#a774aa', '#fff0c8', 104, 79, 5, 10_400, 1.15, 4),
-  family('rime-heart', 'Rime Heart', '#437cb3', '#c5f5ff', 155, 110, 6, 11_800, 1.17, 4),
-  family('cinder-geode', 'Cinder Geode', '#73375b', '#ffae5b', 236, 174, 8, 13_200, 1.29, 5),
-  family('petal-flint', 'Petal Flint', '#bd5c7e', '#ffd6b9', 29, 21, 2, 7100, .81, 2, 'petals'),
-  family('rose-halo', 'Rose Halo', '#9d598f', '#ffcbe5', 62, 53, 3, 9800, 1.13, 3, 'petals'),
-  family('vine-beryl', 'Vine Beryl', '#3c8b62', '#c0eab1', 56, 43, 3, 8600, .90, 3, 'growth'),
-  family('canopy-jade', 'Canopy Jade', '#296b69', '#95eb9f', 108, 91, 5, 11_700, 1.15, 4, 'growth'),
-  family('amber-thread', 'Amber Thread', '#bd723d', '#ffd472', 84, 78, 4, 9000, .99, 3, 'needle'),
-  family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 157, 145, 6, 12_500, 1.25, 4, 'needle'),
-  family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 129, 104, 5, 11_200, 1.02, 3, 'pinnacle'),
-  family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 225, 195, 8, 13_600, 1.30, 5, 'pinnacle')
+  family('sun-glass', 'Sunglass', '#edac71', '#fff1b5', 100, 15, 1, 5_800, .58, 2, 'Tiny'),
+  family('moss-opal', 'Moss Opal', '#62b685', '#ccffd0', 190, 30, 2, 6_800, .83, 3, 'Small'),
+  family('honey-spire', 'Honeyspire', '#c98852', '#ffd17d', 325, 52, 2, 8_000, .99, 3, 'Small'),
+  family('ember-crown', 'Ember Crown', '#b4666b', '#ffbb86', 500, 72, 3, 9_600, 1.12, 4, 'Small'),
+  family('star-quartz', 'Star Quartz', '#9774bd', '#e7ceff', 1100, 155, 4, 11_200, 1.24, 4, 'Medium'),
+  family('tide-glass', 'Tideglass', '#147f8a', '#a9f2e3', 440, 63, 3, 8_800, .96, 3, 'Small'),
+  family('pearl-stone', 'Pearlstone', '#a774aa', '#fff0c8', 960, 150, 5, 10_400, 1.15, 4, 'Medium'),
+  family('rime-heart', 'Rime Heart', '#437cb3', '#c5f5ff', 1450, 235, 6, 11_800, 1.17, 4, 'Medium'),
+  family('cinder-geode', 'Cinder Geode', '#73375b', '#ffae5b', 3200, 370, 8, 13_200, 1.29, 5, 'Giant'),
+  family('petal-flint', 'Petal Flint', '#bd5c7e', '#ffd6b9', 240, 37, 2, 7100, .81, 3, 'Small', 'petals'),
+  family('rose-halo', 'Rose Halo', '#9d598f', '#ffcbe5', 560, 85, 3, 9800, 1.13, 3, 'Medium', 'petals'),
+  family('vine-beryl', 'Vine Beryl', '#3c8b62', '#c0eab1', 440, 68, 3, 8600, .90, 3, 'Small', 'growth'),
+  family('canopy-jade', 'Canopy Jade', '#296b69', '#95eb9f', 940, 144, 5, 11_700, 1.15, 4, 'Medium', 'growth'),
+  family('amber-thread', 'Amber Thread', '#bd723d', '#ffd472', 740, 113, 4, 9000, .99, 3, 'Medium', 'needle'),
+  family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 1550, 255, 6, 12_500, 1.25, 4, 'Large', 'needle'),
+  family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 1200, 198, 5, 11_200, 1.02, 3, 'Medium', 'pinnacle'),
+  family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 2600, 440, 8, 13_600, 1.30, 5, 'Large', 'pinnacle')
 ]);
 
 const overworldFamilies = [
@@ -124,7 +124,9 @@ const GRID_NEIGHBORS = [[1, 0, 2], [0, 1, 3], [-1, 0, 0], [0, -1, 1], [1, 1, 6],
 const ROUTES_PER_TICK = 4;
 const ROUTE_CACHE_SIZE = 96;
 const ANGLE_STEP = Math.PI / 6;
-const defaultStats = () => ({ damage: 4, attackRate: 1, moveSpeed: 4 });
+const DEFAULT_ATTACK_RANGE = .65;
+const RESPAWN_RECHECK_MS = 500;
+const defaultStats = () => ({ damage: 10, attackRate: 1.2, moveSpeed: 6.4, attackRange: DEFAULT_ATTACK_RANGE });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const bounded = ({ x, z }) => isExpeditionLand(x, z);
 const rounded = value => Math.round(value * 100) / 100;
@@ -321,22 +323,55 @@ function newCrystal(site) {
     luck: 0, specialUnlocked: false };
 }
 
+export function crystalRespawnOdds(rank = 0, exoticUnlocked = false) {
+  const luck = Number.isFinite(rank) ? Math.min(5, Math.max(0, Math.floor(rank))) : 0;
+  const gleam = (25 + luck * 11) / 1000;
+  const exotic = exoticUnlocked ? (6 + luck * 2) / 1000 : 0;
+  return { standard: 1 - gleam - exotic, gleam, exotic };
+}
+
+export function canSpawnExotic(progress) {
+  return progress.rebirths > 0 || progress.xp >= 144;
+}
+
 function chooseSpecial(crystal, random) {
+  const { gleam, exotic } = crystalRespawnOdds(crystal.luck, crystal.specialUnlocked);
   const roll = random();
-  if (crystal.specialUnlocked && roll < .006 + crystal.luck * .002) return 2;
-  return roll < .025 + crystal.luck * .011 ? 1 : 0;
+  if (roll < exotic) return 2;
+  return roll < exotic + gleam ? 1 : 0;
 }
 
 function readyCrystal(crystal, random) {
   const { spec } = crystal;
   const specialTier = chooseSpecial(crystal, random);
-  const multiplier = [1, 1.65, 2.4][specialTier];
+  const multiplier = [1, 1.65, 3][specialTier];
   crystal.specialTier = specialTier;
   crystal.health = crystal.maxHealth = Math.ceil(spec.maxHealth * multiplier);
-  crystal.gold = Math.round(spec.gold * [1, 2.35, 4][specialTier]);
+  crystal.gold = Math.round(spec.gold * [1, 2.35, 5][specialTier]);
   crystal.crystals = spec.crystals + [0, 1, 3][specialTier];
   crystal.slots = spec.slots + Number(specialTier > 0);
   crystal.readyAt = 0;
+}
+
+function attackRadius(pet, crystal) {
+  return crystal.spec.radius + Math.max(pet.margin + .29, pet.combat.attackRange ?? DEFAULT_ATTACK_RANGE);
+}
+
+function travelSeconds(pet, crystal) {
+  return Math.max(0, gap(pet, crystal.site) - attackRadius(pet, crystal)) / Math.max(.1, pet.combat.moveSpeed);
+}
+
+function soonCovered(crystal, pet, group) {
+  const arrival = Math.max(.3, travelSeconds(pet, crystal) + .16);
+  let reserved = 0;
+  for (const other of group) {
+    if (other === pet) continue;
+    const attacking = other.state === 'attack' && other.crystal === crystal;
+    const time = arrival - (attacking ? 0 : travelSeconds(other, crystal) + .16);
+    if (time >= 0) reserved += Math.max(1, Math.floor(other.combat.damage)) *
+      (attacking ? Math.max(1, Math.ceil(time * other.combat.attackRate)) : 1);
+  }
+  return reserved >= crystal.health;
 }
 
 function targetMetric(policy, pet, crystal, occupants) {
@@ -346,15 +381,21 @@ function targetMetric(policy, pet, crystal, occupants) {
   if (policy === 'low-health') return crystal.health;
   if (policy === 'strongest') return -crystal.maxHealth;
   if (policy === 'special') return -crystal.specialTier * 100 + distance;
-  return distance + 3.5 * (occupants.length / crystal.slots) + .06 * crystal.health;
+  const team = occupants.reduce((dps, other) => dps + other.combat.damage * other.combat.attackRate,
+    pet.combat.damage * pet.combat.attackRate);
+  const clearSeconds = crystal.health / Math.max(1, team);
+  return travelSeconds(pet, crystal) + occupants.length * 1.45 + Math.log1p(clearSeconds) * .85;
 }
 
 function compareTargets(policy, pet, occupied, preferSpecial) {
-  return (left, right) =>
-    (preferSpecial ? right.specialTier - left.specialTier : 0) ||
-    targetMetric(policy, pet, left, occupied.get(left.site.id) || []) -
-      targetMetric(policy, pet, right, occupied.get(right.site.id) || []) ||
-    left.site.id.localeCompare(right.site.id);
+  return (left, right) => {
+    const leftGroup = occupied.get(left.site.id) || [];
+    const rightGroup = occupied.get(right.site.id) || [];
+    return Number(soonCovered(left, pet, leftGroup)) - Number(soonCovered(right, pet, rightGroup)) ||
+      (preferSpecial ? right.specialTier - left.specialTier : 0) ||
+      targetMetric(policy, pet, left, leftGroup) - targetMetric(policy, pet, right, rightGroup) ||
+      left.site.id.localeCompare(right.site.id);
+  };
 }
 
 export function createFarmingWorld({ stats = defaultStats, random = Math.random, obstacles = FARM_OBSTACLES } = {}) {
@@ -390,6 +431,12 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         if (!routeBudget) return false;
         routeBudget--;
         pet.waypoints = nav.route(pet, goal, pet.margin);
+        if (!pet.waypoints && pet.crystal && goal === pet.attackGoal) {
+          pet.lastBlocked = pet.crystal.site.id;
+          pet.blockedUntil = now + 1800;
+          pet.crystal = null;
+          pet.aimedCrystal = null;
+        }
       }
       pet.retryAt = now + 900;
     }
@@ -410,13 +457,13 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
   }
 
   function assignTarget(pet, crystal, occupied) {
-    const { site, spec } = crystal;
+    const { site } = crystal;
     const angle = Math.atan2(pet.z - site.z, pet.x - site.x);
-    const radius = spec.radius + pet.margin + .29;
+    const radius = attackRadius(pet, crystal);
     for (let attempt = 0; attempt < 12; attempt++) {
       const offset = Math.ceil(attempt / 2) * (attempt % 2 ? 1 : -1) * ANGLE_STEP;
       const goal = { x: site.x + Math.cos(angle + offset) * radius, z: site.z + Math.sin(angle + offset) * radius };
-      if (!nav.segmentOpen(goal, goal, pet.margin)) continue;
+      if (!nav.segmentOpen(goal, goal, pet.margin) || !nav.segmentOpen(goal, site, 0)) continue;
       if (occupied.some(other => gap(other.attackGoal, goal) < other.margin + pet.margin + .18)) continue;
       pet.crystal = crystal;
       pet.attackGoal = goal;
@@ -459,12 +506,16 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
             runtimeId: id, state: 'wait', retryAt: 0 };
           pets.set(id, pet);
         }
-        if (pet.key !== key || pet.margin !== margin) pet.crystal = null;
+        const combat = stats(spec, owner.progress);
+        if (pet.key !== key || pet.margin !== margin || pet.combat?.attackRange !== combat.attackRange) {
+          pet.crystal = null;
+          pet.aimedCrystal = null;
+        }
         pet.key = key;
         pet.margin = margin;
         pet.spec = spec;
         pet.context = context;
-        pet.combat = stats(spec, owner.progress);
+        pet.combat = combat;
       }
     }
     for (const id of pets.keys()) if (!present.has(id)) pets.delete(id);
@@ -474,7 +525,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     return owners;
   }
 
-  function chooseTargets() {
+  function chooseTargets(now) {
     const occupied = new Map();
     for (const pet of pets.values()) {
       const crystal = pet.crystal;
@@ -482,6 +533,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       const group = occupied.get(crystal.site.id) || [];
       if (!pet.context.settings.enabled || !eligible(crystal, pet.context) || group.length >= crystal.slots) {
         pet.crystal = null;
+        pet.aimedCrystal = null;
         continue;
       }
       group.push(pet);
@@ -489,14 +541,19 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     }
     for (const pet of pets.values()) {
       const { settings, area } = pet.context;
-      if (!settings.enabled || pet.crystal && !settings.preferSpecial && settings.policy !== 'special') continue;
+      if (!settings.enabled) continue;
       const prior = pet.crystal;
+      const overbooked = prior && pet.state !== 'attack' && soonCovered(prior, pet, occupied.get(prior.site.id));
+      const hunt = settings.preferSpecial || settings.policy === 'special';
+      if (prior && !overbooked && !hunt) continue;
       const options = crystalsByArea.get(area.id).filter(crystal => eligible(crystal, pet.context) &&
-        (!prior || crystal.specialTier > prior.specialTier) &&
+        (pet.lastBlocked !== crystal.site.id || now >= pet.blockedUntil) &&
+        crystal !== prior && (!prior || overbooked || crystal.specialTier > prior.specialTier) &&
         (occupied.get(crystal.site.id)?.length || 0) < crystal.slots)
         .sort(compareTargets(settings.policy, pet, occupied, settings.preferSpecial));
       for (const crystal of options) {
         const group = occupied.get(crystal.site.id) || [];
+        if (overbooked && soonCovered(crystal, pet, group)) continue;
         if (!assignTarget(pet, crystal, group)) continue;
         if (prior) occupied.set(prior.site.id, occupied.get(prior.site.id).filter(member => member !== pet));
         occupied.set(crystal.site.id, group);
@@ -508,7 +565,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
 
   function damageCrystal(pet, crystal, now, scheduledAt, owners, award, events) {
     const damage = Math.min(crystal.health, Math.max(1, Math.floor(pet.combat.damage)));
-    attackReadyAt.set(pet.runtimeId, scheduledAt + 1000 / Math.max(.05, pet.combat.attackRate));
+    const interval = 1000 / Math.max(.05, pet.combat.attackRate);
+    attackReadyAt.set(pet.runtimeId, Math.max(scheduledAt, now - Math.min(MAX_TICK_SECONDS * 1000, interval * .4)) + interval);
     const priorDamage = crystal.contributions.get(pet.ownerId) || 0;
     let applied = damage;
     let ownerId;
@@ -532,10 +590,10 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     if (crystal.health > 0) return;
     const { progress } = owners.get(ownerId);
     crystal.luck = Math.max(0, Math.min(5, progress.upgrades?.specialCrystalLuck || 0));
-    crystal.specialUnlocked = progress.rebirths > 0 || progress.xp >= 144;
+    crystal.specialUnlocked = canSpawnExotic(progress);
     crystal.readyAt = now + crystal.spec.respawnMs;
     crystal.contributions.clear();
-    emit(events, 'break', crystal, { ownerId, petId: pet.id, gold: crystal.gold });
+    emit(events, 'break', crystal, { ownerId, attackerId: pet.ownerId, petId: pet.id, gold: crystal.gold });
   }
 
   function advance(players, now, award = () => false) {
@@ -546,18 +604,26 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     const tickStart = now - dt * 1000;
     for (const [id, deadline] of attackReadyAt) if (deadline < tickStart) attackReadyAt.delete(id);
     const owners = roster(players);
+    const activePlayers = [...owners.values()];
     const events = [];
     for (const crystal of crystals.values()) {
       if (!crystal.readyAt || crystal.readyAt > now) continue;
+      const { site, spec } = crystal;
+      if (!nav.segmentOpen(site, site, spec.radius * .55) ||
+          activePlayers.some(owner => gap(owner.position, site) < spec.radius + .42)) {
+        crystal.readyAt = now + RESPAWN_RECHECK_MS;
+        continue;
+      }
       readyCrystal(crystal, random);
       emit(events, 'respawn', crystal);
     }
-    targeted = chooseTargets();
+    targeted = chooseTargets(now);
     const resting = new Map();
     for (const pet of pets.values()) {
       const crystal = pet.crystal;
       if (!crystal || !crystal.health) {
         pet.crystal = null;
+        pet.aimedCrystal = null;
         pet.state = 'wait';
         const { fixed, owner } = pet.context;
         if (fixed) {
@@ -580,8 +646,19 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       }
       pet.state = 'travel';
       if (!movePet(pet, pet.attackGoal, dt, now)) continue;
+      if (gap(pet, crystal.site) > attackRadius(pet, crystal) + .08 || !nav.segmentOpen(pet, crystal.site, 0)) {
+        pet.crystal = null;
+        pet.aimedCrystal = null;
+        continue;
+      }
       pet.heading = Math.atan2(crystal.site.x - pet.x, crystal.site.z - pet.z);
       pet.state = 'attack';
+      if (pet.aimedCrystal !== crystal) {
+        pet.aimedCrystal = crystal;
+        const windup = Math.min(180, 200 / Math.max(.05, pet.combat.attackRate));
+        attackReadyAt.set(pet.runtimeId, Math.max(now + windup, attackReadyAt.get(pet.runtimeId) || 0));
+        continue;
+      }
       const scheduledAt = attackReadyAt.get(pet.runtimeId) ?? now;
       // Preserve fractional cadence between ticks. Time spent away cannot stack attacks.
       if (scheduledAt <= now) damageCrystal(pet, crystal, now, scheduledAt, owners, award, events);

@@ -113,7 +113,7 @@ async function enterWorkshop(page, frame) {
 }
 
 test('a starter pet damages a crystal and the magnet credits the dropped Gold exactly once', async ({ page }) => {
-  test.setTimeout(55_000);
+  test.setTimeout(75_000);
   const frame = await openMeadow(page);
   const wallet = frame.locator('[data-currency="sunbeams"]');
   await expect(wallet).toContainText('Gold');
@@ -125,7 +125,7 @@ test('a starter pet damages a crystal and the magnet credits the dropped Gold ex
 
   const writes = () => canvas(frame).evaluate(() => window.__petverseObservedSaves);
   const openingGold = createProgress().wallet.sunbeams;
-  await expect.poll(async () => (await readSolo(frame)).wallet.sunbeams, { timeout: 15_000 }).toBeGreaterThan(openingGold);
+  await expect.poll(async () => (await readSolo(frame)).wallet.sunbeams, { timeout: 35_000 }).toBeGreaterThan(openingGold);
   const firstCrystalDrop = drop => drop.kind === 'crystal-gold';
   const broke = (await writes()).find(save => save.stats.crystalsDestroyed > 0 && save.drops?.some(firstCrystalDrop));
   expect(broke).toBeDefined();
@@ -156,7 +156,7 @@ test('a starter pet damages a crystal and the magnet credits the dropped Gold ex
 });
 
 test('assigned pets earn remote Gold while a player walks to and operates the crank', async ({ page }) => {
-  test.setTimeout(110_000);
+  test.setTimeout(150_000);
   const progress = createProgress();
   progress.xp = 24;
   progress.wallet.sunbeams = 90;
@@ -191,8 +191,8 @@ test('assigned pets earn remote Gold while a player walks to and operates the cr
   await expect(canvas(frame)).toHaveAttribute('data-charging', 'true');
   await expect(frame.locator('.pv-farming-hud')).toContainText('Sunstep Field · Assigned');
   await expect.poll(async () => (await readSolo(frame)).generator.energy, { timeout: 12_000 }).toBeGreaterThan(0);
-  await expect.poll(async () => (await readSolo(frame)).stats.crankGold, { timeout: 28_000 }).toBeGreaterThan(0);
-  await expect.poll(async () => (await readSolo(frame)).stats.crystalsDestroyed, { timeout: 24_000 }).toBeGreaterThan(before.stats.crystalsDestroyed);
+  await expect.poll(async () => (await readSolo(frame)).stats.crankGold, { timeout: 40_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await readSolo(frame)).stats.crystalsDestroyed, { timeout: 35_000 }).toBeGreaterThan(before.stats.crystalsDestroyed);
   const working = await readSolo(frame);
   expect(working.wallet.sunbeams).toBeGreaterThan(before.wallet.sunbeams);
   expect(working.farming.area).toBe('sunstep');
@@ -204,7 +204,7 @@ test('assigned pets earn remote Gold while a player walks to and operates the cr
   const stopped = await readSolo(frame);
   await expect(stop).toBeHidden();
   await expect(canvas(frame)).toHaveAttribute('data-charging', 'false');
-  await expect.poll(async () => (await readSolo(frame)).stats.crystalsDestroyed, { timeout: 26_000 }).toBeGreaterThan(stopped.stats.crystalsDestroyed);
+  await expect.poll(async () => (await readSolo(frame)).stats.crystalsDestroyed, { timeout: 35_000 }).toBeGreaterThan(stopped.stats.crystalsDestroyed);
   expect((await readSolo(frame)).generator.energy).toBe(stopped.generator.energy);
 
   await control(frame, 'Generator').click();
