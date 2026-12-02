@@ -2,9 +2,14 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
-import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-3';
-import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-3';
-export { companionStrikePose } from './companion-strikes.js?v=20261202-3';
+import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-4';
+import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-4';
+import { creatureSurface } from './creature-surfaces.js?v=20261202-4';
+import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261202-4';
+import { animateHydra, makeHydra } from './hydra-model.js?v=20261202-4';
+import { createExplorer } from './explorer-model.js?v=20261202-4';
+import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261202-4';
+export { companionStrikePose } from './companion-strikes.js?v=20261202-4';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', gold: '#ffb741', diamond: '#8feef8',
@@ -53,6 +58,7 @@ export function createModelKit() {
     ring: new THREE.TorusGeometry(1, .065, 6, 40)
   };
   const materials = new Map();
+  const textures = new Map();
   let reflection;
   function paint(color, emissive = 0, metalness = 0, finish = 'matte') {
     const hex = new THREE.Color(color).getHex();
@@ -89,41 +95,25 @@ export function createModelKit() {
     return materials.get(key);
   }
 
-  return { mesh, paint, steel, geometries, materials, dispose() {
+  return { mesh, paint, steel, geometries, materials, textures, dispose() {
     for (const geometry of Object.values(geometries)) geometry.dispose();
     for (const material of materials.values()) material.dispose();
+    for (const texture of textures.values()) texture.dispose();
     reflection?.dispose();
     materials.clear();
+    textures.clear();
   } };
 }
 
 export function createTraveler(kit, remote = false) {
-  const { mesh } = kit;
-  const traveler = new THREE.Group();
-  const coat = remote ? '#b675b6' : '#318e89';
-  mesh(traveler, 'round', coat, 0, .99, 0, .43, .53, .32).castShadow = true;
-  mesh(traveler, 'round', '#f6ba74', 0, 1.72, .05, .4, .43, .38).castShadow = true;
-  mesh(traveler, 'round', '#512f49', 0, 1.96, -.02, .42, .23, .38);
-  mesh(traveler, 'round', '#ee8c58', 0, 1.94, .24, .39, .09, .28);
-  mesh(traveler, 'box', '#eda951', 0, .73, .26, .31, .09, .08);
-  mesh(traveler, 'round', '#e5ae67', 0, 1.05, -.29, .29, .37, .18);
-  mesh(traveler, 'box', '#f2ce85', 0, 1.19, -.42, .36, .13, .12);
-  traveler.userData.arms = [-1, 1].map(side => {
-    mesh(traveler, 'round', '#342d42', side * .14, 1.73, .391, .034, .052, .026);
-    const sleeve = mesh(traveler, 'round', coat, side * .45, 1.02, .05, .13, .31, .135, [0, 0, side * .19]);
-    const hand = mesh(traveler, 'round', '#f6ba74', side * .51, .77, .055, .105, .11, .105);
-    return { side, sleeve, hand };
+  return createExplorer(kit, remote);
+}
+
+export function disposeModelInstances(root) {
+  root.traverse(part => {
+    if (part.isInstancedMesh) part.dispose();
+    if (part.isSkinnedMesh) part.skeleton.dispose();
   });
-  traveler.userData.legs = [-1, 1].map(side => {
-    const leg = new THREE.Group();
-    leg.position.set(side * .2, .61, 0);
-    mesh(leg, 'box', '#38465e', 0, -.215, 0, .22, .43, .22);
-    mesh(leg, 'round', '#47384b', 0, -.51, .07, .145, .12, .22);
-    mesh(leg, 'box', '#c69579', 0, -.565, .076, .265, .055, .3);
-    traveler.add(leg);
-    return leg;
-  });
-  return traveler;
 }
 
 const sides = [-1, 1];
@@ -196,7 +186,7 @@ export function animateCompanion(pet, time, { activity = 0, working = false, str
   strikeDistance, strikeHeading, attackEffects = true, celebration = 0, reducedMotion = false } = {}) {
   animatePetFace(pet, time, reducedMotion, activity);
   const rig = pet.userData.featuredRig;
-  if (rig) animateFeatured(rig, time, pet.userData.facePhase,
+  if (rig) pet.userData.rigAnimator(rig, time, pet.userData.facePhase,
     { activity, working, strikeAge, attackEffects, celebration, reducedMotion });
   const kit = modelKits.get(pet);
   if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
@@ -640,6 +630,24 @@ function createMeadowPet(pet, silhouette, kit, { hue, shell, accent, inner, face
 }
 
 /** The silhouettes come from separate facial and anatomical pieces for each species. */
+const shinyPalettes = Object.freeze({
+  embercoil: ['#43979b', '#c1fbda'],
+  'vermilion-plume': ['#416cba', '#f6d597'],
+  'aurora-skein': ['#9968ab', '#ffe8ca'],
+  daybreak: ['#a26569', '#fff0b0'],
+  forgeheart: ['#507d77', '#fff09a'],
+  'snowdrift-fox': ['#8e688f', '#f0eaea'],
+  'basalt-hydra': ['#645b9d', '#d3ffa1'],
+  'daystar-phoenix': ['#6064bf', '#ffea92']
+});
+
+const signatureRigs = new Map([
+  ...Object.entries(featuredModels).map(([id, model]) => [id, { model, animate: animateFeatured }]),
+  ...Object.entries(earthModels).map(([id, model]) => [id, { model, animate: animateEarthCreature }]),
+  ...Object.entries(skyModels).map(([id, model]) => [id, { model, animate: animateSkyCreature }]),
+  ['basalt-hydra', { model: makeHydra, animate: animateHydra }]
+]);
+
 export function createPet(spec, variant, kit) {
   const { mesh, paint, steel } = kit;
   const pet = new THREE.Group();
@@ -650,34 +658,40 @@ export function createPet(spec, variant, kit) {
   const obsidian = variant === 'obsidian';
   if (special) hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
     titanium || obsidian ? .82 : variant === 'shiny' ? .36 : .65);
-  const accent = titanium ? steel('#b8cbd0', true) : variant === 'gold' ? steel('#ffe49a', true) : spec.accent || '#fff1cc';
+  const shiny = variant === 'shiny' ? shinyPalettes[spec.id] : null;
+  if (shiny) hue.set(shiny[0]);
+  const accent = titanium ? steel('#b8cbd0', true) : variant === 'gold' ? steel('#ffe49a', true) : shiny?.[1] || spec.accent || '#fff1cc';
   const polished = variant === 'diamond' || obsidian;
-  const shell = reflective ? steel(hue, !titanium) :
+  const base = reflective ? steel(hue, !titanium) :
     paint(hue, variant === 'shiny' ? .18 : special ? .065 : 0, polished ? .36 : 0, polished ? 'polished' : 'soft');
+  const shell = creatureSurface(kit, spec, variant, base);
   const inner = titanium ? '#85b1b5' : '#efb8a6';
   const face = '#352a43';
-  const palette = { hue, shell, accent, inner, face };
+  const palette = { hue, shell, accent, inner, face, variant };
   const legacy = Object.hasOwn(expeditionModels, spec.id) ? expeditionModels[spec.id] : null;
   const bestiary = spec.bestiary && Object.hasOwn(bestiaryModels, spec.shape) ? bestiaryModels[spec.shape] : null;
   const overworld = Object.hasOwn(overworldModels, spec.shape) ? overworldModels[spec.shape] : null;
   const sculpt = overworld || bestiary || legacy;
-  const featured = Object.hasOwn(featuredModels, spec.id) ? featuredModels[spec.id] : null;
+  const featured = signatureRigs.get(spec.id);
   const anatomy = featured || bestiary || overworld ? new THREE.Group() : pet;
   if (anatomy !== pet) pet.add(anatomy);
-  const details = featured ? featured(kit, anatomy, { ...palette,
+  const details = featured ? featured.model(kit, anatomy, { ...palette,
     eyes(host, ...args) {
+      const existing = host.userData.eyes?.length || 0;
       expressiveEyes(host, ...args);
-      anatomy.userData.eyes = host.userData.eyes;
+      if (host !== anatomy) (anatomy.userData.eyes ||= []).push(...host.userData.eyes.slice(existing));
     }
   }) : sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
   if (featured) {
+    details.heavy = titanium || variant === 'giant';
     pet.userData.featuredRig = details;
+    pet.userData.rigAnimator = featured.animate;
     anatomy.userData.strideScale = details.stride;
   } else if (!sculpt) createMeadowPet(pet, spec.shape, kit, palette);
   if (anatomy !== pet) Object.assign(pet.userData, anatomy.userData);
   pet.userData.facePhase = [...String(spec.id || spec.shape || '')].reduce((phase, character) =>
     phase + character.charCodeAt(0), 0) % 47 / 10;
-  if (overworld) {
+  if (overworld && !featured) {
     const style = overworldMotionStyles[details.motion] || overworldMotionStyles.walk;
     anatomy.position.y = style.lift;
     pet.userData.overworldMotion = { body: anatomy, style };

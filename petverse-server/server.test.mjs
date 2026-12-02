@@ -106,7 +106,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const egg = EGGS.find(item => item.bestiary && item.level === 1 && !item.biomeId);
   assert.ok(egg);
   const desiredSpecies = egg.pool[0].speciesId;
-  const owned = PETS.concat(PETS.slice(0, 10));
+  const owned = PETS.concat(PETS.slice(0, 530 - PETS.length));
   const variantCount = PETS.length * VARIANTS.length;
   const inventory = owned.map(({ id: speciesId }, index) => ({
     id: 'pet-' + (index + 1), speciesId, variant: 'normal', obtainedAt: 1780000000000, favorite: false, locked: false
@@ -119,7 +119,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
     inventory, discovered: PETS.map(pet => pet.id),
     variantDiscoveries: PETS.flatMap(pet => VARIANTS.map(variant => pet.id + ':' + variant.id))
   });
-  assert.equal(progress.discovered.length, 520);
+  assert.equal(progress.discovered.length, 522);
   assert.equal(progress.variantDiscoveries.length, variantCount);
   assert.equal(progress.inventory.length, 530);
   seed.record(first, progress, 'bestiary-fixture', { type: 'test-fixture' });

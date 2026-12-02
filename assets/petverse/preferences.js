@@ -15,7 +15,7 @@ export function defaultPreferences() {
     audio: { ...audioDefaults },
     graphics: {
       quality: 'medium', particles: 'medium', shadows: true, petGlow: true, shinyEffects: true, rareAnimations: true,
-      showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true,
+      showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false,
       showPetNames: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
       ambientOcclusion: true, environmentReflections: true,

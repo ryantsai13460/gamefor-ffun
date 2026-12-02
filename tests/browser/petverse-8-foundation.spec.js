@@ -191,16 +191,28 @@ async function distanceInTime(page, frame, sprint = false) {
   if (sprint) await page.keyboard.down('r');
   await page.keyboard.down('w');
   try {
-    return await surface(frame).evaluate(canvas => new Promise(resolve => {
-      const from = window.readPetverseMovement();
-      const deadline = performance.now() + 350;
-      const during = () => {
-        if (performance.now() < deadline) return requestAnimationFrame(during);
+    return await surface(frame).evaluate((canvas, expectedGait) => new Promise((resolve, reject) => {
+      const timeout = performance.now() + 5_000;
+      let from;
+      let prior;
+      let elapsed = 0;
+      const during = now => {
+        if (now >= timeout) return reject(new Error(`The traveler did not sustain ${expectedGait}.`));
         const current = window.readPetverseMovement();
-        resolve({ distance: Math.hypot(current.x - from.x, current.z - from.z), gait: canvas.dataset.playerMotion });
+        if (canvas.dataset.playerMotion === expectedGait) {
+          from ||= current;
+          // Like the world, count at most 380 ms per frame after a renderer stall.
+          if (prior !== undefined) elapsed += Math.min(.38, (now - prior) / 1_000);
+          if (elapsed >= .35) {
+            const distance = Math.hypot(current.x - from.x, current.z - from.z);
+            return resolve({ distance, speed: distance / elapsed, gait: canvas.dataset.playerMotion });
+          }
+          prior = now;
+        }
+        requestAnimationFrame(during);
       };
       requestAnimationFrame(during);
-    }));
+    }), sprint ? 'sprint' : 'walk');
   } finally {
     await page.keyboard.up('w');
     if (sprint) await page.keyboard.up('r');
@@ -225,7 +237,7 @@ test('the player jumps and lands, and holding the sprint key crosses more ground
   await button(frame, 'Play Solo').click();
   const sprinting = await distanceInTime(page, frame, true);
   expect(sprinting.gait).toBe('sprint');
-  expect(sprinting.distance).toBeGreaterThan(walking.distance * 1.1);
+  expect(sprinting.speed).toBeGreaterThan(walking.speed * 1.1);
 });
 
 test('equipped pets have real rendered portraits and can be unequipped without leaving the collection', async ({ page }) => {

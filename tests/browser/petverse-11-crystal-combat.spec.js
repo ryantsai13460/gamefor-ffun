@@ -28,12 +28,14 @@ async function openGame(page, progress = createProgress()) {
       if (key === soloKey) saves.push(JSON.parse(value));
     };
     window.crystalPlaytest = { saves, records: [], spreadTargets: false };
+    window.farmingModels = new Map();
   }, { progress, soloKey, preferencesKey });
 
   // Read the same authoritative snapshots, events and UI that the normal player receives.
   await page.route('**/petverse/world.js*', async request => {
     const response = await request.fetch();
-    const source = (await response.text()).replace('export function mountWorld(', 'function mountObservedWorld(');
+    const source = (await response.text()).replace('export function mountWorld(', 'function mountObservedWorld(')
+      .replace('group.position.copy(position);', 'window.farmingModels.set(speciesId, group); group.position.copy(position);');
     await request.fulfill({ response, body: source + `
       export function mountWorld(host, handlers) {
         const world = mountObservedWorld(host, handlers);
@@ -161,4 +163,25 @@ test('an equipped veteran one-shots weak crystals and finds a new target while o
   const oneShot = fullHealthKill(records);
   expect(records.some(({ event }) => event.type === 'break' && event.crystalId === oneShot.event.crystalId)).toBe(true);
   expect(spreadTargets).toBe(true);
+});
+
+test('compact Titanium applies to the actual Hydra model and keeps its saved combat stats', async ({ page }) => {
+  test.setTimeout(65_000);
+  const progress = createProgress();
+  const hydra = { ...progress.inventory[0], speciesId: 'basalt-hydra', variant: 'titanium' };
+  progress.xp = 504;
+  progress.rebirths = 2;
+  progress.inventory[0] = hydra;
+  const game = await openGame(page, progress);
+  const scale = () => canvas(game).evaluate(() => window.farmingModels.get('basalt-hydra')?.scale.x);
+  await expect.poll(scale).toBe(3);
+  const before = petCombatStats(hydra, await readSave(game));
+  await button(game, 'Settings').press('Enter');
+  await button(game, 'Graphics').press('Enter');
+  const compact = game.getByRole('checkbox', { name: /^Compact Giant and Titanium pets/ });
+  await compact.check();
+  await expect.poll(scale).toBeLessThan(1.57);
+  expect(petCombatStats(hydra, await readSave(game))).toEqual(before);
+  await compact.uncheck();
+  await expect.poll(scale).toBeGreaterThan(2.98);
 });

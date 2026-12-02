@@ -63,7 +63,17 @@ const classicPets = frozenCatalog([
   { id: 'embercoil', name: 'Embercoil', rarity: 'mythic', power: 175, color: '#562e63', accent: '#ffc747', shape: 'dragon', generation: 3, biomeId: 'cinderbloom' }
 ].map(pet => ({ generation: 1, ...pet })));
 
-export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS, ...OVERWORLD_PETS]);
+const relicEggId = 'caldera-relic';
+const relicPets = frozenCatalog([
+  { id: 'daystar-phoenix', name: 'Daystar Phoenix', rarity: 'mythic', power: 156, color: '#bd4c43', accent: '#ffe2a4',
+    shape: 'phoenix', combatRole: 'scout', attackRate: 1.29, movementSpeed: 8.1,
+    description: 'A phoenix with copper pinions and three streaming tail feathers. It nests in the warm cracks of the caldera.' },
+  { id: 'basalt-hydra', name: 'Basalt Hydra', rarity: 'mythic', power: 168, color: '#3c6161', accent: '#dcf099',
+    shape: 'hydra', combatRole: 'striker', attackRate: .96, movementSpeed: 6.2,
+    description: 'Three inquisitive heads share a single low-slung body armored with sea-green basalt.' }
+].map(pet => ({ ...pet, generation: 3, biomeId: 'cinderbloom', eggId: relicEggId })));
+
+export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS, ...OVERWORLD_PETS, ...relicPets]);
 
 export const GENERATIONS = frozenCatalog([
   { id: 1, name: 'Meadow', rebirths: 0, description: 'Collect woodland and shoreline companions from Sunstep Meadow and Glasswater Coast.' },
@@ -96,6 +106,8 @@ export const EGGS = frozenCatalog([
     return { id, biomeId, level, generation: rebirths + 1, ...details,
       pool: weightedPool(classicPets.filter(pet => pet.biomeId === biomeId), weights) };
   }),
+  { id: relicEggId, name: 'Caldera Relic Egg', description: 'A fossil shell from Cinderbloom with two ancient mythical companions.',
+    biomeId: 'cinderbloom', generation: 3, level: 7, color: '#f89468', cost: 1750, pool: weightedPool(relicPets, [6500, 3500]) },
   ...BESTIARY_EGGS,
   ...OVERWORLD_EGGS
 ].map(egg => ({ generation: 1, ...egg })));
@@ -352,7 +364,7 @@ export function petCombatStats(pet, progress) {
   const damage = Math.round(petPower(pet) * 2.5 * role.damage * (1 + (upgrades.petDamage || 0) * .18));
   const attackRate = Number((rate * role.rate * (1 + (upgrades.attackRate || 0) * .12) * (heavy ? .8 : 1)).toFixed(2));
   const moveSpeed = Number((speed * role.speed * (heavy ? .82 : 1) + (upgrades.petSpeed || 0) * .8).toFixed(2));
-  const ranged = /dragon|drake|wyrm|serpent|phoenix|griffin/.test(species.shape);
+  const ranged = /dragon|drake|wyrm|serpent|phoenix|griffin|hydra/.test(species.shape);
   const airborne = /bird|owl|moth|bee|tern|toucan|manta|wing/.test(species.shape);
   const attackRange = Number(((ranged ? 1.95 : airborne ? 1.35 : .78) +
     (heavy ? .50 : species.combatRole === 'scout' ? .10 : 0)).toFixed(2));
@@ -425,6 +437,10 @@ function scoreCollection(progress) {
     id, label, eggId, discovered: 0, total: eggById.get(eggId).pool.length, points: 0,
     bonus: 0, possibleBonus: collectionBonuses[id][1]
   }]));
+  const regionFor = pet => {
+    const region = regions.get(pet.biomeId);
+    return region && (!pet.eggId || pet.eggId === region.eggId) ? region : undefined;
+  };
   let discoveryPoints = 0;
   let uniquePets = 0;
   let meadowSpecies = 0;
@@ -437,7 +453,7 @@ function scoreCollection(progress) {
     uniquePets++;
     const points = rarityById.get(pet.rarity).points;
     discoveryPoints += points;
-    const region = pet.bestiary ? undefined : regions.get(pet.biomeId);
+    const region = regionFor(pet);
     if (pet.bestiary) {
       bestiarySpecies++;
       eggDiscoveries.set(pet.eggId, (eggDiscoveries.get(pet.eggId) || 0) + 1);
@@ -455,7 +471,7 @@ function scoreCollection(progress) {
     variants[variant]++;
     const points = variantScores[variant];
     discoveryPoints += points;
-    const region = pet.bestiary ? undefined : regions.get(pet.biomeId);
+    const region = regionFor(pet);
     if (region) region.points += points;
   }
   const collections = [...regions.values()];

@@ -10,7 +10,7 @@ test('four Overworld stations hatch twenty discoverable species with earned Gold
   assert.equal(OVERWORLD_PETS.length, 20);
   assert.equal(new Set(OVERWORLD_PETS.map(({ id }) => id)).size, 20);
   assert.equal(new Set(OVERWORLD_PETS.map(({ shape }) => shape)).size, 20);
-  assert.equal(PETS.length - OVERWORLD_PETS.length, 500);
+  assert.equal(PETS.length - OVERWORLD_PETS.length, 502);
   const rarities = new Set(PET_RARITIES.map(({ id }) => id));
   for (const egg of OVERWORLD_EGGS) {
     const region = OVERWORLD_BIOMES.find(({ id }) => id === egg.biomeId);
@@ -53,13 +53,14 @@ test('regional species use distinct three-dimensional anatomy and animation rigs
   try {
     for (const species of OVERWORLD_PETS) {
       const pet = createPet(species, 'normal', kit);
-      const { eyes, overworldMotion } = pet.userData;
+      const { eyes, overworldMotion, featuredRig } = pet.userData;
       assert.equal(eyes.length, 2, species.id);
-      assert.ok(overworldMotion, species.id);
-      positions.add(overworldMotion.style.speed);
+      assert.ok(overworldMotion || featuredRig?.head, species.id);
+      if (overworldMotion) positions.add(overworldMotion.style.speed);
       const extent = new Box3().setFromObject(pet).getSize(new Vector3());
       for (const axis of ['x', 'y', 'z']) {
-        assert.ok(Number.isFinite(extent[axis]) && extent[axis] >= .5 && extent[axis] <= 3.3,
+        const maximum = axis === 'x' && featuredRig?.wings?.length ? 5.75 : 3.3;
+        assert.ok(Number.isFinite(extent[axis]) && extent[axis] >= .5 && extent[axis] <= maximum,
           species.id + ' has a visible and proportionate ' + axis + ' dimension');
       }
       const parts = [];
@@ -72,7 +73,8 @@ test('regional species use distinct three-dimensional anatomy and animation rigs
       for (const variant of ['titanium', 'giant']) {
         const oversized = createPet(species, variant, kit);
         assert.deepEqual(oversized.scale.toArray(), Array(3).fill(petScale(variant)), species.id);
-        assert.ok(oversized.children[0].children.at(-1).children.length >= 6, species.id);
+        const anatomy = oversized.userData.featuredRig?.body || oversized.children[0];
+        assert.ok(anatomy.children.at(-1).children.length >= 6, species.id);
       }
     }
     assert.equal(silhouettes.size, 20);

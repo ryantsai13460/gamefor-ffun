@@ -122,5 +122,5 @@ test('the charged generator respects Generation 3 admission and hatches away fro
   assert.equal(result.event.spent, generatorEggCost(EGGS.find(egg => egg.id === biome.eggId)));
   assert.equal(generatorPlan(result.progress).energy, 0);
   assert.deepEqual(generationStatus(result.progress).map(item => [item.id, item.total, item.unlocked]),
-    [[1, 293, true], [2, 153, true], [3, 74, true]]);
+    [[1, 293, true], [2, 153, true], [3, 76, true]]);
 });

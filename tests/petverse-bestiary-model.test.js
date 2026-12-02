@@ -52,7 +52,7 @@ test('each new rarity has exact positive draw weight from the actual pet pool an
   assert.ok(collectionMetrics(primordial.progress).collectionScore > collectionMetrics(common.progress).collectionScore);
 });
 
-test('the expanded habitat can earn, own, and restore all 520 species', () => {
+test('the expanded habitat can earn, own, and restore all 522 species', () => {
   let progress = readyExplorer();
   progress.settings.autoEquip = false;
   const purchases = UPGRADES.filter(upgrade => ['capacity', 'habitatAnnex'].includes(upgrade.id));
@@ -79,16 +79,16 @@ test('the expanded habitat can earn, own, and restore all 520 species', () => {
     }
   }
   const restored = restoreProgress(JSON.parse(JSON.stringify(progress)));
-  assert.equal(restored.inventory.length, 520);
-  assert.equal(restored.discovered.length, 520);
+  assert.equal(restored.inventory.length, 522);
+  assert.equal(restored.discovered.length, 522);
   assert.equal(restored.wallet.sunbeams, gold - spent);
-  assert.equal(restored.variantDiscoveries.length, 520);
+  assert.equal(restored.variantDiscoveries.length, 522);
   assert.equal(progression(restored).capacity, 532);
   const habitats = bestiaryCollections(restored);
   assert.equal(habitats.length, BESTIARY_HABITATS.length);
   assert.ok(habitats.every(habitat => habitat.discovered === habitat.total &&
     habitat.completeEggs === habitat.totalEggs && habitat.bonus === habitat.possibleBonus));
-  assert.ok(expeditionCollections(restored).every(region => region.total === 5 && region.discovered === 5));
+  assert.ok(expeditionCollections(restored).every(region => region.total === region.discovered));
   assert.equal(overworldCollections(restored).length, 4);
   assert.ok(overworldCollections(restored).every(region => region.total === 5 && region.discovered === 5));
   const scores = collectionMetrics(restored);

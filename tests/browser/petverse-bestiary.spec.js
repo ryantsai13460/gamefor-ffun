@@ -89,13 +89,13 @@ async function walkAxis(page, frame, key, axis, target) {
   }
 }
 
-test('the mobile bestiary browses all 520 species and can filter by rarity', async ({ page }) => {
+test('the mobile bestiary browses all 522 species and can filter by rarity', async ({ page }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const frame = await openPetverse(page, createProgress());
   await openCollection(frame);
-  await expect(frame.getByText('1 of 520 species discovered · 0.192%', { exact: true })).toBeVisible();
-  await expect(frame.getByText('Showing 1–24 of 520 species', { exact: true })).toBeVisible();
+  await expect(frame.getByText('1 of 522 species discovered · 0.192%', { exact: true })).toBeVisible();
+  await expect(frame.getByText('Showing 1–24 of 522 species', { exact: true })).toBeVisible();
   await expect(collectionCards(frame)).toHaveCount(24);
   const firstPage = await collectionCards(frame).getByRole('heading').allTextContents();
   await button(frame, 'Next page').click();

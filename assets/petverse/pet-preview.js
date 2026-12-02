@@ -58,7 +58,7 @@ export function createPetPreviews() {
   async function makeStudio() {
     const [THREE, models] = await Promise.all([
       import('./vendor/three/three.module.min.js'),
-      import('./models.js?v=20261202-3')
+      import('./models.js?v=20261202-4')
     ]);
     if (stopped) return null;
     const canvas = document.createElement('canvas');
@@ -112,6 +112,7 @@ export function createPetPreviews() {
           return imageSource.startsWith('data:image/png;') ? imageSource : '';
         } finally {
           pet.removeFromParent();
+          models.disposeModelInstances(pet);
         }
       },
       dispose() {

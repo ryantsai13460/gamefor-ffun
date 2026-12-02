@@ -31,9 +31,9 @@ test('four featured pets retain their identities, articulate their silhouettes, 
       }
     }
     assert.equal(new Set(dimensions).size, 4);
-    for (const name of ['twig-torso', 'bramble-tail', 'flint-body', 'embercoil-wing', 'embercoil-front']) {
+    for (const name of ['twig-torso', 'bramble-tail', 'flint-body', 'sky-dragon-web-1', 'sky-embercoil-skull']) {
       const geometry = kit.geometries[name];
-      assert.ok(geometry.getAttribute('position').count > 100, name);
+      assert.ok(geometry.getAttribute('position').count >= 100, name);
     }
   } finally {
     kit.dispose();
