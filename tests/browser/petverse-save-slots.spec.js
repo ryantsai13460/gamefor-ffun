@@ -63,5 +63,7 @@ test('a new adventure keeps the migrated save, tutorial, and confirmed delete is
   await action(game, 'Restart tutorial').press('Enter');
   await expect(game.getByText('Take your first steps', { exact: true })).toBeVisible();
   await expect(game.locator('[data-currency="sunbeams"] strong')).toHaveText('424');
-  await expect.poll(async () => (await getSaved()).slots[0].progress.rebirths).toBe(3);
+  const restored = await getSaved();
+  expect(restored.slots[0].progress.rebirths).toBe(3);
+  expect(restored.slots[0].guide.step).toBe(0);
 });
