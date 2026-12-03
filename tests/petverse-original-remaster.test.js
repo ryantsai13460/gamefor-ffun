@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { GIANT_PETS } from '../assets/petverse/giant-pets.js';
 import { PETS, VARIANTS } from '../assets/petverse/model.js';
 import { animateCompanion, createModelKit, createPet, disposeModelInstances, petScale } from '../assets/petverse/models.js';
 
-const original = PETS.filter(spec => !spec.family && !spec.seasonMonth);
+const original = PETS.filter(spec => !spec.family && !spec.seasonMonth && !spec.giantExclusive);
 
 test('every original species uses an articulated build and a dedicated painted coat', () => {
   assert.equal(original.length, 522);
-  assert.equal(PETS.length, 684);
+  assert.equal(PETS.length, 684 + GIANT_PETS.length);
   const kit = createModelKit();
   const coats = new Set();
   try {

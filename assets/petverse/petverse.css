@@ -77,6 +77,17 @@
 .pv-studio-wardrobe { margin-block: 14px 8px; }
 .pv-studio-wardrobe .pv-controls { justify-content: space-between; }
 
+.pv-research-grid { gap: 10px; margin-block: 8px 13px; }
+.pv-research-card {
+  border-top: 3px solid color-mix(in srgb, var(--pv-npc-accent, #b8cdbd), #476157 28%);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pv-npc-accent, #ddecdf), #fff 90%), #fffefa 75%);
+}
+.pv-npc-profile { --pv-control-line: color-mix(in srgb, var(--pv-npc-accent), #5b6d55 38%); }
+.pv-npc-dialogue { padding-inline-start: 11px; border-inline-start: 3px solid var(--pv-control-line); }
+.pv-npc-profile > h3 { margin-block-start: 10px; }
+.pv-research-card h4 { font-size: .94rem; }
+.pv-world [data-giant-pulse] { color: #f0daff !important; }
+
 .pv-header {
   display: flex;
   flex-wrap: wrap;

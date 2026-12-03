@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FARM_AREAS } from '../assets/petverse/farming.js';
+import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
 import {
   ACHIEVEMENTS, achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets,
   generationStatus, hatchPlan, magnetStats, NODES, PETS, petPower, progression, REBIRTH_ALTAR, rebirthPlan,
@@ -59,9 +60,9 @@ function farmNode(progress, node, now) {
   return collected.progress;
 }
 
-test('all 40 eggs disclose exact weights for permanent species and each of the 12 forms', () => {
-  assert.equal(PETS.length, 684);
-  assert.equal(EGGS.length, 40);
+test('the nursery preserves all prior eggs and adds Giant eggs with exact disclosed weights', () => {
+  assert.equal(PETS.length, 684 + GIANT_PETS.length);
+  assert.equal(EGGS.length, 40 + GIANT_EGGS.length);
   assert.equal(PETS.filter(pet => pet.bestiary).length, 460);
   assert.equal(EGGS.filter(egg => egg.bestiary).length, 20);
   assert.equal(VARIANTS.length, 12);

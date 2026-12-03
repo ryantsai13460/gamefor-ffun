@@ -98,6 +98,12 @@ function cleanAction(action) {
       return validId(action.areaId) ? { type, areaId: action.areaId } : null;
     case 'survey-landmark':
       return validId(action.id) ? { type, id: action.id } : null;
+    case 'research-hub': {
+      const { npcId, step, id } = action;
+      if (!validId(npcId)) return null;
+      if (step === 'talk') return { type, npcId, step };
+      return ['accept', 'claim', 'buy'].includes(step) && validId(id) ? { type, npcId, step, id } : null;
+    }
     case 'story-talk':
       if (!validId(action.postId) || action.choice !== undefined && !validId(action.choice)) return null;
       return { type, postId: action.postId, ...(action.choice === undefined ? {} : { choice: action.choice }) };

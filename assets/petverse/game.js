@@ -1,24 +1,24 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-2';
-import { createOnlineClient } from './online.js?v=20261203-2';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-3';
+import { createOnlineClient } from './online.js?v=20261203-3';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, writeStorage } from './preferences.js?v=20261203-2';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
 import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-2';
 import { createSound } from './sound.js?v=20261202-7';
-import { createPetPreviews } from './pet-preview.js?v=20261203-2';
+import { createPetPreviews } from './pet-preview.js?v=20261203-3';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
 import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261203-2';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
-  farmSettings, farmingAreaAt } from './farming.js?v=20261203-2';
+  farmSettings, farmingAreaAt } from './farming.js?v=20261203-3';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261202-7';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
-  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261203-2';
-import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261203-2';
-import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261203-2';
+  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261203-3';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261203-3';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261203-3';
 import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
 import { petForm } from './pet-forms.js?v=20261202-7';
 import { researchBonus } from './family-research.js?v=20261202-7';
@@ -30,6 +30,11 @@ import { ARMORY_BLACKSMITH, ARMORY_COLLECTIONS, ARMORY_ITEMS, ARMORY_PRESET_SLOT
   craftStatus, createArmory, equipmentBonuses, gearForPet, nearBlacksmith } from './armory.js?v=20261203-2';
 import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuck, crystalResearchPreview,
   restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
+import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
+import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261203-3';
+import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261203-3';
+import { discoveryIndex, giantPulse, metalTrait, traitDescription, variantResearchLock, variantResearchPreview } from './variant-research.js?v=20261203-3';
+import { GIANT_PETS } from './giant-pets.js?v=20261203-3';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -39,8 +44,10 @@ const petPreviews = createPetPreviews();
 let petStudioDialog;
 let landmarkDialog;
 const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
+const researchNpcsById = new Map(RESEARCH_NPCS.map(npc => [npc.id, npc]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const eggsById = new Map(EGGS.map(egg => [egg.id, egg]));
+const upgradesById = new Map(UPGRADES.map(upgrade => [upgrade.id, upgrade]));
 const biomesById = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));
 const storyCharacters = new Map(STORY_CHARACTERS.map(character => [character.id, character]));
 const storyPosts = new Map(STORY_POSTS.map(post => [post.id, post]));
@@ -74,6 +81,12 @@ const stopLabels = {
 };
 let armoryCollection = ARMORY_COLLECTIONS[0].id;
 let smithWaypoint = false;
+let researchWaypoint = null;
+let selectedNpc = '';
+let nextResearchRefresh = null;
+let metalIndexTier = 'chrome';
+let giantIndexFilter = 'exclusive';
+let inventoryTraitFilter = '';
 
 let prefs = readPreferences();
 const saveSlots = openSaveSlots({
@@ -498,6 +511,7 @@ function refreshPanel({ resetScroll = false } = {}) {
   if (screen === 'Pets') renderPets();
   if (screen === 'Farming') renderFarming();
   if (screen === 'Armory') renderArmory();
+  if (screen === 'Research Hub') renderResearchHub();
   if (screen === 'Generator') renderGenerator();
   if (screen === 'Upgrades') renderUpgrades();
   if (screen === 'Journal') renderJournal();
@@ -561,6 +575,7 @@ function questAccessKey(quests = questJournal(progress)) {
 
 function activeWaypoint() {
   if (screen || storyDialog?.open) return null;
+  if (researchWaypoint) return researchWaypoint;
   if (smithWaypoint) return ARMORY_BLACKSMITH;
   if (!guidePreferences().waypoints) return null;
   const step = activeGuideStep();
@@ -675,9 +690,9 @@ function openStoryDialogue(post) {
 }
 
 function compatibleOnlineProgress(next) {
-  if (next.armory && next.crystalBuffs && next.favoriteFarmAreas) return next;
+  if (next.armory && next.crystalBuffs && next.favoriteFarmAreas && next.researchHub) return next;
   return { ...next, armory: next.armory ?? createArmory(), crystalBuffs: next.crystalBuffs ?? restoreCrystalBuffs(),
-    favoriteFarmAreas: next.favoriteFarmAreas ?? [] };
+    favoriteFarmAreas: next.favoriteFarmAreas ?? [], researchHub: next.researchHub ?? restoreResearchHub() };
 }
 
 function commit(next, farmingEvents, { alreadySaved = false } = {}) {
@@ -761,7 +776,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-2');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-3');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -824,7 +839,7 @@ function reportAction(event, action, { quiet, automatic }) {
   } else if (event.type === 'fuse') {
     if (prefs.reveal.animations && !prefs.graphics.reducedMotion) world?.showBurst({ kind: 'hatch', variant: event.pet.variant });
     sound.play('fusion');
-    showFeedback('Fused ' + describePet(event.pet), { pet: event.pet });
+    showFeedback('Fused ' + describePet(event.pet) + (event.researchCrystals ? ` · +${event.researchCrystals} Crystal` : ''), { pet: event.pet });
   } else if (event.type === 'expedition-travel') {
     arriveAtExpedition(event.areaId, event.position);
   } else if (event.type === 'landmark-surveyed') {
@@ -871,6 +886,9 @@ function reportAction(event, action, { quiet, automatic }) {
     showFeedback(event.message || 'Collected ' + describePet(event.pet), { pet: event.pet });
   } else if (event.type === 'season-visited' || event.type === 'season-accepted') {
     showFeedback(event.message);
+  } else if (event.type.startsWith('research-hub-') && event.type !== 'research-hub-talked') {
+    if (event.type !== 'research-hub-accepted') sound.play('upgrade');
+    showFeedback(event.message || (event.type === 'research-hub-accepted' ? 'Quest accepted.' : 'Reward received.'));
   }
 }
 
@@ -1060,6 +1078,11 @@ function renderExpedition() {
   current.append(el('span', '', 'Current location'), el('strong', '', location?.label || 'Sunstep Meadow'));
   if (location) current.append(button('Return to Sunstep Meadow', () => void travelTo('meadow'), { disabled: !worldReady }));
   area.append(current, button('Dimension Atlas', openAtlas, { label: 'Open Dimension Atlas', primary: true }));
+  const outpost = section(RESEARCH_REALM.label, RESEARCH_REALM.description);
+  const outpostOpen = canEnterBiome(progress, RESEARCH_REALM.id);
+  outpost.append(statLine(outpostOpen ? 'Unlocked · Giant nursery and endgame merchant' : unlockRequirement(RESEARCH_REALM)),
+    row(button('Travel to ' + RESEARCH_REALM.label, () => void travelTo(RESEARCH_REALM.id), { disabled: !worldReady || !outpostOpen || location?.id === RESEARCH_REALM.id }),
+      button('Researchers and merchants', () => { selectedNpc = ''; openScreen('Research Hub'); })));
   const sets = new Map(expeditionCollections(progress).map(collection => [collection.id, collection]));
   for (const biome of EXPEDITION_BIOMES) {
     const open = canEnterBiome(progress, biome.id);
@@ -1074,7 +1097,7 @@ function renderExpedition() {
       button('Travel to ' + biome.label, () => void travelTo(biome.id), { primary: open, disabled: !worldReady || !open || location?.id === biome.id }));
     area.append(card);
   }
-  panel.append(area, expeditionScoreSection());
+  panel.append(area, outpost, expeditionScoreSection());
 }
 
 function expeditionScoreSection(showSets = false) {
@@ -1108,8 +1131,8 @@ function arriveAtExpedition(areaId, position) {
   const destination = biomesById.get(areaId);
   const label = destination?.label || 'Sunstep Meadow';
   crankActive = false;
-  if (overworldIds.has(areaId) || specialRealmIds.has(areaId) && destination?.eggId) {
-    eggView = overworldIds.has(areaId) ? 'overworld' : 'special';
+  if (overworldIds.has(areaId) || specialRealmIds.has(areaId) && destination?.eggId || areaId === RESEARCH_REALM.id) {
+    eggView = areaId === RESEARCH_REALM.id ? 'giant' : overworldIds.has(areaId) ? 'overworld' : 'special';
     activeEgg = destination.eggId;
   }
   stopAuto('Traveled to ' + label);
@@ -1157,7 +1180,10 @@ function renderHatch() {
   }, { pressed: eggView === 'bestiary' }), button('Special family eggs', () => {
     eggView = 'special';
     refreshPanel({ resetScroll: true });
-  }, { pressed: eggView === 'special' }));
+  }, { pressed: eggView === 'special' }), button('Giant eggs', () => {
+    eggView = 'giant';
+    refreshPanel({ resetScroll: true });
+  }, { pressed: eggView === 'giant' }));
   modes.setAttribute('role', 'group');
   modes.setAttribute('aria-label', 'Egg groups');
   area.append(stats, modes);
@@ -1176,8 +1202,9 @@ function renderHatch() {
   const visibleEggs = EGGS.filter(egg => {
     if (eggView === 'bestiary') return egg.bestiary && egg.habitatId === eggHabitat;
     if (eggView === 'overworld') return overworldIds.has(egg.biomeId);
-    if (eggView === 'special') return specialRealmIds.has(egg.biomeId);
-    return !egg.bestiary && !overworldIds.has(egg.biomeId) && !specialRealmIds.has(egg.biomeId);
+    if (eggView === 'giant') return egg.giantExclusive;
+    if (eggView === 'special') return !egg.giantExclusive && specialRealmIds.has(egg.biomeId);
+    return !egg.bestiary && !egg.giantExclusive && !overworldIds.has(egg.biomeId) && !specialRealmIds.has(egg.biomeId);
   });
   const orderedEggs = selected?.biomeId && visibleEggs.includes(selected) ?
     [selected, ...visibleEggs.filter(egg => egg !== selected)] : visibleEggs;
@@ -1193,6 +1220,7 @@ function renderHatch() {
     const head = el('div', 'pv-card-head');
     head.append(eggArt, name);
     card.append(head, el('p', 'pv-summary', egg.description));
+    if (egg.giantExclusive) card.append(statLine('Guaranteed Giant · Hatch at the outpost nursery'));
     const biome = biomesById.get(egg.biomeId);
     if (biome && !canEnterBiome(progress, biome.id)) {
       card.append(statLine(biome.label + ' · ' + unlockRequirement(biome)));
@@ -1553,6 +1581,11 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
     metric(dimensions, 'Attack rate', format(stats.attackRate) + ' hits/s');
     metric(dimensions, 'Travel speed', format(stats.moveSpeed) + ' m/s');
     metric(dimensions, 'Attack reach', format(stats.attackRange) + ' m');
+    const form = petForm(variant);
+    const trait = metalTrait(form, specimen ? progress.upgrades : undefined);
+    if (trait) metric(dimensions, trait.trait, traitDescription(trait));
+    const pulse = giantPulse(form, specimen ? progress.upgrades : undefined);
+    if (pulse) metric(dimensions, 'Giant Resonance', `+${percent.format(pulse)} damage on every fourth landed crystal hit`);
     if (specimen) {
       const equippedGear = equipmentBonuses(progress, specimen);
       if (equippedGear.gold) metric(dimensions, 'Gold from earned breaks', '+' + percent.format(equippedGear.gold));
@@ -1595,7 +1628,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   world?.update({ renderSuspended: true });
   setAppearance();
   refreshWardrobe();
-  void import('./pet-studio.js?v=20261203-2').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261203-3').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
@@ -1770,7 +1803,8 @@ function renderPets() {
     petView = view;
     if (view === 'Collection') noteGuideAction('collection');
     refreshPanel();
-  }, { pressed: petView === view })), button('Pet Armory', () => openScreen('Armory'))));
+  }, { pressed: petView === view })), button('Pet Armory', () => openScreen('Armory')),
+    button('Giant Index', () => openJournal('Giant Index')), button('Metallic Index', () => openJournal('Metallic Index'))));
   if (petView === 'Fusion') {
     renderFusion(area);
     panel.append(area);
@@ -1839,6 +1873,10 @@ function renderPets() {
   if (inventory) {
     filters.append(select('Variant', filterVariant, [['', 'All variants'], ...VARIANTS.map(item => [item.id, item.name])], value => {
       filterVariant = value;
+      filterChanged();
+    }), select('Companion traits', inventoryTraitFilter, [['', 'Any trait'], ['giant', 'Giant Resonance'],
+      ['metal', 'Metallic material'], ['equipped', 'Equipped'], ['protected', 'Protected']], value => {
+      inventoryTraitFilter = value;
       filterChanged();
     }), select('Sort pets', prefs.inventory.sort,
       [['power', 'Farming strength'], ['rarity', 'Rarity'], ['generation', 'Generation'], ['variant', 'Variant'], ['name', 'Name'], ['recent', 'Recently obtained']], value => {
@@ -1919,6 +1957,10 @@ function matchingOwnedPets(matches) {
   const sort = prefs.inventory.sort;
   const matching = [];
   for (const pet of progress.inventory) {
+    if (inventoryTraitFilter === 'giant' && petForm(pet.variant).size !== 'giant' ||
+        inventoryTraitFilter === 'metal' && !metalTrait(petForm(pet.variant)) ||
+        inventoryTraitFilter === 'equipped' && !progress.equipped.includes(pet.id) ||
+        inventoryTraitFilter === 'protected' && !pet.locked && !pet.favorite) continue;
     const entry = journalSpeciesById.get(pet.speciesId);
     const availableEntry = pet.nickname && entry ? { ...entry, search: `${entry.search} ${pet.nickname.toLowerCase()}` } : entry;
     if (availableEntry && matches(availableEntry) && (!filterVariant || pet.variant === filterVariant)) {
@@ -1966,14 +2008,20 @@ function matchingCollection(matches, gallery, discovered, variantDiscoveries, ow
 function renderFusion(area) {
   const choices = fusionOptions(progress);
   area.append(el('p', 'pv-summary', 'Fuse three eligible duplicates. Equipped, locked and favorited companions are protected.'));
+  if (fusionScholarReward(progress)) area.append(statLine('Fusion Scholarship · earn 1 Crystal per successful fusion.'));
   for (const plan of choices) {
     const card = el('article', 'pv-card');
+    const before = petCombatStats(plan.consumed[0], progress);
+    const after = petCombatStats(plan.result, progress);
+    const preview = `${format(before.damage)} → ${format(after.damage)} damage/hit · ${format(before.attackRate)} → ${format(after.attackRate)} hits/s`;
     card.append(el('h3', '', describePet(plan.result)), el('p', 'pv-summary',
       plan.consumed.map(pet => describePet(pet) + ' #' + pet.id.replace('pet-', '')).join(' · ')),
+    statLine(preview),
     button('Review fusion', () => {
       const dialog = el('dialog', 'pv-dialog');
       dialog.append(el('h2', '', 'Fuse into ' + describePet(plan.result) + '?'),
         el('p', 'pv-summary', 'These companions will be consumed.'),
+        statLine(preview),
         ...plan.consumed.map(pet => el('p', 'pv-summary', describePet(pet) + ' #' + pet.id.replace('pet-', ''))),
         row(button('Cancel', () => dialog.close()), button('Confirm fusion', () => {
           dialog.close();
@@ -2094,6 +2142,56 @@ function renderArmory() {
   panel.append(area, presets);
 }
 
+const researchUi = { el, section, row, button, statLine, select, format, percent, petPortrait };
+
+function openResearch(group) {
+  researchView = group;
+  upgradeView = 'Research';
+  openScreen('Upgrades');
+}
+
+function openResearchNpc(id, talk = false) {
+  selectedNpc = id;
+  if (talk) {
+    researchWaypoint = null;
+    void act({ type: 'research-hub', npcId: id, step: 'talk' });
+  }
+  openScreen('Research Hub');
+}
+
+async function routeToResearchNpc(npc) {
+  const location = biomeAt(world?.getPosition())?.id || 'meadow';
+  if (location !== npc.areaId && !await travelTo(npc.areaId)) return;
+  researchWaypoint = { ...npc, areaId: npc.areaId === 'meadow' ? undefined : npc.areaId, label: npc.name + ' · ' + npc.label };
+  closeMenu();
+}
+
+function renderResearchHub() {
+  nextResearchRefresh = null;
+  const directory = button('All researchers and merchants', () => { selectedNpc = ''; refreshPanel({ resetScroll: true }); });
+  const npc = researchNpcsById.get(selectedNpc);
+  if (!npc) {
+    panel.append(renderResearchDirectory(researchUi, { introduced: progress.researchHub?.introduced, onSelect: openResearchNpc }));
+    return;
+  }
+  panel.append(directory);
+  const view = researchNpcView(progress, npc.id, { now: currentSeasonTime(), level: progression(progress).level,
+    speciesById, metrics: collectionMetrics(progress), position: world?.getPosition() });
+  if (!view) return;
+  if (view.resetAt > currentSeasonTime()) nextResearchRefresh = view.resetAt;
+  const shortcuts = {
+    'giant-pet-researcher': [['Giant Index', () => openJournal('Giant Index')], ['Giant Research', () => openResearch('Giant')]],
+    'metallic-specialist': [['Metallic Index', () => openJournal('Metallic Index')], ['Metallic Research', () => openResearch('Metallic')]],
+    'pet-fusion-scientist': [['Fusion', () => { petView = 'Fusion'; openScreen('Pets'); }]],
+    'upgrade-merchant': [['Workshop upgrades', () => { upgradeView = 'All'; openScreen('Upgrades'); }]],
+    'endgame-merchant': [['Giant Nursery', () => { eggView = 'giant'; openScreen('Hatch'); }]],
+    'collection-master': [['Collection', () => { petView = 'Collection'; openScreen('Pets'); }], ['Milestones', () => openJournal('Milestones')]]
+  }[npc.id] || [];
+  panel.append(renderResearchNpc(researchUi, { view, speciesById, upgradesById, shortcuts, nextRefresh: nextResearchRefresh,
+    canRoute: worldReady && canEnterBiome(progress, npc.areaId), onRoute: () => void routeToResearchNpc(npc),
+    onAction: (step, id) => void act({ type: 'research-hub', npcId: npc.id, step, id }) }));
+}
+
 function metric(list, label, value = '') {
   const item = el('div');
   const total = el('dd', '', value);
@@ -2193,8 +2291,10 @@ function renderUpgrades() {
       card.append(statLine(`Next rank · ${next.speed} energy/s · ${next.capacity / 1000} stored · ${next.threshold / 1000} per charge`));
     }
     const discoveryCount = upgrade.family ? researchDiscoveries(progress, upgrade.family) : 0;
+    const variantLock = variantResearchLock(progress, upgrade, speciesById);
     if (upgrade.group) {
-      const display = value => upgrade.research === 'crystal' ? crystalResearchPreview(upgrade.id, value) : researchBonus(upgrade, value);
+      const display = value => ['material', 'giant-resonance'].includes(upgrade.research) ? variantResearchPreview(upgrade, value) :
+        upgrade.research === 'crystal' ? crystalResearchPreview(upgrade.id, value) : researchBonus(upgrade, value);
       card.append(statLine('Current bonus ' + display(rank)));
       if (cost !== undefined) card.append(statLine('Next rank ' + display(rank + 1)));
     }
@@ -2203,6 +2303,7 @@ function renderUpgrades() {
     else if (facts.level < upgrade.level) card.append(statLine('Unlocks at Level ' + upgrade.level));
     else if (upgrade.rebirths > facts.rebirths) card.append(statLine('Unlocks after rebirth'));
     else if (armoryUpgradeLock(progress, upgrade)) card.append(statLine(armoryUpgradeLock(progress, upgrade)));
+    else if (variantLock) card.append(statLine(variantLock));
     else if (upgrade.family && discoveryCount < upgrade.discoveries) {
       card.append(statLine('Discover ' + upgrade.discoveries + ' ' + upgrade.group.toLowerCase() +
         ' companions (' + discoveryCount + '/' + upgrade.discoveries + ')'));
@@ -2230,13 +2331,15 @@ function currentSeasonTime() {
 function refreshSeasonMuseum() {
   if (screen === 'Journal' && journalView === 'Seasonal Museum' &&
       seasonalAccess !== seasonKey(progress, currentSeasonTime())) refreshPanel();
+  if (screen === 'Research Hub' && nextResearchRefresh && currentSeasonTime() >= nextResearchRefresh) refreshPanel();
 }
 
 function renderJournal() {
   const scores = collectionMetrics(progress);
   const area = section('Meadow journal', format(scores.collectionScore) + ' collection points · Generation ' + scores.generation);
-  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards', 'Seasonal Museum'].map(view =>
+  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards', 'Seasonal Museum', 'Giant Index', 'Metallic Index'].map(view =>
     button(view, () => openJournal(view), { pressed: view === journalView }))));
+  area.append(button('Researchers and merchants', () => { selectedNpc = ''; openScreen('Research Hub'); }));
   panel.append(area);
   if (journalView === 'Quests') {
     const quests = questJournal(progress);
@@ -2251,6 +2354,29 @@ function renderJournal() {
   }
   else if (journalView === 'Rebirth Cave') renderRebirth();
   else if (journalView === 'Leaderboards') renderRanks(scores);
+  else if (journalView === 'Giant Index' || journalView === 'Metallic Index') {
+    const giant = journalView === 'Giant Index';
+    const filter = giant ? giantIndexFilter : metalIndexTier;
+    const known = new Set(progress.variantDiscoveries);
+    const npcId = giant ? 'giant-pet-researcher' : 'metallic-specialist';
+    panel.append(...renderVariantIndex(researchUi, {
+      progress, index: discoveryIndex(progress, speciesById), active: journalView, filter, speciesById, variantById,
+      giantPets: GIANT_PETS, variantsFor: id => VARIANTS.filter(form => known.has(id + ':' + form.id)),
+      odds: hatchOdds(progress, EGGS[0].id).variants,
+      achievements: achievementStatus(progress).filter(item => (giant ? ['giant-index-five', 'giant-resonance-complete'] : ['metal-index-complete']).includes(item.id)),
+      onResearch: () => openResearch(giant ? 'Giant' : 'Metallic'), onTrack: () => openResearchNpc(npcId),
+      onVariant: () => openJournal(giant ? 'Metallic Index' : 'Giant Index'), onClaim: achievementId => void act({ type: 'claim', achievementId }),
+      onFilter(value) {
+        if (giant) giantIndexFilter = value;
+        else metalIndexTier = value;
+        refreshPanel();
+      },
+      onInspect(pet, variants) {
+        const owned = progress.inventory.find(item => item.speciesId === pet.id && variants.includes(item.variant));
+        inspectPet(pet, variants, owned?.variant || variants[0], owned);
+      }
+    }));
+  }
   else if (journalView === 'Seasonal Museum') {
     const now = currentSeasonTime();
     seasonalAccess = seasonKey(progress, now);
@@ -2569,7 +2695,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-2');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-3');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2622,7 +2748,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-2');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-3');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -3122,7 +3248,8 @@ function tickFarming() {
   if (next !== progress) {
     commit(next, events);
     refreshSeasonMuseum();
-    if (rewards.events.length || screen === 'Journal' && journalView === 'Quests') refreshRewardsPanel();
+    if (rewards.events.length || screen === 'Journal' && journalView === 'Quests' ||
+      screen === 'Research Hub' && events.some(event => event.type === 'break' && event.ownerId === 'solo')) refreshRewardsPanel();
   }
   else {
     updateActivity();
@@ -3132,7 +3259,7 @@ function tickFarming() {
 }
 
 function refreshRewardsPanel() {
-  if (screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
+  if (screen === 'Research Hub' || screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
       (screen === 'Atlas' && atlasAccess !== atlasAccessKey()) ||
       (screen === 'Journal' && journalView === 'Quests' && questLogAccess !== questAccessKey())) refreshPanel();
 }
@@ -3177,7 +3304,8 @@ const online = createOnlineClient({
     if (event.type === 'trade') {
       showFeedback('Trade complete. Your new pets are in the journal.');
       refreshPanel();
-    } else if (event.type === 'collect' || screen === 'Journal' && journalView === 'Quests') refreshRewardsPanel();
+    } else if (event.type === 'collect' || screen === 'Journal' && journalView === 'Quests' ||
+      screen === 'Research Hub' && event.type === 'crystal-break') refreshRewardsPanel();
   },
   onTrade(next) {
     trade = next;
@@ -3317,7 +3445,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261203-2');
+    const { mountWorld } = await import('./world.js?v=20261203-3');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -3328,6 +3456,7 @@ async function startWorld() {
       },
       onInteract(id) {
         if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
+        else if (researchNpcsById.has(id)) openResearchNpc(id, true);
         else if (id === ARMORY_BLACKSMITH.id) { smithWaypoint = false; openScreen('Armory'); }
         else if (Object.hasOwn(WINTER_QUEST_SITES, id)) void act({ type: 'seasonVisit', siteId: id });
         else if (Object.hasOwn(SPECIAL_RESEARCH_SITES, id)) {
@@ -3347,7 +3476,8 @@ async function startWorld() {
           const egg = eggsById.get(id);
           if (egg) {
             activeEgg = id;
-            if (specialRealmIds.has(egg.biomeId)) eggView = 'special';
+            if (egg.giantExclusive) eggView = 'giant';
+            else if (specialRealmIds.has(egg.biomeId)) eggView = 'special';
             else if (overworldIds.has(egg.biomeId)) eggView = 'overworld';
             else if (eggView === 'bestiary' && egg.biomeId) eggHabitat = egg.biomeId;
             else eggView = 'classic';

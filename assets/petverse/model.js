@@ -1,11 +1,11 @@
 import { canEnterBiome, EXPEDITION_BIOMES, expeditionEggAt, OVERWORLD_BIOMES, OVERWORLD_SURVEYS, PERMANENT_BIOMES, REGION_SURVEYS,
-  TRAVEL_BIOMES, WORLD_EXTENT } from './biomes.js?v=20261203-2';
-import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261203-2';
+  TRAVEL_BIOMES, WORLD_EXTENT } from './biomes.js?v=20261203-3';
+import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt } from './farming.js?v=20261203-3';
 import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, GENERATOR_UPGRADES,
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261202-7';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
 import { OVERWORLD_EGGS, OVERWORLD_HABITATS, OVERWORLD_PETS } from './overworld-pets.js?v=20261202-1';
-import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261203-2';
+import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261203-3';
 import { petForm, VARIANTS } from './pet-forms.js?v=20261202-7';
 import { combatResearch, FAMILY_RESEARCH } from './family-research.js?v=20261202-7';
 import { SEASONAL_PETS, SPECIAL_EGGS, SPECIAL_PETS } from './special-families.js?v=20261203-2';
@@ -13,6 +13,9 @@ import { applySeasonAction, restoreSeasons, SEASON_ACTIONS } from './seasonal.js
 import { applyArmoryAction, ARMORY_ACTIONS, ARMORY_UPGRADES, armoryFormDamage, armoryUpgradeLock, equipmentBonuses,
   removePetLoadouts, restoreArmory } from './armory.js?v=20261203-2';
 import { activateCrystalBuff, CRYSTAL_RESEARCH, crystalMagnetBonuses, restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
+import { GIANT_EGGS, GIANT_PETS } from './giant-pets.js?v=20261203-3';
+import { applyResearchHubAction, fusionScholarReward, restoreResearchHub } from './research-hub.js?v=20261203-3';
+import { discoveryIndex, giantPulse, metalTrait, VARIANT_RESEARCH, variantResearchLock } from './variant-research.js?v=20261203-3';
 
 export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES, VARIANTS };
 
@@ -80,7 +83,7 @@ const relicPets = frozenCatalog([
     description: 'Three inquisitive heads share a single low-slung body armored with sea-green basalt.' }
 ].map(pet => ({ ...pet, generation: 3, biomeId: 'cinderbloom', eggId: relicEggId })));
 
-export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS, ...OVERWORLD_PETS, ...relicPets, ...SPECIAL_PETS, ...SEASONAL_PETS]);
+export const PETS = Object.freeze([...classicPets, ...BESTIARY_PETS, ...OVERWORLD_PETS, ...relicPets, ...SPECIAL_PETS, ...SEASONAL_PETS, ...GIANT_PETS]);
 
 export const GENERATIONS = frozenCatalog([
   { id: 1, name: 'Meadow', rebirths: 0, description: 'Collect woodland and shoreline companions from Sunstep Meadow and Glasswater Coast.' },
@@ -117,7 +120,8 @@ export const EGGS = frozenCatalog([
     biomeId: 'cinderbloom', generation: 3, level: 7, color: '#f89468', cost: 1750, pool: weightedPool(relicPets, [6500, 3500]) },
   ...BESTIARY_EGGS,
   ...OVERWORLD_EGGS,
-  ...SPECIAL_EGGS
+  ...SPECIAL_EGGS,
+  ...GIANT_EGGS
 ].map(egg => ({ generation: 1, ...egg })));
 
 export const NODES = frozenCatalog([
@@ -161,7 +165,8 @@ const upgradeData = [
   ...GENERATOR_UPGRADES,
   ...FAMILY_RESEARCH,
   ...ARMORY_UPGRADES,
-  ...CRYSTAL_RESEARCH
+  ...CRYSTAL_RESEARCH,
+  ...VARIANT_RESEARCH
 ];
 
 export const UPGRADES = frozenCatalog(upgradeData.map(upgrade => ({
@@ -220,6 +225,12 @@ export const ACHIEVEMENTS = frozenCatalog([
   { id: 'first-shiny', name: 'A Little Brighter', description: 'Discover a Shiny companion.', source: 'shiny', target: 1, reward: 2, points: 30 },
   { id: 'first-titanium', name: 'A Giant Among Pets', description: 'Discover a Titanium companion.', source: 'titanium', target: 1, reward: 5, points: 90 },
   { id: 'first-giant', name: 'Skyline Companion', description: 'Discover a Giant companion.', source: 'giant', target: 1, reward: 5, points: 120 },
+  { id: 'giant-index-five', name: 'Footprints on the Ridge', description: 'Register five distinct Giant species in the Giant Index.',
+    source: 'giantSpecies', target: 5, reward: 9, points: 100 },
+  { id: 'giant-resonance-complete', name: 'Keepers of Aetherwatch', description: 'Discover every species in the Giant Resonance collection.',
+    source: 'giantExclusives', target: GIANT_PETS.length, reward: 16, points: 200 },
+  { id: 'metal-index-complete', name: 'Every Colour of Metal', description: 'Register a companion in every Metallic Index tier.',
+    source: 'metallicTiers', target: 6, reward: 12, points: 155 },
   { id: 'first-crystal', name: 'The First Fracture', description: 'Have your pets break a crystal.', source: 'crystalsDestroyed', target: 1, reward: 1, points: 10 },
   { id: 'crystal-century', name: 'Steady Work', description: 'Have your pets break a hundred crystals.', source: 'crystalsDestroyed', target: 100, reward: 3, points: 45 },
   { id: 'crystal-master', name: 'Master of the Fields', description: 'Have your pets break ten thousand crystals.', source: 'crystalsDestroyed', target: 10_000, reward: 12, points: 280 },
@@ -312,9 +323,10 @@ function cleanNickname(value) {
 function cleanPet(value) {
   if (!value || !petSerial(value.id) || !petById.has(value.speciesId) || !variantById.has(value.variant)) return null;
   const obtainedAt = timestamp(value.obtainedAt);
+  const variant = petById.get(value.speciesId).giantExclusive && petForm(value.variant).size !== 'giant' ? 'giant' : value.variant;
   const origin = seasonOrigin(value.speciesId, obtainedAt, value.seasonOrigin);
   const nickname = cleanNickname(value.nickname);
-  return { id: value.id, speciesId: value.speciesId, variant: value.variant,
+  return { id: value.id, speciesId: value.speciesId, variant,
     favorite: value.favorite === true, locked: value.locked === true, obtainedAt,
     ...(nickname && { nickname }),
     ...(origin && { seasonOrigin: origin }) };
@@ -340,6 +352,7 @@ export function createProgress() {
     farming: farmSettings({}),
     favoriteFarmAreas: [],
     armory: restoreArmory(),
+    researchHub: restoreResearchHub(),
     crystalBuffs: restoreCrystalBuffs(),
     assignedFarmAreas: [],
     generator: createGeneratorProgress(),
@@ -397,21 +410,25 @@ export function petCombatStats(pet, progress) {
   const heavy = form.material === 'titanium' || form.size === 'giant';
   const research = combatResearch(upgrades, species.family, form.size === 'giant');
   const gear = equipmentBonuses(progress, pet);
+  const trait = metalTrait(form, upgrades);
   const baseDamage = Math.round(species.power * 2.5 * role.damage);
   const damage = Math.round(baseDamage * form.damageMultiplier * (1 + (upgrades.petDamage || 0) * .18) * research.damage *
     armoryFormDamage(progress, pet) * (1 + gear.damage));
-  const attackRate = Number((rate * role.rate * (1 + (upgrades.attackRate || 0) * .12) * (heavy ? .8 : 1) * research.rate * (1 + gear.rate)).toFixed(2));
+  const attackRate = Number((rate * role.rate * (1 + (upgrades.attackRate || 0) * .12) * (heavy ? .8 : 1) * research.rate *
+    (1 + gear.rate) * (1 + (trait?.effect === 'rate' ? trait.bonus : 0))).toFixed(2));
   const moveSpeed = Number(((speed * role.speed * (heavy ? .82 : 1) + (upgrades.petSpeed || 0) * .8) * research.speed * (1 + gear.speed)).toFixed(2));
   const ranged = /dragon|drake|wyrm|wyvern|serpent|leviathan|phoenix|griffin|hydra/.test(species.shape);
   const airborne = /bird|owl|moth|bee|tern|toucan|manta|wing/.test(species.shape);
-  const attackRange = Number(((ranged ? 1.95 : airborne ? 1.35 : .78) +
-    (heavy ? .50 : species.combatRole === 'scout' ? .10 : 0)).toFixed(2));
+  const defaultRange = (ranged ? 1.95 : airborne ? 1.35 : .78) + (heavy ? .50 : species.combatRole === 'scout' ? .10 : 0);
+  const attackRange = Number(((species.attackRange ?? defaultRange) + (trait?.effect === 'reach' ? trait.bonus : 0)).toFixed(2));
   // Compare pets over small, medium and advanced crystals so damage upgrades
   // still matter when multiple forms can already break the small ones in one hit.
   const healthSamples = [100, 500, 2500, 25_000];
   const attackCount = healthSamples.reduce((hits, health) => hits + Math.ceil(health / damage), 0);
-  const cycleSeconds = attackCount / attackRate + 3 * (5 - attackRange) / moveSpeed;
-  return { damage, attackRate, moveSpeed, attackRange, farmingPower: 28100 / cycleSeconds };
+  const pulse = giantPulse(form, upgrades);
+  const cycleSeconds = attackCount / (attackRate * (1 + pulse / 4)) + 3 * (5 - attackRange) / moveSpeed;
+  return { damage, attackRate, moveSpeed, attackRange, farmingPower: 28100 / cycleSeconds, giantPulse: pulse,
+    ...(trait && ['crystalForce', 'fractureForce', 'alloyForce'].includes(trait.effect) && { [trait.effect]: trait.bonus }) };
 }
 
 export function progression(progress) {
@@ -500,7 +517,7 @@ function scoreCollection(progress) {
       + (pet.seasonMonth ? 5 * (progress.upgrades.seasonalCollection || 0) : 0);
     discoveryPoints += points;
     const region = regionFor(pet);
-    if (!pet.family && !pet.seasonMonth && !oldOverworldBiomes.has(pet.biomeId)) originalSpecies++;
+    if (!pet.family && !pet.seasonMonth && !pet.giantExclusive && !oldOverworldBiomes.has(pet.biomeId)) originalSpecies++;
     if (pet.bestiary) {
       bestiarySpecies++;
       eggDiscoveries.set(pet.eggId, (eggDiscoveries.get(pet.eggId) || 0) + 1);
@@ -586,10 +603,12 @@ function trackedMetrics(progress) {
   const { metrics } = scoreCollection(progress);
   const { generation, rebirths, teamDamageRate } = progression(progress);
   const generator = progress.generator || createGeneratorProgress();
+  const index = discoveryIndex(progress, petById);
   const fieldGuides = Object.fromEntries(PERMANENT_BIOMES.map(realm =>
     [realm.id + 'Guide', Math.min(3, metrics[realm.id + 'Species'] || 0) + Number(progress.surveyed?.includes(realm.survey?.id))]));
   return { ...metrics,
     eggsHatched: stats.eggsHatched, resourcesCollected: stats.resourcesCollected, rebirths, generation,
+    giantSpecies: index.giants.size, giantExclusives: index.exclusive.size, metallicTiers: index.materialTiers,
     goldEarned: stats.goldEarned || 0, crystalsDestroyed: stats.crystalsDestroyed || 0,
     specialCrystalsDestroyed: stats.specialCrystalsDestroyed || 0, fusions: stats.fusions || 0,
     assignedAreas: stats.assignedAreas || 0, crankGold: stats.crankGold || 0, teamDamageRate,
@@ -664,6 +683,7 @@ export function restoreProgress(value, { now = Date.now() } = {}) {
   const progress = createProgress();
   progress.story = restoreStory(value.story);
   progress.seasonal = restoreSeasons(value.seasonal);
+  progress.researchHub = restoreResearchHub(value.researchHub);
   if (Array.isArray(value.surveyed)) {
     progress.surveyed = REGION_SURVEYS.filter(item => value.surveyed.includes(item.id)).map(item => item.id);
   }
@@ -696,6 +716,7 @@ export function restoreProgress(value, { now = Date.now() } = {}) {
       if (typeof key !== 'string' || key.length > 80) continue;
       const [id, variant, trailing] = key.split(':');
       if (!trailing && petById.has(id) && variantById.has(variant) && key === `${id}:${variant}`) {
+        if (petById.get(id).giantExclusive && petForm(variant).size !== 'giant') continue;
         discovered.add(id);
         discoveryKeys.add(key);
       }
@@ -713,7 +734,7 @@ export function restoreProgress(value, { now = Date.now() } = {}) {
     progress.assignedFarmAreas = [...new Set(value.assignedFarmAreas.slice(0, 50).filter(areaId => canFarmArea(progress, areaId)))];
   }
   progress.stats.assignedAreas = progress.assignedFarmAreas.length;
-  progress.generator = restoreGeneratorProgress(value.generator, EGGS);
+  progress.generator = restoreGeneratorProgress(value.generator, EGGS.filter(egg => !egg.giantExclusive));
   if (Array.isArray(value.achievements)) {
     progress.achievements = [...new Set(value.achievements.slice(0, ACHIEVEMENTS.length).filter(id => achievementById.has(id)))];
   }
@@ -823,7 +844,8 @@ export function hatchPlan(progress, eggId, { mode = 'manual', now = Date.now(), 
   let code;
   if (!egg) code = 'unknown-egg';
   else if (limits.generation < egg.generation) code = 'generation-locked';
-  else if (limits.level < egg.level || (egg.biomeId && !canEnterBiome(progress, egg.biomeId))) code = 'egg-locked';
+  else if (limits.level < egg.level || (egg.biomeId && !canEnterBiome(progress, egg.biomeId)) ||
+    mode === 'generator' && egg.giantExclusive) code = 'egg-locked';
   else if (mode === 'auto' && !progress.upgrades.autoHatch) code = 'auto-hatch-locked';
   else if (capacity < 1) code = 'inventory-full';
   else if (!affordable) code = 'insufficient-sunbeams';
@@ -835,7 +857,7 @@ export function hatchPlan(progress, eggId, { mode = 'manual', now = Date.now(), 
 
 export function generatorEggs(progress) {
   const { level, generation } = progression(progress);
-  return EGGS.filter(egg => level >= egg.level && generation >= egg.generation &&
+  return EGGS.filter(egg => !egg.giantExclusive && level >= egg.level && generation >= egg.generation &&
     (!egg.special || canEnterBiome(progress, egg.biomeId)));
 }
 
@@ -847,7 +869,8 @@ export function hatchOdds(progress, eggId) {
   const boosted = (records, applies, multiplier) => records.map(record => applies(record)
     ? { ...record, weight: Math.round(record.weight * multiplier) } : record);
   const pool = speciesRank ? boosted(egg.pool, record => scarceRarities.has(petById.get(record.speciesId).rarity), 1 + speciesRank * .15) : egg.pool;
-  const variants = variantRank ? boosted(VARIANTS, record => record.id !== 'normal', 1 + variantRank * .20) : VARIANTS;
+  const variants = egg.giantExclusive ? [variantById.get('giant')] :
+    variantRank ? boosted(VARIANTS, record => record.id !== 'normal', 1 + variantRank * .20) : VARIANTS;
   const weights = new Map();
   for (const entry of pool) {
     const rarity = petById.get(entry.speciesId).rarity;
@@ -996,7 +1019,9 @@ export function awardCrystalBreak(progress, { crystalId, areaId, petId, gold, cr
   const magnet = magnetStats(progress, buffsPaused);
   const contributor = progress.equipped.includes(petId) && progress.inventory.find(pet => pet.id === petId);
   const gearGold = contributor ? equipmentBonuses(progress, contributor).gold : 0;
-  const sunbeams = Math.round((gold + (progress.upgrades.harvest || 0) * 2) * magnet.efficiency * (1 + gearGold));
+  const trait = contributor && metalTrait(petForm(contributor.variant), progress.upgrades);
+  const metalGold = trait?.effect === 'gold' ? trait.bonus : 0;
+  const sunbeams = Math.round((gold + (progress.upgrades.harvest || 0) * 2) * magnet.efficiency * (1 + gearGold + metalGold));
   const drop = { id: stack?.id || `drop-${serial}`, kind: 'crystal-gold', nodeId: site.id, crystalId: site.id, areaId: site.areaId,
     x: site.x, z: site.z, sunbeams: addNumber(stack?.sunbeams || 0, sunbeams), crystals: addNumber(stack?.crystals || 0, crystals),
     count: addNumber(stack?.count || 0, 1), readyAt: stack?.readyAt ?? timestamp(now) + Math.ceil(3000 / magnet.speed),
@@ -1088,6 +1113,8 @@ function buyUpgrade(progress, id) {
   if (progression(progress).level < upgrade.level) return failure(progress, 'upgrade-locked');
   const armoryLock = armoryUpgradeLock(progress, upgrade);
   if (armoryLock) return { progress, event: { type: 'error', code: 'armory-upgrade-locked', message: armoryLock } };
+  const researchLock = variantResearchLock(progress, upgrade, petById);
+  if (researchLock) return { progress, event: { type: 'error', code: 'variant-research-locked', message: researchLock } };
   if (upgrade.family && researchDiscoveries(progress, upgrade.family) < upgrade.discoveries) {
     return failure(progress, 'upgrade-discovery-locked');
   }
@@ -1096,7 +1123,7 @@ function buyUpgrade(progress, id) {
   next.wallet[upgrade.currency] -= cost;
   next.upgrades[id] = rank + 1;
   if (next.settings.autoEquip && (['teamSize', 'petDamage', 'attackRate', 'petSpeed'].includes(id) ||
-      ['damage', 'rate', 'speed'].includes(upgrade.effect))) equipBest(next);
+      ['damage', 'rate', 'speed'].includes(upgrade.effect) || upgrade.research === 'material' || upgrade.research === 'giant-resonance')) equipBest(next);
   return { progress: next, event: { type: 'upgrade', id, rank: next.upgrades[id], spent: cost, currency: upgrade.currency } };
 }
 
@@ -1179,9 +1206,11 @@ function fuse(progress, action, now) {
   const originalPet = plan.consumed.filter(pet => pet.seasonOrigin)
     .sort((a, b) => a.seasonOrigin.year - b.seasonOrigin.year || a.seasonOrigin.month - b.seasonOrigin.month)[0];
   const { pet } = receivePet(next, plan.result.speciesId, plan.result.variant, now, originalPet?.seasonOrigin);
+  const researchCrystals = fusionScholarReward(progress);
+  next.wallet.crystals = addNumber(next.wallet.crystals, researchCrystals);
   next.stats.fusions = addNumber(next.stats.fusions || 0, 1);
   if (next.settings.autoEquip) equipBest(next);
-  return { progress: next, event: { type: 'fuse', pet, consumed: plan.petIds } };
+  return { progress: next, event: { type: 'fuse', pet, consumed: plan.petIds, ...(researchCrystals && { researchCrystals }) } };
 }
 
 function farmAction(progress, action, position) {
@@ -1217,6 +1246,17 @@ function generatorHatch(progress, action, now, position, random) {
 }
 
 export function applyAction(progress, action, { now = Date.now(), random = Math.random, position, cranking = false, buffsPaused = false } = {}) {
+  if (action?.type === 'research-hub') {
+    return applyResearchHubAction(progress, action, { position, now: timestamp(now), level: progression(progress).level,
+      speciesById: petById, metrics: collectionMetrics(progress),
+      canReceivePet: state => state.inventory.length < storageCapacity(state.upgrades) && state.nextPetId <= maxPetSerial,
+      receivePet(state, speciesId, variant, at) {
+        const result = receivePet(state, speciesId, variant, at);
+        if (state.settings.autoEquip) equipBest(state);
+        return result;
+      }
+    });
+  }
   if (ARMORY_ACTIONS.includes(action?.type)) {
     const result = applyArmoryAction(progress, action, { level: progression(progress).level, speciesById: petById, position });
     if (result.progress !== progress && result.progress.settings.autoEquip &&

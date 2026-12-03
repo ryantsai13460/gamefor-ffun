@@ -1,9 +1,10 @@
 import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, PERMANENT_BIOMES, TRAVEL_BIOMES,
-  WORLD_EXTENT } from './biomes.js?v=20261203-2';
+  WORLD_EXTENT } from './biomes.js?v=20261203-3';
 import { PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
 import { WINTER_BIOME, WINTER_CRYSTAL_OFFSETS, WINTER_OBSTACLES } from './winter-biome.js?v=20261202-7';
 import { petForm } from './pet-forms.js?v=20261202-7';
 import { gearForPet } from './armory.js';
+import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?v=20261203-3';
 import { BLACKSMITH_OBSTACLES, ETERNAL_CRYSTAL_BIOME, ETERNAL_CRYSTAL_OBSTACLES, ETERNAL_CRYSTAL_SITES } from './realm16.js';
 import { crystalResearchLuck, crystalRespawnMultiplier, crystalRewardMultiplier,
   crystalStrikeMultiplier } from './crystal-research.js';
@@ -172,6 +173,10 @@ const sitesByArea = {
       (tier === 1 && index === 5 && extraRealmFamilies[id]) || realmFamilies[id][tier].id])])),
   [ETERNAL_CRYSTAL_BIOME.id]: ETERNAL_CRYSTAL_SITES.map(({ x, z, family }) =>
     [ETERNAL_CRYSTAL_BIOME.x + x, ETERNAL_CRYSTAL_BIOME.z + z, family]),
+  [RESEARCH_REALM.id]: [
+    [-10.9, 1.6, 'ancient-crystal'], [10.4, 2.6, 'chromatic-crystal'],
+    [-7.1, -10.2, 'celestial-crystal'], [8.4, -11.3, 'titanium-crystal']
+  ].map(([x, z, family]) => [RESEARCH_REALM.x + x, RESEARCH_REALM.z + z, family]),
   [WINTER_BIOME.id]: WINTER_CRYSTAL_OFFSETS.map(([dx, dz, tier]) =>
     [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, winterFamilies[tier].id])
 };
@@ -209,7 +214,7 @@ export const FARM_OBSTACLES = Object.freeze([
   ]),
   ...WINTER_OBSTACLES.map(([dx, dz, radius]) => [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, radius]),
   ...Object.values(SPECIAL_RESEARCH_SITES).map(({ x, z }) => [x, z, .64]),
-  ...WORKSHOP_OBSTACLES, ...CAVE_OBSTACLES, ...ETERNAL_CRYSTAL_OBSTACLES, ...BLACKSMITH_OBSTACLES
+  ...WORKSHOP_OBSTACLES, ...CAVE_OBSTACLES, ...ETERNAL_CRYSTAL_OBSTACLES, ...BLACKSMITH_OBSTACLES, ...RESEARCH_SCENERY_COLLIDERS
 ].map(([x, z, radius]) => Object.freeze({ x, z, radius })));
 
 const WORLD_SPAN = WORLD_EXTENT;
@@ -224,6 +229,8 @@ const ROUTE_CACHE_SIZE = 96;
 const ANGLE_STEP = Math.PI / 6;
 const DEFAULT_ATTACK_RANGE = .65;
 const RESPAWN_RECHECK_MS = 500;
+const GIANT_PULSE_INTERVAL = 4;
+const GIANT_PULSE_LIMIT = .8;
 const defaultStats = () => ({ damage: 10, attackRate: 1.2, moveSpeed: 6.4, attackRange: DEFAULT_ATTACK_RANGE });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const bounded = ({ x, z }) => isExpeditionLand(x, z);
@@ -315,7 +322,8 @@ function navigator(obstacles) {
           }
         }
       }
-      grids.set(margin, { open, links: new Int16Array(GRID_SIZE).fill(-1), paths: new Map() });
+      grids.set(margin, { open, links: new Int16Array(GRID_SIZE).fill(-1), paths: new Map(),
+        source: new Int32Array(GRID_SIZE), queue: new Int32Array(GRID_SIZE) });
     }
     return grids.get(margin);
   }
@@ -363,8 +371,8 @@ function navigator(obstacles) {
     const map = grid(margin);
     const routeId = start * GRID_SIZE + finish;
     if (map.paths.has(routeId)) return map.paths.get(routeId);
-    const source = new Int32Array(GRID_SIZE).fill(-1);
-    const queue = new Int32Array(GRID_SIZE);
+    const { source, queue } = map;
+    source.fill(-1);
     let head = 0;
     let tail = 1;
     source[start] = start;
@@ -469,23 +477,54 @@ function attackRadius(pet, crystal) {
 }
 
 function travelSeconds(pet, crystal) {
-  return Math.max(0, gap(pet, crystal.site) - attackRadius(pet, crystal)) / Math.max(.1, pet.combat.moveSpeed);
+  let distance = Math.max(0, gap(pet, crystal.site) - attackRadius(pet, crystal));
+  const path = pet.crystal === crystal && pet.goal === pet.attackGoal && pet.waypoints;
+  if (path?.length) {
+    distance = gap(pet, path[0]);
+    for (let index = 1; index < path.length; index++) distance += gap(path[index - 1], path[index]);
+  }
+  return distance / Math.max(.1, pet.combat.moveSpeed);
 }
 
-const strikeDamage = (pet, crystal) => Math.max(1,
-  Math.floor(pet.combat.damage * crystalStrikeMultiplier(pet.context.owner.progress, crystal.spec)));
+function strikeDamage(pet, crystal) {
+  const { size, material } = crystal.spec;
+  const traits = pet.combat;
+  let materialDamage = 0;
+  if (crystal.specialTier > 0 || size === 'Giant' || size === 'Colossal') materialDamage += traits.crystalForce || 0;
+  if (crystal.health <= crystal.maxHealth * .4) materialDamage += traits.fractureForce || 0;
+  if (material === 'chrome' || material === 'titanium' || material === 'mechanical') materialDamage += traits.alloyForce || 0;
+  return Math.max(1, Math.floor(traits.damage * (1 + materialDamage) *
+    crystalStrikeMultiplier(pet.context.owner.progress, crystal.spec)));
+}
+const attackInterval = pet => 1000 / Math.max(.05, pet.combat.attackRate);
+const attackWindup = pet => Math.min(180, attackInterval(pet) / 5);
+const pulseFraction = pet => pet.isGiant && Number.isFinite(pet.combat.giantPulse)
+  ? Math.min(GIANT_PULSE_LIMIT, Math.max(0, pet.combat.giantPulse)) : 0;
+const pulseDamage = (pet, baseDamage) => Math.floor(baseDamage * pulseFraction(pet));
 
-function soonCovered(crystal, pet, group) {
-  const arrival = Math.max(.3, travelSeconds(pet, crystal) + .16);
+function firstStrikeAt(pet, crystal, now, deadlines) {
+  const aimed = pet.crystal === crystal && pet.aimedCrystal === crystal;
+  const travel = aimed ? 0 : travelSeconds(pet, crystal) * 1000 + attackWindup(pet);
+  return Math.max(now + travel, deadlines.get(pet.runtimeId) || 0);
+}
+
+function soonCovered(crystal, pet, group, now, deadlines) {
+  const deadline = firstStrikeAt(pet, crystal, now, deadlines);
   let reserved = 0;
   for (const other of group) {
     if (other === pet) continue;
-    const attacking = other.state === 'attack' && other.crystal === crystal;
-    const time = arrival - (attacking ? 0 : travelSeconds(other, crystal) + .16);
-    if (time >= 0) reserved += strikeDamage(other, crystal) *
-      (attacking ? Math.max(1, Math.ceil(time * other.combat.attackRate)) : 1);
+    const first = firstStrikeAt(other, crystal, now, deadlines);
+    // Let an established attacker finish if a new arrival would save less than half a strike.
+    const reserveUntil = other.aimedCrystal === crystal && pet.crystal !== crystal
+      ? deadline + attackInterval(pet) / 2 : deadline;
+    if (first > reserveUntil || first === reserveUntil && other.runtimeId >= pet.runtimeId) continue;
+    const hits = 1 + Math.floor((reserveUntil - first) / attackInterval(other));
+    const damage = strikeDamage(other, crystal);
+    reserved += hits * damage + Math.floor((hits + (other.pulseCharge || 0)) / GIANT_PULSE_INTERVAL) *
+      pulseDamage(other, damage);
+    if (reserved >= crystal.health) return true;
   }
-  return reserved >= crystal.health;
+  return false;
 }
 
 function targetMetric(policy, pet, crystal, occupants) {
@@ -499,17 +538,6 @@ function targetMetric(policy, pet, crystal, occupants) {
     strikeDamage(pet, crystal) * pet.combat.attackRate);
   const clearSeconds = crystal.health / Math.max(1, team);
   return travelSeconds(pet, crystal) + occupants.length * 1.45 + Math.log1p(clearSeconds) * .85;
-}
-
-function compareTargets(policy, pet, occupied, preferSpecial) {
-  return (left, right) => {
-    const leftGroup = occupied.get(left.site.id) || [];
-    const rightGroup = occupied.get(right.site.id) || [];
-    return Number(soonCovered(left, pet, leftGroup)) - Number(soonCovered(right, pet, rightGroup)) ||
-      (preferSpecial ? right.specialTier - left.specialTier : 0) ||
-      targetMetric(policy, pet, left, leftGroup) - targetMetric(policy, pet, right, rightGroup) ||
-      left.site.id.localeCompare(right.site.id);
-  };
 }
 
 export function createFarmingWorld({ stats = defaultStats, random = Math.random, obstacles = FARM_OBSTACLES } = {}) {
@@ -546,45 +574,63 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         routeBudget--;
         pet.waypoints = nav.route(pet, goal, pet.margin);
         if (!pet.waypoints && pet.crystal && goal === pet.attackGoal) {
-          pet.lastBlocked = pet.crystal.site.id;
-          pet.blockedUntil = now + 1800;
+          const id = pet.crystal.site.id;
+          let blocked = pet.blockedGoals.get(id);
+          if (!blocked || blocked.until <= now) blocked = { until: now + 2300, angles: new Set() };
+          blocked.angles.add(pet.attackGoal.angle);
+          pet.blockedGoals.set(id, blocked);
           pet.crystal = null;
           pet.aimedCrystal = null;
         }
       }
       pet.retryAt = now + 900;
     }
-    const next = pet.waypoints?.[0];
-    if (!next) return false;
-    const dx = next.x - pet.x;
-    const dz = next.z - pet.z;
-    const travel = Math.hypot(dx, dz);
-    if (travel > .001) {
-      const speed = Math.max(.1, pet.combat.moveSpeed);
-      const ratio = Math.min(1, speed * dt / travel);
-      pet.x += dx * ratio;
-      pet.z += dz * ratio;
-      pet.heading = Math.atan2(dx, dz);
+    if (!pet.waypoints) return false;
+    let allowance = Math.max(.1, pet.combat.moveSpeed) * dt;
+    while (allowance > 0 && pet.waypoints.length) {
+      const next = pet.waypoints[0];
+      const dx = next.x - pet.x;
+      const dz = next.z - pet.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > .001) {
+        const ratio = Math.min(1, allowance / distance);
+        pet.x += dx * ratio;
+        pet.z += dz * ratio;
+        pet.heading = Math.atan2(dx, dz);
+      }
+      if (distance > allowance) break;
+      allowance -= distance;
+      pet.waypoints.shift();
     }
-    if (gap(pet, next) < .06) pet.waypoints.shift();
     return gap(pet, goal) < .08;
   }
 
-  function assignTarget(pet, crystal, occupied) {
+  function assignTarget(pet, crystal, occupied, now) {
     const { site } = crystal;
     const angle = Math.atan2(pet.z - site.z, pet.x - site.x);
     const radius = attackRadius(pet, crystal);
+    const blocked = pet.blockedGoals.get(site.id);
+    if (blocked?.until <= now) pet.blockedGoals.delete(site.id);
+    let goal;
     for (let attempt = 0; attempt < 12; attempt++) {
       const offset = Math.ceil(attempt / 2) * (attempt % 2 ? 1 : -1) * ANGLE_STEP;
-      const goal = { x: site.x + Math.cos(angle + offset) * radius, z: site.z + Math.sin(angle + offset) * radius };
-      if (!nav.segmentOpen(goal, goal, pet.margin) || !nav.segmentOpen(goal, site, 0)) continue;
-      if (occupied.some(other => gap(other.attackGoal, goal) < other.margin + pet.margin + .18)) continue;
-      pet.crystal = crystal;
-      pet.attackGoal = goal;
-      occupied.push(pet);
-      return true;
+      const bearing = angle + offset;
+      const slot = ((Math.round(bearing / ANGLE_STEP) % 12) + 12) % 12;
+      if (blocked?.until > now && blocked.angles.has(slot)) continue;
+      const candidate = { x: site.x + Math.cos(bearing) * radius, z: site.z + Math.sin(bearing) * radius, angle: slot };
+      if (!nav.segmentOpen(candidate, candidate, pet.margin) || !nav.segmentOpen(candidate, site, 0)) continue;
+      if (occupied.some(other => gap(other.attackGoal, candidate) < other.margin + pet.margin + .18)) continue;
+      goal ||= candidate;
+      if (nav.segmentOpen(pet, candidate, pet.margin)) {
+        goal = candidate;
+        break;
+      }
     }
-    return false;
+    if (!goal) return false;
+    pet.crystal = crystal;
+    pet.attackGoal = goal;
+    occupied.push(pet);
+    return true;
   }
 
   function eligible(crystal, context) {
@@ -618,7 +664,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
           const spawn = nav.freePoint(fieldLand === ownerLand ? owner.position : fixed, margin);
           if (!spawn) continue;
           pet = { x: spawn.x, z: spawn.z, heading: owner.position.heading || 0, id: spec.id, ownerId: owner.id,
-            runtimeId: id, state: 'wait', retryAt: 0 };
+            runtimeId: id, state: 'wait', retryAt: 0, blockedGoals: new Map() };
           pets.set(id, pet);
         }
         const combat = stats(spec, owner.progress);
@@ -631,6 +677,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         pet.spec = spec;
         pet.context = context;
         pet.combat = combat;
+        pet.isGiant = size === 'giant';
+        if (!pulseFraction(pet)) pet.pulseCharge = 0;
       }
     }
     for (const id of pets.keys()) if (!present.has(id)) pets.delete(id);
@@ -642,6 +690,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
 
   function chooseTargets(now) {
     const occupied = new Map();
+    const covered = (crystal, pet, group) => soonCovered(crystal, pet, group, now, attackReadyAt);
     for (const pet of pets.values()) {
       const crystal = pet.crystal;
       if (!crystal) continue;
@@ -658,18 +707,24 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       const { settings, area } = pet.context;
       if (!settings.enabled) continue;
       const prior = pet.crystal;
-      const overbooked = prior && pet.state !== 'attack' && soonCovered(prior, pet, occupied.get(prior.site.id));
+      const overbooked = prior && pet.state !== 'attack' && covered(prior, pet, occupied.get(prior.site.id));
       const hunt = settings.preferSpecial || settings.policy === 'special';
       if (prior && !overbooked && !hunt) continue;
-      const options = crystalsByArea.get(area.id).filter(crystal => eligible(crystal, pet.context) &&
-        (pet.lastBlocked !== crystal.site.id || now >= pet.blockedUntil) &&
-        crystal !== prior && (!prior || overbooked || crystal.specialTier > prior.specialTier) &&
-        (occupied.get(crystal.site.id)?.length || 0) < crystal.slots)
-        .sort(compareTargets(settings.policy, pet, occupied, settings.preferSpecial));
-      for (const crystal of options) {
+      const options = [];
+      for (const crystal of crystalsByArea.get(area.id)) {
+        if (!eligible(crystal, pet.context) || crystal === prior ||
+            prior && !overbooked && crystal.specialTier <= prior.specialTier) continue;
         const group = occupied.get(crystal.site.id) || [];
-        if (overbooked && soonCovered(crystal, pet, group)) continue;
-        if (!assignTarget(pet, crystal, group)) continue;
+        if (group.length >= crystal.slots) continue;
+        const overkill = Number(covered(crystal, pet, group));
+        if (overbooked && overkill) continue;
+        options.push({ crystal, group, overkill, specialTier: settings.preferSpecial ? crystal.specialTier : 0,
+          score: targetMetric(settings.policy, pet, crystal, group) });
+      }
+      options.sort((left, right) => left.overkill - right.overkill || right.specialTier - left.specialTier ||
+        left.score - right.score || left.crystal.site.id.localeCompare(right.crystal.site.id));
+      for (const { crystal, group } of options) {
+        if (!assignTarget(pet, crystal, group, now)) continue;
         if (prior) occupied.set(prior.site.id, occupied.get(prior.site.id).filter(member => member !== pet));
         occupied.set(crystal.site.id, group);
         break;
@@ -679,23 +734,31 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
   }
 
   function damageCrystal(pet, crystal, now, scheduledAt, owners, award, events) {
-    const damage = Math.min(crystal.health, strikeDamage(pet, crystal));
-    const interval = 1000 / Math.max(.05, pet.combat.attackRate);
+    const strike = strikeDamage(pet, crystal);
+    const pulse = pulseFraction(pet) && (pet.pulseCharge || 0) + 1 === GIANT_PULSE_INTERVAL ? pulseDamage(pet, strike) : 0;
+    const damage = Math.min(crystal.health, strike + pulse);
+    const interval = attackInterval(pet);
     attackReadyAt.set(pet.runtimeId, Math.max(scheduledAt, now - Math.min(MAX_TICK_SECONDS * 1000, interval * .4)) + interval);
-    const priorDamage = crystal.contributions.get(pet.ownerId) || 0;
+    const contribution = crystal.contributions.get(pet.ownerId) || { total: 0, pets: new Map() };
+    const priorPetDamage = contribution.pets.get(pet.id) || 0;
     let applied = damage;
     let ownerId;
     let rewardedGold = 0;
     if (damage === crystal.health) {
-      const totals = new Map(crystal.contributions).set(pet.ownerId, priorDamage + damage);
-      const candidates = [...totals].sort(([first, firstScore], [second, secondScore]) =>
+      const totals = Array.from(crystal.contributions, ([id, other]) => [id, other.total])
+        .filter(([id]) => id !== pet.ownerId);
+      totals.push([pet.ownerId, contribution.total + damage]);
+      totals.sort(([first, firstScore], [second, secondScore]) => secondScore - firstScore || first.localeCompare(second));
+      ownerId = totals[0][0];
+      const winningPets = new Map((ownerId === pet.ownerId ? contribution : crystal.contributions.get(ownerId)).pets);
+      if (ownerId === pet.ownerId) winningPets.set(pet.id, priorPetDamage + damage);
+      const [winningPet] = [...winningPets].sort(([first, firstScore], [second, secondScore]) =>
         secondScore - firstScore || first.localeCompare(second));
-      ownerId = candidates[0][0];
       const { progress } = owners.get(ownerId);
       rewardedGold = crystalValue(crystal.gold * crystalRewardMultiplier(progress, crystal.spec, crystal.specialTier));
       const reward = { crystalId: crystal.site.id, areaId: crystal.site.areaId, x: crystal.site.x, z: crystal.site.z,
         gold: rewardedGold, crystals: crystal.crystals, specialTier: crystal.specialTier, now };
-      if (ownerId === pet.ownerId) reward.petId = pet.id;
+      reward.petId = winningPet[0];
       try {
         if (award(ownerId, reward) === false) applied = damage - 1;
       } catch {
@@ -704,8 +767,12 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     }
     if (!applied) return;
     crystal.health -= applied;
-    crystal.contributions.set(pet.ownerId, priorDamage + applied);
-    emit(events, 'damage', crystal, { damage: applied, ownerId: pet.ownerId, petId: pet.id });
+    contribution.total += applied;
+    contribution.pets.set(pet.id, priorPetDamage + applied);
+    crystal.contributions.set(pet.ownerId, contribution);
+    if (pulseFraction(pet)) pet.pulseCharge = ((pet.pulseCharge || 0) + 1) % GIANT_PULSE_INTERVAL;
+    emit(events, 'damage', crystal, { damage: applied, ownerId: pet.ownerId, petId: pet.id,
+      ...(pulse && applied > strike ? { ability: 'giant-pulse' } : {}) });
     if (crystal.health > 0) return;
     const { progress } = owners.get(ownerId);
     crystal.luck = Math.max(0, Math.min(5, progress.upgrades?.specialCrystalLuck || 0));
@@ -785,7 +852,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       pet.state = 'attack';
       if (pet.aimedCrystal !== crystal) {
         pet.aimedCrystal = crystal;
-        const windup = Math.min(180, 200 / Math.max(.05, pet.combat.attackRate));
+        const windup = attackWindup(pet);
         attackReadyAt.set(pet.runtimeId, Math.max(now + windup, attackReadyAt.get(pet.runtimeId) || 0));
         continue;
       }

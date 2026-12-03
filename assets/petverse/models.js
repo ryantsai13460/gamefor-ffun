@@ -1,12 +1,14 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animatePetGear, drawPetGear } from './armor-art.js?v=20261203-2';
+import { animatePetGear, drawPetGear } from './armor-art.js?v=20261203-3';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
 import { animateFeatured, featuredModels } from './featured-companions.js?v=20261203-1';
-import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261203-2';
-import { creatureSurface } from './creature-surfaces.js?v=20261203-2';
-import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261203-2';
+import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261203-3';
+import { animateGiantCreature, giantModels } from './giant-pet-art.js?v=20261203-3';
+import { creatureSurface } from './creature-surfaces.js?v=20261203-3';
+import { animateMetalSeal, makeMetalSeal, metallicCoatColor } from './metallic-finish.js?v=20261203-3';
+import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261203-3';
 import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261203-1';
 import { animateHydra, makeHydra } from './hydra-model.js?v=20261203-1';
 import { createExplorer } from './explorer-model.js?v=20261202-5';
@@ -14,12 +16,12 @@ import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261203
 import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261203-1';
 import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261203-1';
 import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261203-1';
-import { landModels } from './remaster-land.js?v=20261203-2';
-import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261203-2';
-import { animateRemasterFlight, flightRemasterModels } from './remaster-flight.js?v=20261203-2';
-import { animateGroundCreature, groundModels } from './remaster-ground.js?v=20261203-2';
-import { animateRemasterRig } from './remaster-rig.js?v=20261203-2';
-export { companionStrikePose } from './companion-strikes.js?v=20261203-2';
+import { landModels } from './remaster-land.js?v=20261203-3';
+import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261203-3';
+import { animateRemasterFlight, flightRemasterModels } from './remaster-flight.js?v=20261203-3';
+import { animateGroundCreature, groundModels } from './remaster-ground.js?v=20261203-3';
+import { animateRemasterRig } from './remaster-rig.js?v=20261203-3';
+export { companionStrikePose } from './companion-strikes.js?v=20261203-3';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', chrome: '#d8f1fc', 'shiny-chrome': '#e3d9ff',
@@ -243,6 +245,7 @@ export function animateCompanion(pet, time, { activity = 0, working = false, str
   const kit = modelKits.get(pet);
   if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
   animatePetGear(pet, time, { activity, strikeAge, reducedMotion });
+  animateMetalSeal(pet.userData.aura, time, pet.userData.facePhase, activity, strikeAge, reducedMotion);
   if (kit && pet.userData.chrome) animateChromeSparkle(pet, kit, time, chromeSparkles && !reducedMotion);
 }
 
@@ -749,17 +752,19 @@ export function createPet(spec, variant, kit, items = []) {
   const giant = variant === 'giant' || variant === 'giant-titanium';
   const reflective = titanium || chrome || variant === 'metallic' || variant === 'gold';
   const obsidian = variant === 'obsidian';
-  if (chrome) hue.lerp(new THREE.Color(variant === 'shiny-chrome' ? '#f1e9fd' : '#f2f7ff'), .965);
-  else if (special && variant !== 'giant') hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
-    titanium || obsidian ? .82 : variant === 'shiny' ? .36 : .65);
+  if (!metallicCoatColor(hue, variant) && special && variant !== 'giant') {
+    hue.lerp(new THREE.Color(special), variant === 'shiny' ? .36 : .65);
+  }
   const shiny = variant === 'shiny' ? shinyPalettes[spec.id] : null;
   if (shiny) hue.set(shiny[0]);
   else if (variant === 'shiny' && !spec.family && !spec.seasonMonth) {
     const colorStep = String(spec.id).length % 5;
     hue.set(spec.color || '#76c491').offsetHSL(.12 + colorStep * .074, .12, .055);
   }
-  const accent = titanium ? steel('#b8cbd0', true) : chrome ? steel('#dcf1ff', true, true) :
-    variant === 'gold' ? steel('#ffe49a', true) : shiny?.[1] || spec.accent || '#fff1cc';
+  const mineralColors = { diamond: '#b0f4ff', obsidian: '#79509b' };
+  const accent = titanium ? steel('#a5bdda', true) : chrome ? steel('#dcf1ff', true, true) :
+    variant === 'gold' ? steel('#ffd672', true) : mineralColors[variant] ? paint(mineralColors[variant], .14, .21, 'polished') :
+      shiny?.[1] || spec.accent || '#fff1cc';
   const polished = variant === 'diamond' || obsidian;
   const base = reflective || polished ? steel(hue, !titanium && !obsidian, chrome) :
     paint(hue, variant === 'shiny' ? .18 : special ? .065 : 0, 0, 'soft');
@@ -771,7 +776,8 @@ export function createPet(spec, variant, kit, items = []) {
   const bestiary = spec.bestiary && Object.hasOwn(bestiaryModels, spec.shape) ? bestiaryModels[spec.shape] : null;
   const overworld = Object.hasOwn(overworldModels, spec.shape) ? overworldModels[spec.shape] : null;
   const sculpt = overworld || bestiary || legacy;
-  const dedicated = signatureRigs.get(spec.id);
+  const giantModel = Object.hasOwn(giantModels, spec.id) ? giantModels[spec.id] : null;
+  const dedicated = signatureRigs.get(spec.id) || (giantModel && { model: giantModel, animate: animateGiantCreature });
   const specialFamily = !dedicated && Boolean(spec.family || spec.seasonMonth);
   const remastered = !dedicated && !specialFamily ? remasterRigs.get(spec.shape) : null;
   const featured = dedicated || (specialFamily ? {
@@ -796,30 +802,31 @@ export function createPet(spec, variant, kit, items = []) {
   if (anatomy !== pet) Object.assign(pet.userData, anatomy.userData);
   pet.userData.facePhase = [...String(spec.id || spec.shape || '')].reduce((phase, character) =>
     phase + character.charCodeAt(0), 0) % 47 / 10;
-  if (specialFamily) animateSpecialCreature(details, 0, pet.userData.facePhase, { reducedMotion: true });
-  if (remastered) {
-    pet.userData.remastered = true;
+  if (specialFamily || remastered || giantModel) {
     featured.animate(details, 0, pet.userData.facePhase, { reducedMotion: true });
   }
+  if (remastered) pet.userData.remastered = true;
   if (overworld && !featured) {
     const style = overworldMotionStyles[details.motion] || overworldMotionStyles.walk;
     anatomy.position.y = style.lift;
     pet.userData.overworldMotion = { body: anatomy, style };
   }
 
-  if (special) {
+  if (special && !giantModel) {
     const glow = titanium ? '#7be4ca' : special;
-    const aura = mesh(pet, 'ring', paint(glow, titanium ? .19 : .27, .1), 0, .20, 0, .84, .84, .84, [Math.PI / 2, 0, 0]);
+    const aura = makeMetalSeal(kit, pet, variant, glow) ||
+      mesh(pet, 'ring', paint(glow, .27, .1), 0, .20, 0, .84, .84, .84, [Math.PI / 2, 0, 0]);
     pet.userData.aura = aura;
     if (variant === 'mythic') aura.userData.bloom = true;
-    const armor = details && !remastered && !specialFamily ? new THREE.Group() : pet;
+    const sculptedForm = specialFamily || remastered;
+    const armor = details && !sculptedForm ? new THREE.Group() : pet;
     if (armor !== pet) {
       armor.position.set(0, details.y - .77 * details.scale, details.z + .20 * details.scale);
       armor.scale.setScalar(details.scale);
       (featured ? details.body : anatomy).add(armor);
     }
     const body = (shape, material, x, y, z, w, h, d, rotation) => mesh(armor, shape, material, x, y, z, w, h, d, rotation);
-    if (specialFamily || remastered) {
+    if (sculptedForm) {
       // The coat and silhouette are already built for each form.
       aura.visible = !details.flight && details.kind !== 'butterfly';
     } else if (titanium) {

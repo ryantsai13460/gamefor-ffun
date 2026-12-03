@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { specialPalette } from './special-family-surfaces.js?v=20261203-2';
-import { strikeMotion } from './companion-strikes.js?v=20261203-2';
-import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261203-2';
+import { specialPalette } from './special-family-surfaces.js?v=20261203-3';
+import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-3';
+import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261203-3';
 
 const sides = [-1, 1];
 const tau = 2 * Math.PI;
@@ -782,7 +782,7 @@ export function makeSpecialCreature(kit, group, spec, variant, base) {
     legs: [], wings: [], feathers: [], necks: [], spine: [],
     arms: [], gears: [], plates: [], cores: [], orbits: [], wisps: [], lift: 0, handlesRootMotion: true,
     stride: kind === 'turtle' ? .25 : ['hare', 'fox', 'lynx'].includes(kind) ? .52 : .43,
-    gait: gaitForSpecies(spec), scale: 1, y: anatomy.height, z: 0,
+    gait: gaitForSpecies(spec), attack: companionAttackStyle(spec), scale: 1, y: anatomy.height, z: 0,
     heavy: ['giant', 'titanium', 'giant-titanium'].includes(variant)
   };
   if (swimmers.has(rawShape)) swimmer(kit, rig, kind, anatomy);
@@ -798,7 +798,8 @@ export function makeSpecialCreature(kit, group, spec, variant, base) {
 
 export function animateSpecialCreature(rig, time, phase, { activity = 0, working = false, strikeAge = Infinity,
   celebration = 0, reducedMotion = false, travel, turn = 0, state, greeting = 0, scale = 1, ground, dt, pace } = {}) {
-  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, rig.heavy ? .54 : .43);
+  const attack = rig.attack;
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, attack.duration + (rig.heavy ? .10 : 0));
   const move = reducedMotion ? 0 : clamp(activity, 0, 1);
   const cheer = reducedMotion ? 0 : clamp(celebration, 0, 1);
   const greet = reducedMotion ? 0 : clamp(greeting, 0, 1);
@@ -815,7 +816,7 @@ export function animateSpecialCreature(rig, time, phase, { activity = 0, working
   const flyer = takeoff.has(rig.kind) && !reducedMotion && !rest && !working;
   const flightTarget = hover ? Number(!rest || !rig.legs.length) : flyer ? Math.max(smoothstep(pace ?? move * 5, 3.6, 5.4), cheer * .52) : 0;
   const flying = rig.airAmount = !reducedMotion && Number.isFinite(dt) ? damp(rig.airAmount ?? Number(hover), flightTarget, 5.4, dt) : flightTarget;
-  const pitch = strike * (rig.spine.length ? -.18 : hover ? .15 : -.12);
+  const pitch = strike * attack.pitch;
   const bunch = Math.max(0, Math.sin(gait));
   const leap = rig.kind === 'hare' ? bunch * motion * .077 : !rig.legs.length && rig.kind === 'guardian' ? bunch * motion * .041 : 0;
   const grounded = (rest ? -.056 : -.042 * motion) + leap;
@@ -823,7 +824,7 @@ export function animateSpecialCreature(rig, time, phase, { activity = 0, working
   const happyHop = hover ? .08 : rig.heavy || rig.kind === 'kirin' || rig.kind === 'guardian' ? .036 : .12;
   const rise = lerp(grounded, airborne, flying) + cheer * happyHop + strike * (rig.legs.length && !working ? .065 : .02);
   rig.body.position.y = rig.lift + (reducedMotion ? (rest && !hover ? -.056 : 0) : rise);
-  rig.body.rotation.z = lean * lerp(.049, .077, flying) + .014 * move * Math.cos(gait) * (1 - flying);
+  rig.body.rotation.z = lean * lerp(.049, .077, flying) + .014 * move * Math.cos(gait) * (1 - flying) + strike * attack.lean * .59;
   rig.body.rotation.x = pitch + move * lerp(.009, .063, flying) + .027 * stretch - cheer * .12;
   rig.body.scale.y = 1 + (sway + stretch * 1.6) * .009;
   for (const { head, jaw, phase: headPhase, baseline } of rig.heads) {
@@ -839,7 +840,8 @@ export function animateSpecialCreature(rig, time, phase, { activity = 0, working
     const flick = reducedMotion ? 0 : Math.max(0, Math.sin(time * 1.76 + phase + side * .8)) ** 12 * .16;
     ear.rotation.z = -angled + side * (sway * .049 + flick + strike * .12 - greet * .10 - cheer * .08);
   }
-  const pawPose = { rig, activity: motion, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: flying };
+  const pawStrike = attack.kind === 'breath' || attack.kind === 'beam' ? 0 : strike * (attack.kind === 'swipe' ? 1 : .45);
+  const pawPose = { rig, activity: motion, strike: pawStrike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: flying };
   for (const leg of rig.legs) {
     if (reducedMotion && !rest) {
       leg.upper.rotation.x = 0;

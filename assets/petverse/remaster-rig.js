@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { strikeMotion } from './companion-strikes.js?v=20261203-2';
+import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-3';
 
 const { clamp, lerp, damp } = THREE.MathUtils;
 const tau = Math.PI * 2;
@@ -134,7 +134,8 @@ export function eye(kit, rig, head, { x, y, z, radius = .075, yaw = 0, iris = '#
 
 export function createRemasterRig(host, spec, { height = 0, scale = 1, stride = .5, kind = 'walk' } = {}) {
   const body = joint(host, 'Sculpted creature rig', 0, height);
-  const rig = { body, id: spec.id, kind, gait: gaitForSpecies(spec), height, y: height, z: 0, scale, stride, handlesRootMotion: true,
+  const rig = { body, id: spec.id, kind, gait: gaitForSpecies(spec), attack: companionAttackStyle(spec), height, y: height, z: 0,
+    scale, stride, handlesRootMotion: true,
     eyes: [], heads: [], paws: [], wings: [], sweeps: [], feelers: [] };
   host.userData.eyes = rig.eyes;
   return rig;
@@ -239,9 +240,10 @@ export function posePaw(paw, frame, { rig, activity, strike, rest, ground, bodyP
 export function animateRemasterRig(rig, time, phase = 0, { activity = 0, strikeAge = Infinity, reducedMotion = false,
   travel, turn = 0, state, celebration = 0, greeting = 0, scale = 1, ground, dt, pace } = {}) {
   const airborne = floating.has(rig.kind);
+  const attack = rig.attack;
   const active = reducedMotion ? 0 : clamp(activity, 0, 1);
   const weight = rig.heavy ? .72 : 1;
-  const strike = reducedMotion ? 0 : strikeMotion(strikeAge);
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, attack.duration + (rig.heavy ? .10 : 0));
   const lean = reducedMotion ? 0 : clamp(turn, -3, 3);
   const rest = restStates.has(state) && !airborne;
   const step = gaitFrame(rig, { time, activity: active, travel, turn: lean, pace, dt, state, scale, reducedMotion });
@@ -250,7 +252,7 @@ export function animateRemasterRig(rig, time, phase = 0, { activity = 0, strikeA
   const look = reducedMotion ? 0 : Math.sin(time * .55 + phase * 2) * (1 - active) ** 2;
   const stretch = reducedMotion || rest ? 0 : Math.max(0, Math.sin(time * .61 + phase)) ** 13 * (1 - active) ** 2;
   const hop = rig.kind === 'hop' ? Math.max(0, Math.sin(cycle * tau)) * .085 * active : 0;
-  const loft = airborne ? .025 * breath + strike * .09 : hop;
+  const loft = airborne ? .025 * breath + strike * attack.lift * weight : hop + (attack.kind === 'leap' ? strike * .14 * weight : 0);
   const crouch = airborne || rig.kind !== 'walk' ? 0 : active * lerp(.025, .07, step.run);
   const peak = reducedMotion ? 0 : celebration;
   const greet = reducedMotion ? 0 : greeting;
@@ -261,18 +263,19 @@ export function animateRemasterRig(rig, time, phase = 0, { activity = 0, strikeA
     damp(rig.body.position.y - rig.height - (rig.lastLift || 0), poseTarget, 10, dt) : poseTarget;
   rig.body.position.y = rig.height + bodyHeight + loft + jump;
   rig.lastLift = loft + jump;
-  rig.body.rotation.x = weight * (strike * (airborne ? .19 : -.11) - peak * .085 +
+  rig.body.rotation.x = weight * (strike * attack.pitch - peak * .085 +
     (rig.kind === 'hop' ? active * .04 * Math.sin(cycle * tau) : breath * .008) + stretch * .045);
   rig.body.rotation.z = weight * (.071 * lean + (airborne ? .035 * breath : .013 * active * Math.cos(cycle * tau)) +
-    (lightCreature ? .035 : .015) * greet);
+    (lightCreature ? .035 : .015) * greet + strike * attack.lean * .53);
   rig.body.scale.y = 1 + breath * .012;
   for (const model of rig.heads) {
     model.joint.rotation.x = (model.pitch || 0) - .12 * weight * strike - .09 * greet * weight - .12 * peak + breath * .027 - stretch * .088;
     model.joint.rotation.y = (model.yaw || 0) - lean * .12 + look * .12 + breath * (.06 - active * .04);
-    if (model.jaw) model.jaw.rotation.x = (model.jawRest || 0) + strike * .35 + peak * (lightCreature ? .12 : .045);
+    if (model.jaw) model.jaw.rotation.x = (model.jawRest || 0) + strike * (attack.kind === 'breath' ? .48 : .27) + peak * (lightCreature ? .12 : .045);
   }
   const gait = Math.max(THREE.MathUtils.smoothstep(active, .02, .47), Math.abs(lean) * .075);
-  const pawPose = { rig, activity: gait, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: bodyHeight + loft };
+  const pawStrike = attack.kind === 'breath' || attack.kind === 'beam' ? 0 : strike * (attack.kind === 'swipe' ? 1 : .45);
+  const pawPose = { rig, activity: gait, strike: pawStrike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: bodyHeight + loft };
   for (const paw of rig.paws) posePaw(paw, step, pawPose);
   for (const { base, tip, side = 1, rest = 0, amplitude = .4, axis = 'z', frequency = 11, tipRest = 0 } of rig.wings) {
     const beat = reducedMotion ? 0 : Math.sin(time * (frequency + active * 3) + phase) *

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from '../assets/petverse/vendor/three/three.module.min.js';
 import { PETS } from '../assets/petverse/model.js';
 import { animateCompanion, companionStrikePose, createModelKit, createPet, petScale } from '../assets/petverse/models.js';
 
@@ -68,6 +69,30 @@ test('Titanium and Giant attacks retain the species motion and add a larger grou
     animateCompanion(dragon, 2, { strikeAge: .18, attackEffects: false });
     assert.ok(dragon.userData.featuredRig.jaw.rotation.x > 0);
     assert.ok(dragon.userData.featuredRig.breath.every(piece => !piece.visible));
+  } finally {
+    kit.dispose();
+  }
+});
+
+test('Giant dragon breath and a mechanical beam originate at the animated jaw and core', () => {
+  const kit = createModelKit();
+  try {
+    const pose = { working: true, strikeAge: .01, strikeDistance: 8, strikeHeading: -.25 };
+    const dragon = createPet(speciesById.get('clover-dragon'), 'giant', kit);
+    dragon.position.set(5, 1, -7);
+    animateCompanion(dragon, 2, pose);
+    const breath = dragon.userData.strikeEffect;
+    const jaw = dragon.userData.featuredRig.jaw;
+    const muzzle = breath.group.worldToLocal(jaw.getWorldPosition(new THREE.Vector3()));
+    assert.ok(breath.shards[0].position.distanceTo(muzzle) < .24);
+
+    const mechanical = createPet(speciesById.get('clockwork-dragon'), 'giant-titanium', kit);
+    animateCompanion(mechanical, 2, pose);
+    const beam = mechanical.userData.strikeEffect;
+    const core = mechanical.userData.featuredRig.cores[0].core;
+    const center = beam.group.worldToLocal(core.getWorldPosition(new THREE.Vector3()));
+    const sourceHalf = new THREE.Vector3(0, beam.lance.scale.y * .5, 0).applyQuaternion(beam.lance.quaternion);
+    assert.ok(beam.lance.position.clone().sub(sourceHalf).distanceTo(center) < .33);
   } finally {
     kit.dispose();
   }

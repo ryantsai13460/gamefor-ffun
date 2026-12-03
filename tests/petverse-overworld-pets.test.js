@@ -10,7 +10,7 @@ test('four Overworld stations hatch twenty discoverable species with earned Gold
   assert.equal(OVERWORLD_PETS.length, 20);
   assert.equal(new Set(OVERWORLD_PETS.map(({ id }) => id)).size, 20);
   assert.equal(new Set(OVERWORLD_PETS.map(({ shape }) => shape)).size, 20);
-  assert.equal(PETS.filter(pet => !pet.special && !pet.seasonMonth).length - OVERWORLD_PETS.length, 502);
+  assert.equal(PETS.filter(pet => !pet.special && !pet.seasonMonth && !pet.giantExclusive).length - OVERWORLD_PETS.length, 502);
   const rarities = new Set(PET_RARITIES.map(({ id }) => id));
   for (const egg of OVERWORLD_EGGS) {
     const region = OVERWORLD_BIOMES.find(({ id }) => id === egg.biomeId);
