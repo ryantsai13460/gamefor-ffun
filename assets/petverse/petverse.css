@@ -71,6 +71,12 @@
   pointer-events: none;
 }
 
+.pv-top-hud, .pv-farming-hud { zoom: var(--pv-hud-scale, 1); }
+
+.pv-binding-grid .pv-field { margin: 0; }
+.pv-studio-wardrobe { margin-block: 14px 8px; }
+.pv-studio-wardrobe .pv-controls { justify-content: space-between; }
+
 .pv-header {
   display: flex;
   flex-wrap: wrap;
@@ -358,7 +364,7 @@
   z-index: 2;
   inset: auto auto 97px 10px;
   display: grid;
-  grid-template: ". up . jump" 43px "left down right jump" 43px / 43px 43px 43px auto;
+  grid-template: ". up jump sprint" 43px "left down right shoulder" 43px / 43px 43px 43px auto;
   gap: 5px;
   justify-items: center;
   align-items: end;
@@ -376,6 +382,16 @@
   background: #fffdf2ee;
   pointer-events: auto;
 }
+
+.petverse .pv-touch .pv-touch-sprint,
+.petverse .pv-touch .pv-touch-shoulder {
+  min-height: 43px;
+  background: #fffdf2ee;
+  pointer-events: auto;
+  touch-action: none;
+}
+.pv-touch-sprint { grid-area: sprint; }
+.pv-touch-shoulder { grid-area: shoulder; }
 
 .petverse .pv-touch-direction {
   width: 43px;
@@ -989,7 +1005,7 @@
   .petverse .pv-nav button { padding-inline: 3px; min-height: 43px; font-size: .72rem; }
   .pv-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .pv-touch {
-    grid-template: ". up jump" 43px "left down right" 43px / 43px 43px 43px;
+    grid-template: ". up jump sprint" 43px "left down right shoulder" 43px / 43px 43px 43px auto;
     inset-block-end: 140px;
   }
   .pv-touch .pv-jump { width: 43px; padding-inline: 3px; }
@@ -1012,6 +1028,12 @@
 .petverse[data-input-mode="mouse"] .pv-touch,
 .petverse[data-input-mode="keyboard"] .pv-touch { display: none; }
 .petverse[data-input-mode="touch"] .pv-touch { display: grid; }
+.pv-world :is([data-pet-variant="chrome"], [data-pet-variant="shiny-chrome"]) {
+  background: linear-gradient(164deg, #f2fbff 6%, #bfced9 44%, #a4b3c1 48%, #e4edf3 90%) !important;
+  border-color: #f0f8fd !important;
+  color: #192f40 !important;
+  box-shadow: 0 2px 9px #16283c50;
+}
 @media (any-pointer: coarse) and (any-hover: none) {
   .petverse:not([data-input-mode="keyboard"]) .pv-shift-lock { display: none; }
 }

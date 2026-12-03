@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { strikeMotion } from './companion-strikes.js?v=20261203-2';
 
 const { clamp, lerp, damp } = THREE.MathUtils;
 const tau = Math.PI * 2;
@@ -133,71 +134,146 @@ export function eye(kit, rig, head, { x, y, z, radius = .075, yaw = 0, iris = '#
 
 export function createRemasterRig(host, spec, { height = 0, scale = 1, stride = .5, kind = 'walk' } = {}) {
   const body = joint(host, 'Sculpted creature rig', 0, height);
-  const rig = { body, id: spec.id, kind, height, y: height, z: 0, scale, stride, handlesRootMotion: true,
+  const rig = { body, id: spec.id, kind, gait: gaitForSpecies(spec), height, y: height, z: 0, scale, stride, handlesRootMotion: true,
     eyes: [], heads: [], paws: [], wings: [], sweeps: [], feelers: [] };
   host.userData.eyes = rig.eyes;
   return rig;
 }
 
 const unitCycle = value => value - Math.floor(value);
-const floating = new Set(['fly', 'hover', 'swim', 'float']);
+const floating = new Set(['fly', 'hover', 'swim', 'float', 'glide']);
 const restStates = new Set(['resting', 'rest']);
 
-function posePaw(paw, cycle, activity, strike, rest, ground, bodyPitch) {
+const gaits = {
+  balanced: { walking: [.0, .5, .68, .18], running: [.0, .5, .63, .13], stance: .60, sprintStance: .49, reach: 1.13, swing: .29 },
+  fox: { walking: [.0, .50, .76, .26], running: [.0, .16, .59, .75], stance: .61, sprintStance: .43, reach: 1.22, swing: .34 },
+  wolf: { walking: [.0, .50, .69, .19], running: [.0, .50, .52, .02], stance: .64, sprintStance: .48, reach: 1.27, swing: .28 },
+  feline: { walking: [.0, .50, .80, .30], running: [.0, .17, .58, .72], stance: .66, sprintStance: .45, reach: 1.21, swing: .32 },
+  reptile: { walking: [.0, .51, .22, .72], running: [.0, .48, .29, .76], stance: .72, sprintStance: .56, reach: 1.12, swing: .23 },
+  mechanical: { walking: [.0, .50, .61, .11], running: [.0, .50, .52, .02], stance: .62, sprintStance: .50, reach: 1.16, swing: .25 },
+  bounding: { walking: [.0, .13, .51, .61], running: [.0, .08, .44, .52], stance: .51, sprintStance: .42, reach: 1.23, swing: .42 }
+};
+
+export function gaitForSpecies(spec) {
+  if (spec.family === 'mechanical') return gaits.mechanical;
+  if (/wolf/.test(spec.shape)) return gaits.wolf;
+  if (/cat|lynx|lion|tiger/.test(spec.shape)) return gaits.feline;
+  if (/dragon|wyvern|drake|hydra|gecko|salamander|skink/.test(spec.shape)) return gaits.reptile;
+  if (/hare|rabbit|frog/.test(spec.shape)) return gaits.bounding;
+  return /fox|pup/.test(spec.shape) ? gaits.fox : gaits.balanced;
+}
+
+export function gaitFrame(rig, { time, activity, travel, turn = 0, pace, dt, state, scale = 1, reducedMotion }) {
+  const profile = rig.gait || gaits.balanced;
+  const running = state === 'running' ? Math.max(.75, activity) : THREE.MathUtils.smoothstep(pace ?? activity * 5, 2.4, 4.6);
+  const targetRun = reducedMotion ? 0 : running;
+  const frame = rig.stepFrame ||= { run: 0, clock: 0, travel: undefined };
+  frame.run = !reducedMotion && Number.isFinite(dt) ? damp(frame.run, targetRun, 8, Math.max(0, dt)) : targetRun;
+  frame.stance = lerp(profile.stance, profile.sprintStance, frame.run);
+  frame.reach = lerp(1, profile.reach, frame.run);
+  frame.swing = profile.swing * (1 + frame.run * .18);
+  frame.pivot = reducedMotion ? 0 : clamp(turn, -2.8, 2.8) * (1 - THREE.MathUtils.smoothstep(activity, .04, .27));
+  const distance = frame.stance / Math.max(.075, rig.stride * scale * frame.reach);
+  if (Number.isFinite(travel) && frame.travel !== undefined && Number.isFinite(dt)) {
+    const delta = Math.max(0, travel - frame.travel);
+    const pivot = Math.abs(frame.pivot) * rig.stride * scale * .30 * Math.max(0, dt);
+    frame.clock = reducedMotion ? 0 : unitCycle(frame.clock + (delta + pivot) * distance);
+  } else {
+    frame.clock = reducedMotion ? 0 : unitCycle(Number.isFinite(travel) ? travel * distance : time * (rig.heavy ? 1.3 : 1.95));
+  }
+  frame.travel = Number.isFinite(travel) ? travel : undefined;
+  return frame;
+}
+
+export function gaitOffset(rig, side, end, run) {
+  const index = (side > 0 ? 1 : 0) + (end < 0 ? 2 : 0);
+  const profile = rig.gait || gaits.balanced;
+  return lerp(profile.walking[index], profile.running[index], run);
+}
+
+export function jointedPaw(hip, knee, foot, { side, end, stride }) {
+  const thigh = knee.position;
+  const shin = foot.position;
+  const upperBias = Math.atan2(-thigh.z, -thigh.y);
+  const lowerBias = Math.atan2(-shin.z, -shin.y);
+  return { hip, knee, foot, side, end, stride, bend: Math.sign(lowerBias - upperBias) || 1,
+    neutralY: thigh.y + shin.y, neutralZ: thigh.z + shin.z,
+    upperLength: Math.hypot(thigh.y, thigh.z), lowerLength: Math.hypot(shin.y, shin.z),
+    upperBias, lowerBias };
+}
+
+export function posePaw(paw, frame, { rig, activity, strike, rest, ground, bodyPitch, bodyLift = 0, blend = 0 }) {
   const { hip, knee, foot, side = 1, end = 1, offset = end === side ? .5 : 0,
-    stride = .5, neutralY = -.4, neutralZ = 0, upperLength, lowerLength, bend = 1 } = paw;
-  const phase = unitCycle(cycle + offset);
-  const stance = .6;
+    stride = .5, neutralY = -.4, neutralZ = 0, upperLength, lowerLength, upperBias = 0, lowerBias = 0, bend = 1 } = paw;
+  const speciesStride = rig && (paw.offset === undefined || (rig.kind === 'walk' && rig.gait !== gaits.balanced));
+  const phase = unitCycle(frame.clock + (speciesStride ? gaitOffset(rig, side, end, frame.run) : offset));
+  const stance = frame.stance;
+  // During stance, the foot travels opposite the body at a constant rate. Only the swing lifts it.
   const swing = phase < stance ? 0 : (phase - stance) / (1 - stance);
   const sweep = phase < stance ? .5 - phase / stance : -.5 + swing * swing * (3 - 2 * swing);
   const lunge = end > 0 && side < 0 ? strike : 0;
-  const z = neutralZ + stride * (sweep * activity + lunge * .55);
-  const rise = Math.sin(Math.PI * swing) * stride * .29 * activity;
+  const step = stride * frame.reach;
+  const direction = lerp(1, side * Math.sign(frame.pivot), Math.min(1, Math.abs(frame.pivot)));
+  const z = neutralZ + step * (sweep * activity * direction + lunge * .55) + (rest && end < 0 ? .036 : 0);
+  const lift = Math.sin(Math.PI * swing);
+  const rise = lift * step * frame.swing * activity;
   const floor = ground ? clamp(ground(hip.position.x, hip.position.z + z), -.18, .22) : 0;
-  const y = neutralY + rise + lunge * .095 + (rest ? .085 : 0) + floor;
+  const y = neutralY + rise + lunge * .095 + floor - bodyLift;
+  let hipPitch;
+  let kneePitch;
   if (upperLength && lowerLength) {
     const distance = clamp(Math.hypot(y, z), Math.abs(upperLength - lowerLength) + .0001, upperLength + lowerLength - .0001);
     const cosine = clamp((distance ** 2 - upperLength ** 2 - lowerLength ** 2) / (2 * upperLength * lowerLength), -1, 1);
-    knee.rotation.x = bend * Math.acos(cosine);
-    hip.rotation.x = Math.atan2(-z, -y) -
-      Math.atan2(lowerLength * Math.sin(knee.rotation.x), upperLength + lowerLength * cosine);
+    const angle = bend * Math.acos(cosine);
+    kneePitch = angle + upperBias - lowerBias;
+    hipPitch = Math.atan2(-z, -y) - Math.atan2(lowerLength * Math.sin(angle), upperLength + lowerLength * cosine) - upperBias;
   } else {
-    hip.rotation.x = -sweep * activity * .75 - lunge * .45 + (rest ? .16 : 0);
-    if (knee) knee.rotation.x = -Math.sin(Math.PI * swing) * activity * .45 + lunge * .24;
+    hipPitch = -sweep * activity * direction * .75 - lunge * .45 + (rest ? .16 : 0);
+    kneePitch = -lift * activity * .45 + lunge * .24;
   }
-  if (foot) foot.rotation.x = -hip.rotation.x - (knee?.rotation.x || 0) - bodyPitch + Math.sin(Math.PI * swing) * activity * .14;
+  hip.rotation.x = lerp(hipPitch, -.27, blend);
+  if (knee) knee.rotation.x = lerp(kneePitch, .47, blend);
+  if (foot) foot.rotation.x = -hip.rotation.x - (knee?.rotation.x || 0) - bodyPitch + lift * activity * .14;
 }
 
 export function animateRemasterRig(rig, time, phase = 0, { activity = 0, strikeAge = Infinity, reducedMotion = false,
-  travel, turn = 0, state, celebration = 0, greeting = 0, scale = 1, ground, dt } = {}) {
+  travel, turn = 0, state, celebration = 0, greeting = 0, scale = 1, ground, dt, pace } = {}) {
   const airborne = floating.has(rig.kind);
   const active = reducedMotion ? 0 : clamp(activity, 0, 1);
   const weight = rig.heavy ? .72 : 1;
-  const strike = !reducedMotion && strikeAge >= 0 && strikeAge < .43 ? Math.sin(strikeAge / .43 * Math.PI) : 0;
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge);
   const lean = reducedMotion ? 0 : clamp(turn, -3, 3);
   const rest = restStates.has(state) && !airborne;
-  const timeCycle = time * (rig.heavy ? 1.3 : 1.95);
-  const cycle = Number.isFinite(travel) ? travel * .6 / Math.max(.075, rig.stride * scale) : timeCycle;
+  const step = gaitFrame(rig, { time, activity: active, travel, turn: lean, pace, dt, state, scale, reducedMotion });
+  const cycle = step.clock;
   const breath = reducedMotion ? 0 : Math.sin(time * 2.1 + phase);
+  const look = reducedMotion ? 0 : Math.sin(time * .55 + phase * 2) * (1 - active) ** 2;
+  const stretch = reducedMotion || rest ? 0 : Math.max(0, Math.sin(time * .61 + phase)) ** 13 * (1 - active) ** 2;
   const hop = rig.kind === 'hop' ? Math.max(0, Math.sin(cycle * tau)) * .085 * active : 0;
   const loft = airborne ? .025 * breath + strike * .09 : hop;
+  const crouch = airborne || rig.kind !== 'walk' ? 0 : active * lerp(.025, .07, step.run);
   const peak = reducedMotion ? 0 : celebration;
   const greet = reducedMotion ? 0 : greeting;
-  const poseTarget = rest ? -.065 : 0;
-  rig.body.position.y = rig.height + (Number.isFinite(dt) && !reducedMotion ?
-    damp(rig.body.position.y - rig.height - (rig.lastLift || 0), poseTarget, 10, dt) : poseTarget) + loft;
-  rig.lastLift = loft;
+  const lightCreature = rig.gait === gaits.fox || rig.gait === gaits.bounding;
+  const jump = peak * (airborne ? .08 : lightCreature ? .14 : rig.heavy ? .024 : .057);
+  const poseTarget = rest ? -.065 : -crouch;
+  const bodyHeight = Number.isFinite(dt) && !reducedMotion ?
+    damp(rig.body.position.y - rig.height - (rig.lastLift || 0), poseTarget, 10, dt) : poseTarget;
+  rig.body.position.y = rig.height + bodyHeight + loft + jump;
+  rig.lastLift = loft + jump;
   rig.body.rotation.x = weight * (strike * (airborne ? .19 : -.11) - peak * .085 +
-    (rig.kind === 'hop' ? active * .04 * Math.sin(cycle * tau) : breath * .008));
-  rig.body.rotation.z = weight * (.071 * lean + (airborne ? .035 * breath : .013 * active * Math.cos(cycle * tau)));
+    (rig.kind === 'hop' ? active * .04 * Math.sin(cycle * tau) : breath * .008) + stretch * .045);
+  rig.body.rotation.z = weight * (.071 * lean + (airborne ? .035 * breath : .013 * active * Math.cos(cycle * tau)) +
+    (lightCreature ? .035 : .015) * greet);
   rig.body.scale.y = 1 + breath * .012;
   for (const model of rig.heads) {
-    model.joint.rotation.x = (model.pitch || 0) - .12 * weight * strike - .09 * greet * weight - .12 * peak + breath * .027;
-    model.joint.rotation.y = (model.yaw || 0) - lean * .12 + breath * (.06 - active * .04);
-    if (model.jaw) model.jaw.rotation.x = (model.jawRest || 0) + strike * .35;
+    model.joint.rotation.x = (model.pitch || 0) - .12 * weight * strike - .09 * greet * weight - .12 * peak + breath * .027 - stretch * .088;
+    model.joint.rotation.y = (model.yaw || 0) - lean * .12 + look * .12 + breath * (.06 - active * .04);
+    if (model.jaw) model.jaw.rotation.x = (model.jawRest || 0) + strike * .35 + peak * (lightCreature ? .12 : .045);
   }
-  const gait = Math.max(active, Math.abs(lean) * .054) * lerp(.7, 1, weight);
-  for (const paw of rig.paws) posePaw(paw, cycle, gait, strike, rest, ground, rig.body.rotation.x);
+  const gait = Math.max(THREE.MathUtils.smoothstep(active, .02, .47), Math.abs(lean) * .075);
+  const pawPose = { rig, activity: gait, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: bodyHeight + loft };
+  for (const paw of rig.paws) posePaw(paw, step, pawPose);
   for (const { base, tip, side = 1, rest = 0, amplitude = .4, axis = 'z', frequency = 11, tipRest = 0 } of rig.wings) {
     const beat = reducedMotion ? 0 : Math.sin(time * (frequency + active * 3) + phase) *
       amplitude * (airborne ? .90 + .10 * active : .18 + .58 * active);

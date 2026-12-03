@@ -1,3 +1,5 @@
+import { CRYSTAL_RESEARCH_SITE } from './realm16.js?v=20261203-2';
+
 const point = (x, z) => Object.freeze({ x, z });
 
 function realm(id, label, x, z, level, rebirths, landmark, fieldLabel, description, accent, altitude) {
@@ -47,7 +49,7 @@ export const PERMANENT_OBSTACLE_OFFSETS = Object.freeze([
   Object.freeze([-11.8, -9.5, 1.35, 5.2])
 ]);
 
-export const SPECIAL_RESEARCH_SITES = Object.freeze(Object.fromEntries([
+const researchSites = [
   ['mechanical', 'Mechanical', 'cybernetic-empire', 'Mechanical Research Laboratory'],
   ['chromatic', 'Chromatic', 'chromatic-paradise', 'Chromatic Prism Laboratory'],
   ['galaxy', 'Galaxy', 'galaxy-universe', 'Galaxy Research Observatory']
@@ -55,4 +57,8 @@ export const SPECIAL_RESEARCH_SITES = Object.freeze(Object.fromEntries([
   const region = PERMANENT_BIOMES.find(item => item.id === areaId);
   const id = 'research-' + family;
   return [id, Object.freeze({ id, type: 'research', group, areaId, label, x: region.x + 3.55, z: region.z + 8.85, radius: 2.85 })];
-})));
+});
+
+export const SPECIAL_RESEARCH_SITES = Object.freeze(Object.fromEntries([
+  ...researchSites, [CRYSTAL_RESEARCH_SITE.id, CRYSTAL_RESEARCH_SITE]
+]));

@@ -1,4 +1,5 @@
-import { SPECIAL_BIOMES } from './biomes.js?v=20261202-7';
+import { SPECIAL_BIOMES } from './biomes.js?v=20261203-2';
+import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
 
 const area = (id, name) => Object.freeze({ id, name });
 const dimension = (id, name, names) => Object.freeze({
@@ -47,6 +48,7 @@ const realmColors = {
   'golden-empire': ['#c39c68', '#957043', '#f0cd94', '#805841'],
   'diamond-sanctuary': ['#91b8cc', '#607d9e', '#d5f5f7', '#3f6781'],
   'titanium-universe': ['#819eaa', '#596f7d', '#a9e2cf', '#415e68'],
+  [ETERNAL_CRYSTAL_BIOME.id]: ['#709eac', '#537491', '#c5e5e6', '#3c5d7a'],
   'winter-wonderland': ['#aebbd1', '#637ba0', '#e8f5ff', '#557192']
 };
 
@@ -97,6 +99,38 @@ function foliage(context, x, y, size, color) {
 }
 
 function decorate(context, id, terrain) {
+  if (id === ETERNAL_CRYSTAL_BIOME.id) {
+    context.save();
+    context.strokeStyle = terrain.light;
+    context.lineWidth = 2.5;
+    context.setLineDash([5, 6]);
+    for (const districts of [[0, 1], [2, 3], [4, 5], [6]]) {
+      context.beginPath();
+      context.moveTo(0, 128);
+      for (const index of districts) {
+        const district = CRYSTAL_DISTRICTS[index];
+        context.lineTo(district.x * 9.6, district.z * 5.2);
+      }
+      context.stroke();
+    }
+    context.setLineDash([]);
+    for (const district of CRYSTAL_DISTRICTS) {
+      const px = district.x * 9.6;
+      const py = district.z * 5.2;
+      context.fillStyle = district.accent;
+      context.strokeStyle = terrain.ink;
+      context.beginPath();
+      context.moveTo(px, py - 7);
+      context.lineTo(px + 6, py);
+      context.lineTo(px, py + 7);
+      context.lineTo(px - 6, py);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
+    return;
+  }
   if (realmColors[id]) {
     context.strokeStyle = terrain.ink;
     context.lineWidth = 2.2;
@@ -310,6 +344,35 @@ function renderRegion({ el, button }, model, region, data) {
     survey.append(el('h4', '', 'Landmark survey'), el('strong', '', data.survey.label),
       badge(el, data.survey.found ? 'Survey recorded' : 'Unsurveyed', data.survey.found ? 'open' : 'locked'));
     detail.append(survey);
+  }
+
+  if (region.id === ETERNAL_CRYSTAL_BIOME.id) {
+    const districts = el('details', 'pv-atlas-discoveries');
+    const places = el('ul');
+    for (const district of CRYSTAL_DISTRICTS) {
+      const entry = el('li', '');
+      entry.append(el('strong', '', district.label), el('p', 'pv-atlas-copy', district.description));
+      places.append(entry);
+    }
+    districts.append(el('summary', '', 'Explore all seven districts'), places);
+    const chronicle = el('div', 'pv-atlas-milestone');
+    const surveyed = new Set(model.surveyed);
+    const next = CRYSTAL_CHRONICLE.find(chapter => !surveyed.has(chapter.id));
+    chronicle.append(el('h4', '', 'Crystal Chronicle'),
+      collectionPanel(el, 'Research records', CRYSTAL_CHRONICLE.filter(chapter => surveyed.has(chapter.id)).length, CRYSTAL_CHRONICLE.length),
+      el('p', 'pv-atlas-copy', next ? 'Next stop · ' + next.label : 'The story of the seedstone is complete.'));
+    if (surveyed.size) {
+      const records = el('details', 'pv-atlas-discoveries');
+      const stories = el('ul');
+      for (const chapter of CRYSTAL_CHRONICLE.filter(chapter => surveyed.has(chapter.id))) {
+        stories.append(el('li', '', chapter.story));
+      }
+      if (stories.childElementCount) {
+        records.append(el('summary', '', 'Read recorded chapters'), stories);
+        chronicle.append(records);
+      }
+    }
+    detail.append(districts, chronicle);
   }
 
   if (!data.unlocked) detail.append(el('p', 'pv-atlas-lock', 'Unlocks at ' + data.requirement));

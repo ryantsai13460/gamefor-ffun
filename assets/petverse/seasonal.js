@@ -1,4 +1,4 @@
-import { SEASONAL_EVENTS, seasonalEventAt } from './special-families.js?v=20261202-7';
+import { SEASONAL_EVENTS, seasonalEventAt } from './special-families.js?v=20261203-2';
 import { WINTER_QUEST_SITES } from './winter-biome.js?v=20261202-7';
 
 export const SEASON_ACTIONS = Object.freeze(['seasonAccept', 'seasonClaim', 'seasonVisit']);

@@ -11,6 +11,8 @@ import { expeditionDestination, mayEnterExpeditionBiome, TRAVEL_BIOMES } from '.
 import { createFarmingWorld } from '../assets/petverse/farming.js';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, markGeneratorStart } from '../assets/petverse/generator.js';
 import { FAMILY_RESEARCH } from '../assets/petverse/family-research.js';
+import { ARMORY_PRESET_SLOTS, gearForPet } from '../assets/petverse/armory.js';
+import { advanceCrystalBuff } from '../assets/petverse/crystal-research.js';
 import { PLAYER_NETWORK_SPEED_LIMIT } from '../assets/petverse/movement-rules.js';
 import { openStore } from './store.mjs';
 import { createTrading } from './trading.mjs';
@@ -130,6 +132,9 @@ function cleanAction(action) {
     case 'fuse':
       return action.confirm === true && Array.isArray(action.petIds) && action.petIds.length === 3 && action.petIds.every(validId)
         ? { type, confirm: true, petIds: action.petIds } : null;
+    case 'protect-pets':
+      return Array.isArray(action.petIds) && action.petIds.length > 0 && action.petIds.length <= 64 && action.petIds.every(validId)
+        ? { type, petIds: action.petIds } : null;
     case 'collect':
       return validId(action.dropId) ? { type, dropId: action.dropId } : null;
     case 'claim':
@@ -140,12 +145,27 @@ function cleanAction(action) {
     case 'favorite':
     case 'lock':
       return validId(action.petId) ? { type, petId: action.petId } : null;
+    case 'rename-pet':
+      return validId(action.petId) && typeof action.nickname === 'string' && action.nickname.length <= 80
+        ? { type, petId: action.petId, nickname: action.nickname } : null;
+    case 'armoryCraft':
+      return validId(action.itemId) ? { type, itemId: action.itemId } : null;
+    case 'armoryEquip':
+      return validId(action.petId) && validId(action.itemId) ? { type, petId: action.petId, itemId: action.itemId } : null;
+    case 'armoryRemove':
+      return validId(action.petId) && validId(action.slot) ? { type, petId: action.petId, slot: action.slot } : null;
+    case 'armorySavePreset':
+    case 'armoryApplyPreset':
+    case 'armoryDeletePreset':
+      return ARMORY_PRESET_SLOTS.includes(action.slot) ? { type, slot: action.slot } : null;
     case 'release':
       return validId(action.petId) && action.confirm === true ? { type, petId: action.petId, confirm: true } : null;
     case 'equip-best':
     case 'unequip-all':
       return { type };
     case 'upgrade':
+    case 'activate-crystal-buff':
+    case 'favorite-farm-field':
       return validId(action.id) ? { type, id: action.id } : null;
     case 'settings': {
       const { settings } = action;
@@ -172,7 +192,7 @@ function validTrade(message) {
 function playerAppearance(player) {
   const pet = player.progress.inventory.find(item => item.id === player.progress.equipped[0]);
   return { id: player.id, name: player.name, ...player.position,
-    pet: pet ? { speciesId: pet.speciesId, variant: pet.variant } : null };
+    pet: pet ? { speciesId: pet.speciesId, variant: pet.variant, gear: gearForPet(player.progress, pet).map(item => item.id) } : null };
 }
 
 function rejectUpgrade(socket, status) {
@@ -247,6 +267,18 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       error(player, 'save_unavailable', 'Petverse paused because it could not save your progress. Rejoin to continue.');
       player.socket.close(1011, 'Progress could not be saved.');
       return false;
+    }
+  }
+
+  function checkpointBuff(player, now, force = false) {
+    const remaining = player.progress.crystalBuffs?.remainingMs;
+    const elapsed = now - player.lastBuffAt;
+    if (player.buffsPaused || !remaining || !force && elapsed < Math.min(remaining, 1000)) return;
+    const previous = player.progress;
+    const next = advanceCrystalBuff(previous, elapsed);
+    player.lastBuffAt = now;
+    if (next !== previous && passiveSave(player, next)) {
+      sendPassiveProgress(player, previous, [{ type: 'crystal-buff-tick' }]);
     }
   }
 
@@ -409,10 +441,11 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       { type: 'result', requestId }));
     }
     const { progress, event } = applyAction(player.progress, command, {
-      now, random: trustedRandom, position: player.position, cranking: player.generatorActive
+      now, random: trustedRandom, position: player.position, cranking: player.generatorActive, buffsPaused: player.buffsPaused
     });
     if (event.type !== 'error') {
       store.record(player, progress, requestId, event);
+      if (event.type === 'crystal-buff-activated') player.lastBuffAt = now;
       dirtyRooms.add(player.room);
       if (event.type === 'gather') {
         player.room.nodeReadyAt.set(command.nodeId, progress.nodeReadyAt[command.nodeId]);
@@ -472,7 +505,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
     const { token: resumeToken, ...profileState } = profile;
     const player = peer.player = { ...profileState, room, socket: peer.socket, position: { ...SPAWN, heading: 0 },
       compactProgress: message.compactProgress === true,
-      lastMoveAt: now, lastCorrectionAt: 0, moveBudget: moveBurst, generatorActive: false, runtimeReceipts: new Map() };
+      lastMoveAt: now, lastBuffAt: now, lastCorrectionAt: 0, moveBudget: moveBurst, generatorActive: false, runtimeReceipts: new Map() };
     clearTimeout(peer.joinTimer);
     const peers = Array.from(room.members, playerAppearance);
     rooms.add(room, player);
@@ -482,7 +515,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
     farm.pets = farm.pets.filter(pet => currentOwners.has(pet.ownerId));
     send(player, { type: 'welcome', token: resumeToken, self: playerAppearance(player), progress: player.progress,
       version: player.version, peers, room: rooms.info(room, player.id), nodeReadyAt: Object.fromEntries(room.nodeReadyAt),
-      farm, generator: { active: false }, serverNow: now });
+      farm, generator: { active: false }, visibilityBuffPause: true, serverNow: now });
     announceRoom(room);
     dirtyRooms.add(room);
   }
@@ -500,6 +533,15 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       const player = peer.player;
       if (!player) return join(peer, message, now);
       if (message?.type === 'move') return move(player, message, now);
+      if (message?.type === 'buff-presence' && typeof message.visible === 'boolean') {
+        const paused = !message.visible;
+        if (Boolean(player.buffsPaused) !== paused) {
+          if (paused) checkpointBuff(player, now, true);
+          player.buffsPaused = paused;
+          player.lastBuffAt = now;
+        }
+        return;
+      }
       if (!message || !validRequestId(message.requestId)) return error(peer, 'invalid_request', 'This message was not understood.');
       if (++peer.actions > 8) return error(peer, 'slow_down', 'Take a moment before the next action.', message.requestId);
       if (message.type === 'action') return act(player, message, now);
@@ -538,6 +580,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
         if (players.get(player.id) === player) players.delete(player.id);
         trading.leave(player);
         const disconnectedAt = Date.now();
+        checkpointBuff(player, disconnectedAt, true);
         rooms.remove(room, player, disconnectedAt);
         if (rooms.contains(room)) {
           if (!room.members.size) room.farming.advance([], disconnectedAt);
@@ -551,11 +594,15 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
   function updateFarm(room, now) {
     const connected = Array.from(room.members).filter(player => player.socket.readyState === WebSocket.OPEN);
     if (!connected.length) return;
-    const events = room.farming.advance(connected, now, (ownerId, reward) => {
+    for (const player of connected) checkpointBuff(player, now);
+    const farmPlayers = connected.map(({ id, position, progress, buffsPaused }) => ({
+      id, position, progress: buffsPaused && progress.crystalBuffs?.active ? { ...progress, crystalBuffs: null } : progress
+    }));
+    const events = room.farming.advance(farmPlayers, now, (ownerId, reward) => {
       const player = players.get(ownerId);
       if (player?.room !== room || player.socket.readyState !== WebSocket.OPEN) return false;
       const previous = player.progress;
-      const result = awardCrystalBreak(previous, reward, { now });
+      const result = awardCrystalBreak(previous, reward, { now, buffsPaused: player.buffsPaused });
       if (result.event.type === 'error' || !passiveSave(player, result.progress)) return false;
       sendPassiveProgress(player, previous, [result.event]);
       return true;
@@ -566,7 +613,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       if (player.socket.readyState !== WebSocket.OPEN) continue;
       const previous = player.progress;
       const collection = collectEligibleDrops(previous, {
-        now, position: player.position, cranking: player.generatorActive, autoOnly: true
+        now, position: player.position, cranking: player.generatorActive, autoOnly: true, buffsPaused: player.buffsPaused
       });
       if (!passiveSave(player, collection.progress)) continue;
       sendPassiveProgress(player, previous, collection.events);

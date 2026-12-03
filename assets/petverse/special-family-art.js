@@ -1,9 +1,11 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { specialPalette } from './special-family-surfaces.js?v=20261203-1';
+import { specialPalette } from './special-family-surfaces.js?v=20261203-2';
+import { strikeMotion } from './companion-strikes.js?v=20261203-2';
+import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261203-2';
 
 const sides = [-1, 1];
 const tau = 2 * Math.PI;
-const { clamp } = THREE.MathUtils;
+const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
 function pivot(host, name, x = 0, y = 0, z = 0) {
   const joint = new THREE.Group();
@@ -293,7 +295,7 @@ function legs(kit, rig, kind, body, front, rear, height, width) {
       }
     }
     if (mechanical) gear(kit, knee, rig, side * .045, .016, 0, radius * .72, 'x', side);
-    rig.legs.push({ upper, knee, paw, side, end, baseline });
+    rig.legs.push({ ...jointedPaw(upper, knee, paw, { side, end, stride: rig.stride }), upper, paw });
   }
 }
 
@@ -304,6 +306,7 @@ function feather(kit, host, rig, name, x, y, z, width, depth, roll, index) {
     [[.003, .004, -.95], [.21, .037, -.61], [.29, .083, -.25], [.09, .026, .055]], 8);
   vane.scale.set(width, width, depth);
   hinge.rotation.z = roll;
+  rig.feathers.push({ hinge, roll, phase: index * .34 });
   return hinge;
 }
 
@@ -557,7 +560,7 @@ function guardian(kit, rig, anatomy) {
   const core = part(kit, body, snow || tree ? 'Polished decorative button' : 'Inset guardian energy core', 'gem', light,
     0, snow ? .71 : .95, .391, .13, .18, .084);
   core.userData.bloom = !snow && !tree;
-  rig.cores.push(core);
+  rig.cores.push({ core, size: core.scale.clone() });
   for (const side of sides) {
     const arm = pivot(body, 'Articulated guardian shoulder', side * .427, snow ? .82 : 1.16, 0);
     const elbow = pivot(arm, 'Articulated guardian elbow', side * .19, -.27, .02);
@@ -633,7 +636,8 @@ function familyDetails(kit, rig, spec, variant, y) {
     if (mechanical) {
       const socket = part(kit, body, 'Flush energy core housing', 'facet', dark, 0, y + .27, -.043, .20, .11, .22);
       socket.rotation.y = .35;
-      rig.cores.push(gem(body, 'Rotating energy core', light, 0, y + .36, -.048, .131, .23));
+      const core = gem(body, 'Rotating energy core', light, 0, y + .36, -.048, .131, .23);
+      rig.cores.push({ core, size: core.scale.clone() });
     }
   }
   if (cosmic || family === 'celestial' || spec.anatomyDetail === 'moon-crest') {
@@ -753,6 +757,7 @@ function signatureDetails(kit, rig) {
 
 const swimmers = new Set(['dolphin', 'shark', 'leviathan', 'serpent', 'seahorse', 'manta']);
 const fliers = new Set(['phoenix', 'bird', 'dove', 'parrot', 'penguin', 'butterfly', 'owl', 'falcon', 'hummingbird', 'moth']);
+const takeoff = new Set(['dragon', 'wyvern', 'griffin', 'hydra']);
 const aliases = { manticore: 'lion', wyvern: 'wyvern', deer: 'stag', reindeer: 'stag', rabbit: 'hare',
   owl: 'bird', falcon: 'bird', hummingbird: 'bird', turkey: 'bird', moth: 'butterfly', manta: 'leviathan',
   seahorse: 'serpent', colossus: 'guardian', spirit: 'guardian', mech: 'guardian', golem: 'guardian' };
@@ -774,9 +779,10 @@ export function makeSpecialCreature(kit, group, spec, variant, base) {
   };
   const rig = {
     id, kind, detail: spec.anatomyDetail || '', body, palette, eyes: [], heads: [], ears: [], tails: [],
-    legs: [], wings: [], necks: [], spine: [],
+    legs: [], wings: [], feathers: [], necks: [], spine: [],
     arms: [], gears: [], plates: [], cores: [], orbits: [], wisps: [], lift: 0, handlesRootMotion: true,
-    stride: ['hare', 'fox', 'lynx'].includes(kind) ? .58 : .46, scale: 1, y: anatomy.height, z: 0,
+    stride: kind === 'turtle' ? .25 : ['hare', 'fox', 'lynx'].includes(kind) ? .52 : .43,
+    gait: gaitForSpecies(spec), scale: 1, y: anatomy.height, z: 0,
     heavy: ['giant', 'titanium', 'giant-titanium'].includes(variant)
   };
   if (swimmers.has(rawShape)) swimmer(kit, rig, kind, anatomy);
@@ -791,60 +797,75 @@ export function makeSpecialCreature(kit, group, spec, variant, base) {
 }
 
 export function animateSpecialCreature(rig, time, phase, { activity = 0, working = false, strikeAge = Infinity,
-  celebration = 0, reducedMotion = false, travel, turn, state, greeting = 0, scale = 1, ground } = {}) {
-  const age = Math.max(0, strikeAge);
-  const strike = reducedMotion || age >= .46 ? 0 : Math.sin(Math.PI * age / .46);
-  const pace = clamp(activity, 0, 1);
-  const move = reducedMotion ? 0 : pace;
+  celebration = 0, reducedMotion = false, travel, turn = 0, state, greeting = 0, scale = 1, ground, dt, pace } = {}) {
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, rig.heavy ? .54 : .43);
+  const move = reducedMotion ? 0 : clamp(activity, 0, 1);
+  const cheer = reducedMotion ? 0 : clamp(celebration, 0, 1);
+  const greet = reducedMotion ? 0 : clamp(greeting, 0, 1);
   const hover = rig.flight || rig.kind === 'butterfly';
-  const cycle = time * (rig.heavy ? 3.6 : 5.7) + phase;
-  const gait = Number.isFinite(travel) ? travel * 5.4 / scale : cycle * (1.1 + .5 * move);
-  const sway = reducedMotion ? 0 : Math.sin(time * 2.4 + phase);
-  const flight = Math.sin(cycle * 1.65);
-  const pitch = strike * (rig.spine.length ? -.18 : rig.wings.length ? .15 : -.12);
-  const lean = Number.isFinite(turn) ? clamp(turn, -.33, .33) : 0;
-  const locomotion = move * (rig.heavy ? .65 : 1);
-  const leap = rig.kind === 'hare' ? Math.max(0, Math.sin(gait)) * locomotion * .074 : 0;
   const rest = state === 'resting' || state === 'rest';
-  const settled = rest && !hover ? -.065 : 0;
-  rig.body.position.y = rig.lift + settled + (reducedMotion ? 0 : (hover ? .115 + .039 * sway : leap)) +
-    strike * (rig.legs.length && !working ? .075 : .02);
-  rig.body.rotation.z = reducedMotion ? 0 : lean * .37 + (rig.legs.length && !hover ? .019 * move * Math.cos(gait) : 0);
-  rig.body.rotation.x = reducedMotion ? 0 : pitch + move * (hover ? .03 : .015) * sway;
+  const lean = reducedMotion ? 0 : clamp(turn, -3, 3);
+  const step = gaitFrame(rig, { time, activity: move, travel, turn: lean, pace, dt, state, scale, reducedMotion });
+  const motion = Math.max(smoothstep(move, .02, .44), Math.abs(lean) * .075);
+  const gait = step.clock * tau;
+  const cycle = time * (rig.heavy ? 3.6 : 5.7) + phase;
+  const sway = reducedMotion ? 0 : Math.sin(time * 2.4 + phase);
+  const wingBeat = reducedMotion ? 0 : Math.sin(cycle * 1.65);
+  const stretch = reducedMotion || rest ? 0 : Math.max(0, Math.sin(time * .61 + phase)) ** 12 * (1 - move) ** 2;
+  const flyer = takeoff.has(rig.kind) && !reducedMotion && !rest && !working;
+  const flightTarget = hover ? Number(!rest || !rig.legs.length) : flyer ? Math.max(smoothstep(pace ?? move * 5, 3.6, 5.4), cheer * .52) : 0;
+  const flying = rig.airAmount = !reducedMotion && Number.isFinite(dt) ? damp(rig.airAmount ?? Number(hover), flightTarget, 5.4, dt) : flightTarget;
+  const pitch = strike * (rig.spine.length ? -.18 : hover ? .15 : -.12);
+  const bunch = Math.max(0, Math.sin(gait));
+  const leap = rig.kind === 'hare' ? bunch * motion * .077 : !rig.legs.length && rig.kind === 'guardian' ? bunch * motion * .041 : 0;
+  const grounded = (rest ? -.056 : -.042 * motion) + leap;
+  const airborne = hover ? .11 + sway * .046 : .39 + .047 * wingBeat;
+  const happyHop = hover ? .08 : rig.heavy || rig.kind === 'kirin' || rig.kind === 'guardian' ? .036 : .12;
+  const rise = lerp(grounded, airborne, flying) + cheer * happyHop + strike * (rig.legs.length && !working ? .065 : .02);
+  rig.body.position.y = rig.lift + (reducedMotion ? (rest && !hover ? -.056 : 0) : rise);
+  rig.body.rotation.z = lean * lerp(.049, .077, flying) + .014 * move * Math.cos(gait) * (1 - flying);
+  rig.body.rotation.x = pitch + move * lerp(.009, .063, flying) + .027 * stretch - cheer * .12;
+  rig.body.scale.y = 1 + (sway + stretch * 1.6) * .009;
   for (const { head, jaw, phase: headPhase, baseline } of rig.heads) {
-    head.rotation.y = reducedMotion ? 0 : -lean + Math.sin(time * 1.68 + phase + headPhase) * (.028 + .076 * (1 - move));
-    head.rotation.x = reducedMotion ? 0 : -pitch * .67 + sway * .034 - greeting * .12 - celebration * .070;
+    head.rotation.y = reducedMotion ? 0 : -lean * .14 + Math.sin(time * 1.13 + phase + headPhase) * (.025 + .087 * (1 - move));
+    head.rotation.x = -pitch * .67 + sway * .034 - greet * .16 - cheer * .102 - stretch * .058;
     head.position.y = baseline + (reducedMotion ? 0 : sway * .011);
-    if (jaw) jaw.rotation.x = strike * (rig.spine.length || rig.kind === 'dragon' || rig.kind === 'hydra' ? .45 : .11);
+    if (jaw) {
+      const bite = rig.kind === 'hydra' && !reducedMotion ? strikeMotion(strikeAge - Math.abs(headPhase) * .023) : strike;
+      jaw.rotation.x = bite * (rig.spine.length || rig.kind === 'dragon' || rig.kind === 'hydra' ? .45 : .11) + cheer * .062;
+    }
   }
   for (const { ear, side, angled } of rig.ears) {
-    ear.rotation.z = -angled + side * (sway * .083 + strike * .14);
+    const flick = reducedMotion ? 0 : Math.max(0, Math.sin(time * 1.76 + phase + side * .8)) ** 12 * .16;
+    ear.rotation.z = -angled + side * (sway * .049 + flick + strike * .12 - greet * .10 - cheer * .08);
   }
-  for (const { upper, knee, paw, side, end, baseline } of rig.legs) {
-    const step = gait + (side === end ? Math.PI : 0) + (rig.kind === 'hare' && end < 0 ? .34 : 0);
-    const airborneGait = hover && rig.kind !== 'penguin';
-    const stride = Math.cos(step) * locomotion * .49;
-    const flex = Math.max(0, Math.sin(step)) * locomotion * .64;
-    const frontStrike = end > 0 && (side === -1 || rig.heavy) ? strike : 0;
-    const terrain = ground ? ground(upper.position.x, upper.position.z + stride * .22) : 0;
-    upper.position.y = baseline + (airborneGait ? 0 : clamp(terrain, -.15, .17) * (1 - .37 * move));
-    upper.rotation.x = reducedMotion ? 0 : airborneGait ? -.27 + .15 * sway :
-      stride * (end === 1 ? 1 : -.86) - frontStrike * .52 + (rest ? .26 : 0);
-    knee.rotation.x = reducedMotion ? 0 : airborneGait ? .47 : flex * (end === 1 ? -1 : 1) + frontStrike * .29;
-    paw.rotation.x = reducedMotion ? 0 : -upper.rotation.x * .37 - knee.rotation.x * .43;
+  const pawPose = { rig, activity: motion, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: flying };
+  for (const leg of rig.legs) {
+    if (reducedMotion && !rest) {
+      leg.upper.rotation.x = 0;
+      leg.knee.rotation.x = 0;
+      leg.paw.rotation.x = 0;
+    } else {
+      posePaw(leg, step, pawPose);
+    }
   }
   for (const { root, lower, curve, yaw = 0, phase: tailPhase } of rig.tails) {
     root.rotation.z = curve + (reducedMotion ? 0 : Math.sin(cycle * .56 + tailPhase) * (.047 + .052 * move));
-    root.rotation.y = yaw + (reducedMotion ? 0 : sway * .18 + lean * .57);
-    lower.rotation.y = reducedMotion ? 0 : Math.sin(cycle + tailPhase) * (.12 + .24 * move);
+    root.rotation.y = yaw + sway * .11 + lean * .10;
+    lower.rotation.y = reducedMotion ? 0 : Math.sin(cycle + tailPhase) * (.10 + .18 * move + .19 * cheer + .17 * greet);
   }
   for (const { shoulder, wrist, side, fin, butterfly, rest: angle } of rig.wings) {
-    const effort = fin ? .11 : butterfly ? .75 : hover ? .47 : .22 + move * .20;
-    const beat = reducedMotion ? 0 : flight * effort + strike * .28 + celebration * .18;
-    shoulder.rotation.z = side * (angle + beat);
-    shoulder.rotation.y = reducedMotion ? 0 : side * (.079 + sway * .051 + strike * .22);
+    const glide = fin || butterfly ? 0 : smoothstep(move, .42, .94) * flying;
+    const effort = fin ? .11 : butterfly ? .75 : lerp(.095, .47, flying) * (1 - glide * .64);
+    const beat = wingBeat * effort + strike * .28 + cheer * .25;
+    shoulder.rotation.z = side * (angle + beat + glide * .085);
+    shoulder.rotation.y = reducedMotion ? 0 : side * (.08 + (hover || fin || butterfly ? 0 : (1 - flying) * .22) + sway * .051 + strike * .22) + lean * .027;
     wrist.rotation.z = side * (fin ? -.081 : -.13 + beat * .57);
-    wrist.rotation.x = reducedMotion ? 0 : butterfly ? .10 * flight : sway * .12;
+    wrist.rotation.x = butterfly ? .10 * wingBeat : sway * .12;
+  }
+  for (const { hinge, roll, phase: delay } of rig.feathers) {
+    hinge.rotation.z = roll + (reducedMotion ? 0 : Math.sin(cycle * 1.65 - delay) * (.022 + .071 * flying));
+    hinge.rotation.x = reducedMotion ? 0 : sway * .028 + strike * .14 - cheer * .063;
   }
   for (const [index, joint] of rig.spine.entries()) {
     joint.rotation.y = reducedMotion ? 0 : Math.sin(cycle * .79 - index * .56) * (.09 + move * .13);
@@ -855,7 +876,7 @@ export function animateSpecialCreature(rig, time, phase, { activity = 0, working
   }
   for (const { arm, elbow, side } of rig.arms) {
     arm.rotation.x = reducedMotion ? 0 : Math.cos(gait + side * Math.PI / 2) * move * .32 - strike * .68;
-    arm.rotation.z = side * (reducedMotion ? .12 : .12 + sway * .023 + strike * .27 + greeting * .37);
+    arm.rotation.z = side * (.12 + sway * .023 + strike * .27 + greet * .37 + cheer * .19);
     elbow.rotation.x = reducedMotion ? 0 : -.16 - .18 * sway - strike * .38;
   }
   for (const [index, gear] of rig.gears.entries()) {
@@ -865,7 +886,10 @@ export function animateSpecialCreature(rig, time, phase, { activity = 0, working
     panel.rotation.z = side * (sway * .042 + strike * .32);
     panel.rotation.x = strike * -.13;
   }
-  for (const core of rig.cores) core.rotation.y = reducedMotion ? .23 : .23 + time * 1.12 + strike * .67;
+  for (const { core, size } of rig.cores) {
+    core.rotation.y = reducedMotion ? .23 : .23 + time * 1.12 + strike * .67;
+    core.scale.copy(size).multiplyScalar(1 + sway * .046 + strike * .13 + cheer * .11);
+  }
   for (const orbit of rig.orbits) orbit.rotation.y = reducedMotion ? 0 : Math.sin(cycle * .49) * .28;
   for (const { tuft, rest: restY, side } of rig.wisps) tuft.position.y = restY + sway * .069 * side;
   if (rig.palette.shell.userData.starlight) rig.palette.shell.userData.starlight.value = reducedMotion ? 0 : time;

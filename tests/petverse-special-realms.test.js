@@ -8,6 +8,9 @@ import { applyAction, createProgress, EGGS, restoreProgress, SPAWN } from '../as
 import { createModelKit } from '../assets/petverse/models.js';
 import { createSpecialRealms, SPECIAL_REALM_LIGHT, specialRealmHeight } from '../assets/petverse/special-realm-art.js';
 import { SPECIAL_RESEARCH_SITES } from '../assets/petverse/special-biomes.js';
+import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, CRYSTAL_RESEARCH_SITE, ETERNAL_CRYSTAL_BIOME,
+  BLACKSMITH_BUILDING, BLACKSMITH_SITE } from '../assets/petverse/realm16.js';
+import { createBlacksmith } from '../assets/petverse/blacksmith-art.js';
 
 const crystalSpec = new Map(CRYSTAL_FAMILIES.map(item => [item.id, item]));
 const titledRealms = new Set(['chrome-kingdom', 'golden-empire', 'diamond-sanctuary', 'titanium-universe']);
@@ -46,7 +49,7 @@ test('permanent realms have saved surveys, gated portal routes, egg cohorts, and
     const sites = CRYSTAL_SITES.filter(site => site.areaId === id);
     const types = new Set(sites.map(site => site.familyId));
     assert.equal(sites.length, 6);
-    assert.equal(types.size, 2);
+    assert.ok(types.size >= 2 && types.size <= 3);
     for (const familyId of types) {
       assert.ok(!seenCrystalFamilies.has(familyId));
       assert.ok(crystalSpec.get(familyId).maxHealth > 3200);
@@ -55,7 +58,7 @@ test('permanent realms have saved surveys, gated portal routes, egg cohorts, and
     assert.ok(sites.every(site => farmingAreaAt(site)?.id === id));
   }
   // The room protocol can fit the areas' snapshots in the client's validated crystal limit.
-  assert.ok(CRYSTAL_SITES.length <= 128);
+  assert.ok(CRYSTAL_SITES.length <= 160);
 });
 
 function livePositions(arrival, blocks) {
@@ -161,4 +164,70 @@ test('Chromatic Crystal Research improves Exotic respawns only at Chromatic Para
   assert.equal(measured('chromatic-paradise', 0), 1);
   assert.equal(measured('chromatic-paradise', 4), 2);
   assert.equal(measured('cybernetic-empire', 4), 1);
+});
+
+test('the seven Eternal Crystal Kingdom sites and chronicle steps can be reached from the portal', () => {
+  const scene = new THREE.Scene();
+  const kit = createModelKit();
+  const main = ETERNAL_CRYSTAL_BIOME;
+  const label = (group, name) => {
+    const sign = new THREE.Group();
+    sign.name = name;
+    group.add(sign);
+    return sign;
+  };
+  const groupAt = (x, y, z, parent = scene) => {
+    const group = new THREE.Group();
+    parent.add(group);
+    group.position.set(x, y, z);
+    return group;
+  };
+  const options = { groupAt, label, batch() {} };
+  try {
+    const areas = createSpecialRealms(kit, { ...options, sites: CRYSTAL_SITES, eggs: EGGS });
+    const group = scene.getObjectByName(main.id);
+    assert.equal(expeditionDestination(createProgress(), main.id), null);
+    assert.deepEqual(expeditionDestination(qualified(), main.id), main.arrival);
+    assert.equal(biomeAt(main.arrival).id, main.id);
+    const sites = CRYSTAL_SITES.filter(site => site.areaId === main.id)
+      .map(site => ({ ...site, radius: crystalSpec.get(site.familyId).radius }));
+    assert.equal(sites.length, 7);
+    assert.equal(new Set(sites.map(site => site.familyId)).size, 7);
+    for (const district of CRYSTAL_DISTRICTS) {
+      const landmark = group.getObjectByName(district.label);
+      let meshes = 0;
+      landmark.traverse(part => { if (part.isMesh) meshes++; });
+      assert.ok(meshes >= 7, district.label);
+    }
+    const reachable = livePositions(main.arrival, [...areas.obstacles, ...sites]);
+    const near = (point, radius) => reachable.some(other => Math.hypot(other.x - point.x, other.z - point.z) < radius);
+    for (const site of sites) assert.ok(near(site, site.radius + 1), site.id);
+    assert.ok(near(CRYSTAL_RESEARCH_SITE, CRYSTAL_RESEARCH_SITE.radius - .35));
+    assert.ok(near(main.entry, 2.2));
+    for (const chapter of CRYSTAL_CHRONICLE) {
+      assert.ok(areas.markers.has(chapter.id));
+      assert.ok(areas.interactables.some(target => target.id === chapter.id));
+      assert.ok(near(chapter, .87), chapter.label);
+    }
+
+    let progress = qualified();
+    const attempt = (data, chapter, position = chapter) =>
+      applyAction(data, { type: 'survey-landmark', id: chapter.id }, { position });
+    assert.equal(attempt(progress, CRYSTAL_CHRONICLE[2]).event.code, 'landmark-story-locked');
+    assert.equal(attempt(progress, CRYSTAL_CHRONICLE[0], main.arrival).event.code, 'landmark-out-of-range');
+    for (const chapter of CRYSTAL_CHRONICLE) {
+      const result = attempt(progress, chapter);
+      assert.equal(result.event.story, chapter.story);
+      progress = restoreProgress(JSON.parse(JSON.stringify(result.progress)));
+    }
+    assert.deepEqual(progress.surveyed, CRYSTAL_CHRONICLE.map(chapter => chapter.id));
+    assert.equal(attempt(progress, CRYSTAL_CHRONICLE[0]).event.code, 'landmark-recorded');
+    const smith = createBlacksmith(kit, options);
+    assert.equal(smith.target.id, BLACKSMITH_SITE.id);
+    const smithDoor = { x: BLACKSMITH_BUILDING.x, z: BLACKSMITH_BUILDING.z + BLACKSMITH_BUILDING.depth / 2 + 1 };
+    assert.ok(livePositions(smithDoor, smith.obstacles).some(point => Math.hypot(point.x - BLACKSMITH_SITE.x,
+      point.z - BLACKSMITH_SITE.z) < .9));
+  } finally {
+    kit.dispose();
+  }
 });

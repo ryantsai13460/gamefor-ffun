@@ -14,6 +14,7 @@ import { STORY_POSTS } from '../assets/petverse/story.js';
 import { collectionMetrics, EGGS, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, rebirthPlan, restoreProgress } from '../assets/petverse/model.js';
 import { createOnlineClient } from '../assets/petverse/online.js';
 import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
+import { ARMORY_BLACKSMITH } from '../assets/petverse/armory.js';
 import { createPetverseServer } from './server.mjs';
 import { createInviteLimiter } from './rooms.mjs';
 import { openStore } from './store.mjs';
@@ -23,8 +24,8 @@ const endpoint = origin => origin.replace('http:', 'ws:') + '/v1/petverse';
 const type = expected => message => message.type === expected;
 const tagged = (expected, id) => message => message.type === expected && message.requestId === id;
 
-async function walk(client, from, to) {
-  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 1.35);
+async function walk(client, from, to, stride = 1.35) {
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / stride);
   for (let step = 1; step <= steps; step++) {
     client.send({ type: 'move', x: from.x + (to.x - from.x) * step / steps,
       z: from.z + (to.z - from.z) * step / steps });
@@ -131,6 +132,61 @@ test('private festival rewards use server time, ignore forged progress and repla
   await player.close();
 });
 
+test('authorizes armory crafting, shares fitted gear, and spends one Crystal Buff charge', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-armory-room-'));
+  const dbPath = join(directory, 'game.sqlite');
+  const seed = openStore(dbPath, 10);
+  const account = seed.create();
+  const saved = { ...account.progress, stats: { ...account.progress.stats, crystalsDestroyed: 12 },
+    farming: { ...account.progress.farming, enabled: false } };
+  seed.record(account, saved, 'armory-room-fixture', { type: 'test-fixture' });
+  seed.close();
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = await server.listen();
+  const host = await connect(origin, { token: account.token, compactProgress: true });
+  const welcome = await host.receive(type('welcome'));
+  const guest = await connect(origin, { mode: 'join', code: welcome.room.code });
+  await guest.receive(type('welcome'));
+
+  const craft = { type: 'armoryCraft', itemId: 'trail-scarf', position: ARMORY_BLACKSMITH };
+  assert.equal((await host.action('from-the-meadow', craft)).event.code, 'armory-out-of-range');
+  await walk(host, SPAWN, ARMORY_BLACKSMITH);
+  const bought = await host.action('at-blacksmith', craft);
+  assert.equal(bought.event.type, 'armory-crafted');
+  assert.equal(bought.progress.wallet.sunbeams, welcome.progress.wallet.sunbeams - 24);
+  const replay = await host.action('at-blacksmith', craft);
+  assert.equal(replay.progress.wallet.sunbeams, bought.progress.wallet.sunbeams);
+  assert.equal(replay.replayed, true);
+
+  const equipped = await host.action('fit-scarf', { type: 'armoryEquip', itemId: 'trail-scarf', petId: 'pet-1' });
+  assert.equal(equipped.event.type, 'armory-equipped');
+  const renamed = await host.action('nickname', { type: 'rename-pet', petId: 'pet-1', nickname: 'Needle' });
+  assert.equal(renamed.progress.inventory[0].nickname, 'Needle');
+  const frame = await guest.receive(message => message.type === 'peers' &&
+    message.peers.some(peer => peer.pet?.gear.includes('trail-scarf')));
+  assert.ok(!JSON.stringify(frame).includes('Needle'), 'personal nicknames stay in the owner profile');
+  assert.equal((await host.action('save-a-wardrobe', { type: 'armorySavePreset', slot: 1 })).event.type, 'armory-preset-saved');
+
+  const active = await host.action('use-power', { type: 'activate-crystal-buff', id: 'crystal-power' });
+  assert.equal(active.event.type, 'crystal-buff-activated');
+  assert.equal(active.progress.crystalBuffs.used['crystal-power'], 1);
+  assert.equal((await host.action('double-power', { type: 'activate-crystal-buff', id: 'crystal-power' })).event.code,
+    'crystal-buff-unavailable');
+  const tick = await host.receive(stateEvent('crystal-buff-tick'));
+  assert.ok(tick.progressDelta.crystalBuffs.remainingMs < active.progress.crystalBuffs.remainingMs);
+  assert.equal(tick.progressDelta.crystalBuffs.used['crystal-power'], 1);
+  host.send({ type: 'buff-presence', visible: false });
+  const beforeBreak = await host.action('before-a-break', { type: 'settings', settings: {} });
+  await delay(1150);
+  const afterBreak = await host.action('after-a-break', { type: 'settings', settings: {} });
+  assert.equal(afterBreak.progress.crystalBuffs.remainingMs, beforeBreak.progress.crystalBuffs.remainingMs);
+  host.send({ type: 'buff-presence', visible: true });
+  const resumed = await host.receive(message => stateEvent('crystal-buff-tick')(message) &&
+    message.progressDelta.crystalBuffs.remainingMs < afterBreak.progress.crystalBuffs.remainingMs);
+  assert.equal(resumed.progressDelta.crystalBuffs.used['crystal-power'], 1);
+});
+
 test('loads a completed bestiary, streams compact progress, and hatches and trades new species', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-bestiary-'));
   const dbPath = join(directory, 'profiles.sqlite');
@@ -147,7 +203,8 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   }));
   const progress = restoreProgress({
     ...first.progress, xp: 504, rebirths: 2, wallet: { ...first.progress.wallet, sunbeams: 500 },
-    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, habitatReserve: 5, autoCollect: 1 },
+    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, habitatReserve: 5, autoCollect: 1,
+      petDamage: 4, attackRate: 4 },
     settings: { ...first.progress.settings, autoCollectGold: true },
     equipped: [inventory.find(pet => pet.speciesId === desiredSpecies).id],
     inventory, discovered: PETS.map(pet => pet.id),
@@ -528,7 +585,7 @@ test('broadcasts the same crystal hits, break and respawn to two room members', 
 
   const spoiled = await second.action('forged-crystal', { type: 'crystal-break', crystalId: injured.id, gold: 1000 }, 'error');
   assert.equal(spoiled.code, 'invalid_action');
-  const firstBreak = await first.receive(stateEvent('crystal-break'), 9000);
+  const firstBreak = await first.receive(stateEvent('crystal-break'), 20_000);
   const { drop } = firstBreak.event;
   const broken = await second.receive(farmEvent(event => event.type === 'break' && event.crystalId === drop.crystalId));
   assert.equal(broken.farm.crystals.find(site => site.id === drop.crystalId).health, 0);
@@ -827,9 +884,9 @@ test('private rooms commit a survey at the actual landmark and reject duplicate 
   assert.equal(early.event.code, 'landmark-out-of-range');
   const arrived = await player.action('survey-travel', { type: 'expedition-travel', areaId: blossom.id });
   assert.deepEqual(arrived.event.position, blossom.arrival);
-  await walk(player, blossom.arrival, blossom.survey);
+  await walk(player, blossom.arrival, blossom.survey, .9);
   const surveyed = await player.action('survey-commit', action);
-  assert.equal(surveyed.event.type, 'landmark-surveyed');
+  assert.equal(surveyed.event.type, 'landmark-surveyed', surveyed.event.message);
   assert.equal(surveyed.progress.wallet.crystals, welcome.progress.wallet.crystals + blossom.survey.crystals);
   assert.deepEqual(surveyed.progress.surveyed, [blossom.survey.id]);
   const duplicate = await player.action('survey-twice', action);

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-1';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-2';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
@@ -136,12 +136,12 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
     if (!reducedMotion) schedule();
   }
 
-  function setVariant(variant, stats) {
+  function setVariant(variant, stats, gear = []) {
     if (pet) {
       pet.removeFromParent();
       disposeModelInstances(pet);
     }
-    pet = createPet(species, variant, kit);
+    pet = createPet(species, variant, kit, gear);
     if (pet.userData.aura) pet.userData.aura.visible = false;
     const size = new THREE.Box3().setFromObject(pet);
     size.getSize(modelSize);

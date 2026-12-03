@@ -22,6 +22,14 @@ const rush = name => name === 'swoop' || name === 'leap';
 const stopped = Object.freeze({ lift: 0, pitch: 0, lean: 0, strength: 0 });
 const limit = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 
+// strikeAge starts when farming records a hit. Lead with the impact and recover gradually.
+export function strikeMotion(age, duration = .43) {
+  if (!(age >= 0 && age < duration)) return 0;
+  const progress = age / duration;
+  const impact = .24 + .76 * THREE.MathUtils.smoothstep(progress, 0, .18);
+  return impact * (1 - THREE.MathUtils.smoothstep(progress, .49, 1));
+}
+
 export function companionAttackProfile(spec, variant) {
   const kind = spec.family === 'mechanical' ? 'beam' : profileByShape.get(spec.shape) || 'leap';
   const titanium = variant === 'titanium' || variant === 'giant-titanium';
@@ -40,7 +48,7 @@ export function companionStrikePose(pet, age, reducedMotion = false) {
   if (reducedMotion || !profile || !(age >= 0 && age < profile.duration)) return stopped;
   const { kind, style, heavy, duration } = profile;
   const progress = age / duration;
-  const pulse = Math.sin(Math.PI * progress);
+  const pulse = strikeMotion(age, duration);
   const impact = Math.pow(pulse, heavy ? .7 : 1.30);
   const weight = heavy ? .73 : 1;
   return {

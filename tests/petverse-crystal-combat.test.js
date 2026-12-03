@@ -50,7 +50,7 @@ test('attack range changes the actual strike distance and time after traveling a
 });
 
 test('new teammates spread out when one pet already covers the near-dead target', () => {
-  const stats = () => ({ damage: 59, attackRate: 1, moveSpeed: 4, attackRange: .65 });
+  const stats = () => ({ damage: 109, attackRate: 1, moveSpeed: 4, attackRange: .65 });
   const world = createFarmingWorld({ stats, random: () => 1 });
   const owner = player();
   let injuredAt;
@@ -146,7 +146,7 @@ test('normal play takes repeated hits, damage ranks speed it up, and strong late
 
 test('the shared break identifies both the winning contributor and the actual finishing pet', () => {
   const world = createFarmingWorld({
-    stats: pet => ({ damage: pet.speciesId === 'twigpup' ? 55 : 50, attackRate: 1, moveSpeed: 4 })
+    stats: pet => ({ damage: pet.speciesId === 'twigpup' ? 85 : 70, attackRate: 1, moveSpeed: 4 })
   });
   const position = { x: 2.1, z: 11.57 };
   const leading = { ...player(position), id: 'leading' };
@@ -162,4 +162,5 @@ test('the shared break identifies both the winning contributor and the actual fi
   assert.equal(justThisCrystal[2].attackerId, finishing.id);
   assert.equal(justThisCrystal[2].petId, finishing.progress.equipped[0]);
   assert.deepEqual(paid.map(entry => entry.ownerId), [leading.id]);
+  assert.equal(paid[0].reward.petId, undefined);
 });

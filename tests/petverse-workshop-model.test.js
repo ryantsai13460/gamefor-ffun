@@ -35,7 +35,7 @@ test('a real equipped pet damages a crystal, breaks it, and yields Gold for a pa
   const sim = createFarmingWorld({ stats: petCombatStats, random: () => .99 });
   let struck = false;
   let broken = false;
-  for (let now = 100_000; now <= 112_000 && !broken; now += 100) {
+  for (let now = 100_000; now <= 120_000 && !broken; now += 100) {
     const events = sim.advance([{ id: 'solo', progress, position: SPAWN }], now, (_id, reward) => {
       const result = awardCrystalBreak(progress, reward);
       assert.equal(result.event.type, 'crystal-break');

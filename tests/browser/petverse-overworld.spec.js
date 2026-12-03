@@ -4,6 +4,7 @@ import { dimensions } from '../../assets/petverse/dimension-atlas.js';
 import { applyAction, createProgress, EGGS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { SPECIAL_RESEARCH_SITES } from '../../assets/petverse/special-biomes.js';
+import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from '../../assets/petverse/realm16.js';
 
 const playRoute = '/#play/petverse-online?start=1';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
@@ -221,7 +222,7 @@ test('a new permanent realm supports return gates, active crystal attacks, and p
   await portalToChromatic();
   await walkAxis(page, frame, { axis: 'z', target: chromatic.entry.z - 1.6, key: 'KeyS' });
   await expect(frame.locator('.pv-interact')).toContainText('Return to Sunstep Meadow');
-  await canvas.press('f');
+  await canvas.press('e');
   await expect(frame.locator('.pv-world-label')).toHaveText('Sunstep Meadow');
   await portalToChromatic();
   await button(frame, 'Reset camera').press('Enter');
@@ -229,7 +230,7 @@ test('a new permanent realm supports return gates, active crystal attacks, and p
   await walkAxis(page, frame, { axis: 'z', target: research.z + 1.1, key: 'KeyW' });
   await walkAxis(page, frame, { axis: 'x', target: research.x - 1, key: 'KeyD' });
   await expect(frame.locator('.pv-interact')).toContainText(research.label);
-  await canvas.press('f');
+  await canvas.press('e');
   await expect(frame.getByRole('heading', { name: research.label, exact: true })).toBeVisible();
   await button(frame, 'Close menu').press('Enter');
   await walkAxis(page, frame, { axis: 'x', target: chromatic.x, key: 'KeyA' });
@@ -240,7 +241,7 @@ test('a new permanent realm supports return gates, active crystal attacks, and p
   await expect.poll(() => canvas.evaluate((_, prefix) => Array.from(window.__overworld9.damaged).some(id => id.startsWith(prefix)),
     chromatic.id + '-'), { timeout: 20_000 }).toBe(true);
 
-  await canvas.press('f');
+  await canvas.press('e');
   const hatch = button(frame, 'Hatch ' + egg.name);
   await expect(hatch).toBeEnabled();
   const before = await save(frame);
@@ -267,7 +268,7 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   await walkAxis(page, frame, { axis: 'z', target: blossom.egg.z + 1.65, key: 'KeyW' });
   await walkAxis(page, frame, { axis: 'x', target: blossom.egg.x - 1.5, key: 'KeyD' });
   expect(expeditionEggAt(await position(frame), blossom.id)).toBe(true);
-  await gameCanvas(frame).press('f');
+  await gameCanvas(frame).press('e');
   await expect(hatch).toBeEnabled();
   const before = await save(frame);
   await hatch.press('Enter');
@@ -283,10 +284,10 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   await walkAxis(page, frame, { axis: 'x', target: survey.x + 1.5, key: 'KeyA' });
   await walkAxis(page, frame, { axis: 'z', target: survey.z + 1.15, key: 'KeyW' });
   await expect(frame.locator('.pv-interact')).toContainText(survey.label);
-  await gameCanvas(frame).press('f');
+  await gameCanvas(frame).press('e');
   await expect.poll(async () => (await save(frame)).wallet.crystals).toBe(hatched.wallet.crystals + survey.crystals);
   await expect(frame.locator('.pv-interact')).not.toContainText(survey.label);
-  await gameCanvas(frame).press('f');
+  await gameCanvas(frame).press('e');
   expect((await save(frame)).wallet.crystals).toBe(hatched.wallet.crystals + survey.crystals);
   await openAtlas(frame);
   await expect(frame.locator('.pv-atlas-details')).toContainText('Survey recorded');
@@ -313,4 +314,73 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   expect(restored.wallet.sunbeams).toBeGreaterThan(hatched.wallet.sunbeams);
   expect(restored.inventory.some(pet => pet.id === record.pets[0].id)).toBe(true);
   expect(restored.surveyed).toContain(survey.id);
+});
+
+test('players walk into the Crystal Palace and record the entire Crystal Chronicle', async ({ page }) => {
+  test.setTimeout(125_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const region = ETERNAL_CRYSTAL_BIOME;
+  const progress = experiencedSave();
+  progress.xp = 12 * region.level * (region.level - 1);
+  progress.rebirths = region.rebirths;
+  const frame = await openGame(page, progress);
+  const canvas = gameCanvas(frame);
+  await openAtlas(frame);
+  await button(frame.locator('.pv-atlas-dimensions'), region.label).press('Enter');
+  const details = frame.locator('.pv-atlas-details');
+  await expect(details).toContainText('Next stop · ' + CRYSTAL_CHRONICLE[0].label);
+  await details.getByText('Explore all seven districts', { exact: true }).click();
+  for (const district of CRYSTAL_DISTRICTS) await expect(details.getByText(district.label, { exact: true })).toBeVisible();
+  await button(frame, 'Travel to ' + region.label).press('Enter');
+  await expect(frame.locator('.pv-world-label')).toHaveText(region.label);
+  await button(frame, 'Reset camera').press('Enter');
+  // Release inside the rendering frame when reaching each waypoint, so a slow
+  // software renderer cannot extend key holds between Playwright calls.
+  const walk = async (axis, target) => {
+    await canvas.focus();
+    const reached = await canvas.evaluate((element, { axis, target }) => new Promise(resolve => {
+      const pose = () => window.__overworld9.pose();
+      const direction = Math.sign(target - pose()[axis]);
+      const code = axis === 'x' ? direction > 0 ? 'KeyD' : 'KeyA' : direction > 0 ? 'KeyS' : 'KeyW';
+      const start = performance.now();
+      element.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      const step = () => {
+        const current = pose();
+        if (direction * (target - current[axis]) > .16 && performance.now() - start < 20_000) {
+          requestAnimationFrame(step);
+          return;
+        }
+        element.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+        resolve(current);
+      };
+      requestAnimationFrame(step);
+    }), { axis, target });
+    expect(Math.abs(reached[axis] - target), JSON.stringify(reached)).toBeLessThan(.36);
+  };
+  const record = async (chapter) => {
+    await expect(frame.locator('.pv-interact')).toContainText(chapter.label);
+    await canvas.press('e');
+    const dialog = frame.getByRole('dialog').filter({ hasText: chapter.story });
+    await expect(dialog).toBeVisible();
+    await button(dialog, 'Continue').press('Enter');
+    await expect.poll(async () => (await save(frame)).surveyed).toContain(chapter.id);
+  };
+  await walk('z', region.z + 18.05);
+  await walk('x', region.x + 1.8);
+  await record(CRYSTAL_CHRONICLE[0]);
+
+  await walk('x', region.x);
+  await walk('z', region.z - 7.2);
+  await walk('x', region.x + 11);
+  await walk('z', region.z - 14.4);
+  await record(CRYSTAL_CHRONICLE[1]);
+  await walk('z', region.z - 7.2);
+  await walk('x', region.x - .2);
+  await walk('z', region.z - 16.6);
+  await record(CRYSTAL_CHRONICLE[2]);
+
+  await openAtlas(frame);
+  await expect(details).toContainText('The story of the seedstone is complete.');
+  expect(errors).toEqual([]);
 });

@@ -1,4 +1,5 @@
-import { PERMANENT_BIOMES } from './special-biomes.js?v=20261202-7';
+import { PERMANENT_BIOMES } from './special-biomes.js?v=20261203-2';
+import { CRYSTAL_CHRONICLE, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
 import { WINTER_BIOME } from './winter-biome.js?v=20261202-7';
 
 export { PERMANENT_BIOMES };
@@ -52,8 +53,8 @@ export const OVERWORLD_BIOMES = Object.freeze([
 
 export const OVERWORLD_SURVEYS = Object.freeze(OVERWORLD_BIOMES.map(area => area.survey));
 export const SEASONAL_BIOMES = Object.freeze([WINTER_BIOME]);
-export const SPECIAL_BIOMES = Object.freeze([...PERMANENT_BIOMES, ...SEASONAL_BIOMES]);
-export const SPECIAL_SURVEYS = Object.freeze(SPECIAL_BIOMES.map(area => area.survey).filter(Boolean));
+export const SPECIAL_BIOMES = Object.freeze([...PERMANENT_BIOMES, ETERNAL_CRYSTAL_BIOME, ...SEASONAL_BIOMES]);
+export const SPECIAL_SURVEYS = Object.freeze([...SPECIAL_BIOMES.map(area => area.survey).filter(Boolean), ...CRYSTAL_CHRONICLE]);
 export const REGION_SURVEYS = Object.freeze([...OVERWORLD_SURVEYS, ...SPECIAL_SURVEYS]);
 export const TRAVEL_BIOMES = Object.freeze([...EXPEDITION_BIOMES, ...OVERWORLD_BIOMES, ...SPECIAL_BIOMES]);
 const byId = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));

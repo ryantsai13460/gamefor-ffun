@@ -107,3 +107,56 @@ test('the crystal view shows exact HP, smoothly drains, and renders each fractur
   expect(result.respawned).toBe(true);
   expect(result.error).toBe(0);
 });
+
+test('all ten new crystals render distinct formations with the correct reflected and spectral materials', async ({ page }) => {
+  await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
+  await page.goto('/assets/petverse/mine-art.js');
+  const outcomes = await page.evaluate(async () => {
+    const THREE = await import('/assets/petverse/vendor/three/three.module.min.js');
+    const { createMineView } = await import('/assets/petverse/mine-art.js');
+    const { createModelKit } = await import('/assets/petverse/models.js');
+    const { CRYSTAL_FAMILIES } = await import('/assets/petverse/farming.js');
+    const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
+    renderer.setSize(192, 160);
+    const host = document.createElement('section');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#15242c');
+    scene.add(new THREE.HemisphereLight('#efffff', '#a17c77', 2.4));
+    const lamp = new THREE.DirectionalLight('#fff0dc', 2);
+    lamp.position.set(-3, 4, 2);
+    scene.add(lamp);
+    const camera = new THREE.PerspectiveCamera(38, 192 / 160, .1, 20);
+    camera.position.set(3.8, 2.85, 4.6);
+    camera.lookAt(0, 1.35, 0);
+    const kit = createModelKit();
+    const mine = createMineView(scene, kit, host, {
+      groundHeight: () => 0, projectLabel: () => {}
+    });
+    const pixels = new Uint8Array(192 * 160 * 4);
+    const gl = renderer.getContext();
+    const rendered = [];
+    for (const item of CRYSTAL_FAMILIES.filter(item => item.id.endsWith('-crystal'))) {
+      const state = { id: 'test', familyId: item.id, specialTier: item.material === 'colossal' ? 2 : 0,
+        health: item.maxHealth, maxHealth: item.maxHealth, targeted: 1, x: 0, z: 0 };
+      mine.sync({ crystals: [state] }, 'solo');
+      renderer.render(scene, camera);
+      gl.readPixels(0, 0, 192, 160, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const mesh = scene.getObjectByName('Mineral formation test').children.at(-1);
+      const hash = pixels.reduce((value, channel) => Math.imul(value ^ channel, 16777619), 2166136261);
+      const silhouette = mesh.geometry.attributes.position.array.reduce((value, coordinate) =>
+        Math.imul(value ^ Math.round(coordinate * 100), 16777619), 2166136261);
+      rendered.push({ id: item.id, hash, silhouette, mirror: Boolean(mesh.material.envMap), spectrum: mesh.material.iridescence });
+    }
+    const error = gl.getError();
+    mine.destroy();
+    kit.dispose();
+    renderer.dispose();
+    return { rendered, error };
+  });
+  expect(outcomes.rendered).toHaveLength(10);
+  expect(new Set(outcomes.rendered.map(item => item.hash)).size).toBe(10);
+  expect(new Set(outcomes.rendered.map(item => item.silhouette)).size).toBe(10);
+  expect(outcomes.rendered.find(item => item.id === 'chrome-crystal').mirror).toBe(true);
+  expect(outcomes.rendered.find(item => item.id === 'rainbow-crystal').spectrum).toBeGreaterThan(.5);
+  expect(outcomes.error).toBe(0);
+});

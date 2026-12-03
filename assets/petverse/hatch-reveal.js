@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-1';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-2';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
 
 const TAU = Math.PI * 2;

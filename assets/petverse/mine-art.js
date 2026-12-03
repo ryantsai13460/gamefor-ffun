@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-7';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261203-2';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
@@ -83,6 +83,55 @@ const regionalFormations = {
       [.25, 1.12, .10, .38, -.29], [.18, .95, -.03, -.37, -.35], [.20, .89, .16, .41, .31]] }
 };
 
+const radialShards = (count, radius, width, height, lean) =>
+  Array.from({ length: count }, (_, index) => {
+    const angle = index * turn / count;
+    return [width, height * (1 + .16 * Math.sin(index * 2.1)), lean * Math.cos(angle),
+      Math.cos(angle) * radius, Math.sin(angle) * radius];
+  });
+
+const exoticFormations = {
+  rainbow: { height: .98, width: .93, lean: 1.65, sides: 6, stone: '#64606c', spectrum: .82,
+    shards: [[.24, 1.53, -.48, -.32, .09], [.28, 1.86, -.18, -.03, 0], [.24, 1.6, .41, .28, -.12],
+      [.18, 1, .22, .44, .17], [.19, .86, -.24, -.52, .27], [.15, .64, .13, .19, .42]] },
+  chrome: { height: 1.1, width: 1.16, lean: .68, sides: 5, stone: '#586b71', aura: .32,
+    shards: [[.42, 1.68, .12, 0, 0], [.29, 1.22, -.12, -.42, -.32],
+      [.25, 1.49, -.07, .38, -.28], [.17, .72, .10, .14, .51]] },
+  titanium: { height: 1.18, width: 1.08, lean: .73, sides: 7, stone: '#344751', aura: .48,
+    shards: [[.36, 1.96, .12, .05, -.23], [.29, 1.43, -.26, -.30, -.13], [.27, 1.31, .39, .31, .33],
+      [.16, .71, -.11, -.45, .35], [.13, .65, .18, .56, -.20]] },
+  galaxy: { height: 1.06, width: 1.01, lean: 1.20, sides: 6, stone: '#36364b', spectrum: .30, aura: .68,
+    shards: [[.35, 1.72, -.27, -.4, .2], [.30, 1.79, .26, -.10, -.3], [.26, 1.33, .52, .30, -.06],
+      [.20, .87, .40, .46, .26], [.14, .69, -.24, -.08, .47]] },
+  chromatic: { height: 1.12, width: .95, lean: .88, sides: 7, stone: '#67425f', spectrum: .66, aura: .50,
+    shards: [[.40, 1.81, .08, 0, 0], ...radialShards(7, .48, .14, 1.03, .18)] },
+  ancient: { height: .92, width: 1.12, lean: .23, sides: 4, stone: '#685443',
+    shards: [[.45, 1.68, 0, 0, 0], [.29, 1.1, -.29, -.42, .22], [.30, .91, .21, .45, .24],
+      [.23, .77, -.08, -.13, -.49]] },
+  mechanical: { height: 1.06, width: 1.10, lean: .15, sides: 4, stone: '#343c4d', aura: .65,
+    shards: [[.42, 1.66, .02, -.02, -.04], ...radialShards(4, .54, .16, 1.2, .12)] },
+  colossal: { height: 1.34, width: 1.19, lean: .57, sides: 6, stone: '#534458', aura: .74,
+    shards: [[.55, 1.96, .18, .02, -.05], [.30, 1.50, -.24, -.46, -.13], [.37, 1.47, .24, .44, .22],
+      ...radialShards(4, .6, .16, .83, .24)] },
+  celestial: { height: 1.08, width: 1.06, lean: 1.16, sides: 5, stone: '#4f5572', aura: .66,
+    shards: [[.35, 1.71, 0, .03, -.21], [.19, 1.22, -.43, -.38, .04], [.18, 1.16, .42, .41, .03],
+      [.16, .74, -.25, -.25, .37], [.16, .67, .21, .28, .37]] },
+  infinity: { height: 1.39, width: 1.03, lean: 1.04, sides: 8, stone: '#403e60', spectrum: .44, aura: .89,
+    shards: [[.45, 2.05, .14, .04, 0], ...radialShards(8, .53, .13, 1.00, .24)] }
+};
+
+const materialFinish = {
+  chrome: { metalness: .94, roughness: .085, mirror: true },
+  titanium: { metalness: .73, roughness: .2, mirror: true },
+  mechanical: { metalness: .56, roughness: .22, mirror: true },
+  ancient: { metalness: .11, roughness: .43 },
+  rainbow: { iridescence: .72 },
+  chromatic: { iridescence: .61 },
+  galaxy: { iridescence: .4 },
+  celestial: { iridescence: .4 },
+  infinity: { iridescence: .82 }
+};
+
 function prism(radii, offset, faces, shardIndex) {
   const [width, height, lean] = radii;
   const vertices = [];
@@ -143,7 +192,9 @@ function clusterGeometry(color, light, formation, tier) {
   const base = new THREE.Color(color);
   const tip = new THREE.Color(light);
   const face = new THREE.Color();
-  if (tier === 2) {
+  const spectrum = formation?.spectrum || 0;
+  const hue = new THREE.Color();
+  if (tier === 2 && formation !== exoticFormations.colossal) {
     chunks.push({ shape: [.19, 1.06, .32], x: -.55, z: .23, spin: .39 },
       { shape: [.17, .92, -.23], x: .52, z: -.19, spin: .73 });
   }
@@ -153,7 +204,12 @@ function clusterGeometry(color, light, formation, tier) {
     const { vertices, colors, veins: lines, cracks: splits } = prism(radii, spin, formation?.sides || 6, index);
     for (let i = 0; i < vertices.length; i += 3) {
       positions.push(vertices[i] + x, vertices[i + 1], vertices[i + 2] + z);
-      face.copy(base).lerp(tip, Math.min(1, colors[i] * .68 + colors[i + 1] * .46 + index % 3 * .055));
+      const band = colors[i + 1];
+      face.copy(base).lerp(tip, Math.min(1, colors[i] * .68 + band * .46 + index % 3 * .055));
+      if (spectrum) {
+        hue.setHSL((index * .156 + band * .39 + colors[i] * .16) % 1, .48 + spectrum * .25, .55 + band * .16);
+        face.lerp(hue, spectrum * (.28 + band * .58));
+      }
       tint.push(face.r, face.g, face.b);
     }
     for (let i = 0; i < lines.length; i += 3) veins.push(lines[i] + x, lines[i + 1], lines[i + 2] + z);
@@ -237,6 +293,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   const families = new Map(CRYSTAL_FAMILIES.map(family => [family.id, family]));
   const geometry = new Map();
   const veinMaterials = new Map();
+  const materials = new Map();
   const views = new Map();
   const bursts = [];
   const ripples = [];
@@ -251,8 +308,6 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   const shockRings = new THREE.InstancedMesh(shockShape, shockMaterial, maximumRings);
   const transform = new THREE.Object3D();
   const glint = new THREE.Color();
-  const material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .25, metalness: .13,
-    clearcoat: .62, clearcoatRoughness: .24, emissive: '#21342d', emissiveIntensity: .095, flatShading: true });
   const rockMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, flatShading: true });
   const crackMaterial = new THREE.MeshBasicMaterial({ color: '#302638', side: THREE.DoubleSide, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -265,15 +320,29 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
 
   function texture(state) {
     const family = families.get(state.familyId);
-    const rare = styles[state.specialTier];
-    const formation = formations[state.familyId] || regionalFormations[family?.shape];
+    const rare = family?.material === 'colossal' ? null : styles[state.specialTier];
+    const formation = formations[state.familyId] || exoticFormations[family?.shape] || regionalFormations[family?.shape];
     return {
       color: rare ? new THREE.Color(family?.color || '#bc8b75').lerp(new THREE.Color(rare.color), .58) : family?.color || '#bc8b75',
       light: rare?.light || family?.glow || '#ffd4ab',
       name: rare ? `${rare.name} ${family?.label || 'crystal'}` : family?.label || 'Meadow crystal',
-      sizeLabel: state.specialTier === 2 ? 'Exotic' : family?.size,
-      formation, stone: rare?.stone || formation?.stone || '#696962', radius: family?.radius || .9
+      sizeLabel: rare && state.specialTier === 2 ? 'Exotic' : family?.size,
+      formation, mineral: family?.material || 'quartz', aura: formation?.aura || 0,
+      stone: rare?.stone || formation?.stone || '#696962', radius: family?.radius || .9
     };
+  }
+
+  function materialFor(look) {
+    if (!materials.has(look.mineral)) {
+      const { metalness = .13, roughness = .25, iridescence = 0, mirror } = materialFinish[look.mineral] || {};
+      materials.set(look.mineral, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness, metalness,
+        clearcoat: .65, clearcoatRoughness: roughness * .82, emissive: '#789d90',
+        emissiveIntensity: .055 + look.aura * .11, flatShading: true,
+        envMap: mirror ? kit.steel('#fffafa', true, look.mineral === 'chrome').envMap : null, envMapIntensity: 1.16,
+        iridescence, iridescenceIOR: 1.45, iridescenceThicknessRange: [125, 390]
+      }));
+    }
+    return materials.get(look.mineral);
   }
 
   function build(state) {
@@ -296,10 +365,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     base.scale.set(radius, 1 + radius * .2, radius * .91);
     base.receiveShadow = true;
     group.add(base);
-    const rim = kit.mesh(group, 'ring', kit.paint(look.light, state.specialTier ? .25 : .10, .19), 0, .10, 0,
+    const rim = kit.mesh(group, 'ring', kit.paint(look.light, state.specialTier ? .25 : .10 + look.aura * .20, .19), 0, .10, 0,
       radius * .93, radius * .93, radius * .28, [-Math.PI / 2, 0, .2]);
-    rim.userData.bloom = state.specialTier > 0;
-    const crystal = new THREE.Mesh(parts.geometry, material);
+    rim.userData.bloom = state.specialTier > 0 || look.aura >= .5;
+    const crystal = new THREE.Mesh(parts.geometry, materialFor(look));
     const scale = (.46 + radius * .63) * (state.specialTier ? 1.19 : 1);
     crystal.position.y = .11;
     crystal.rotation.y = state.x * .63 - state.z * .12;
@@ -307,10 +376,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     crystal.castShadow = true;
     crystal.receiveShadow = true;
     if (!veinMaterials.has(key)) veinMaterials.set(key, new THREE.MeshBasicMaterial({
-      color: look.light, transparent: true, opacity: state.specialTier ? .76 : .45, depthWrite: false
+      color: look.light, transparent: true, opacity: state.specialTier ? .81 : .46 + look.aura * .35, depthWrite: false
     }));
     const channels = new THREE.Mesh(parts.channel, veinMaterials.get(key));
-    channels.userData.bloom = state.specialTier ? true : false;
+    channels.userData.bloom = state.specialTier > 0 || look.aura >= .46;
     crystal.add(channels);
     const fractures = Array.from({ length: 3 }, (_, index) => {
       const crack = new THREE.Mesh(parts['crack' + index], crackMaterial);
@@ -368,7 +437,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         view.title.textContent = view.look.name;
         if (view.look.sizeLabel) {
           view.label.dataset.crystalSize = view.look.sizeLabel;
-          if (state.specialTier !== 2) view.size.textContent = view.look.sizeLabel;
+          if (view.look.sizeLabel !== 'Exotic') view.size.textContent = view.look.sizeLabel;
         }
         view.health.setAttribute('aria-label', view.look.name + ' health');
       }
@@ -388,7 +457,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       }
       view.state = state;
       view.crystal.visible = state.health > 0;
-      view.rim.visible = state.health > 0 && Boolean(state.targeted || state.specialTier);
+      view.rim.visible = state.health > 0 && Boolean(state.targeted || state.specialTier || view.look.aura >= .5);
     }
   }
 
@@ -416,7 +485,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
           x: event.x + Math.cos(angle) * (breaking ? .32 : .55), y: view.group.position.y + view.height * .43,
           z: event.z + Math.sin(angle) * (breaking ? .32 : .55), ground: view.group.position.y,
           dx: Math.cos(angle) * speed, dy: 1 + Math.random() * (breaking ? 3.5 : 1.8), dz: Math.sin(angle) * speed,
-          color: index % 3 ? view.look.light : view.look.color, life: breaking ? .95 : .43,
+          color: view.look.formation?.spectrum && index % 3 === 0 ?
+            new THREE.Color().setHSL((event.id * .127 + index / density) % 1, .76, .66) :
+            index % 3 ? view.look.light : view.look.color,
+          life: (breaking ? .95 : .43) + view.look.aura * .14,
           scale: (breaking ? .09 : .043) + Math.random() * .09, spin: Math.random() * 3.1
         });
       }
@@ -452,7 +524,8 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       if (visible) view.hpFill.style.transform = 'scaleX(' + view.displayRatio + ')';
       view.hit = Math.max(0, (view.hit || 0) - dt);
       view.crystal.rotation.z = graphics.reducedMotion ? 0 : Math.sin(view.hit * 42) * view.hit * .48;
-      const ringScale = view.look.radius * (1.06 + (graphics.reducedMotion ? 0 : Math.sin(time * 3.5) * .030));
+      const pulse = Math.sin(time * (2.4 + view.look.aura) + view.state.x * .15 - view.state.z * .11);
+      const ringScale = view.look.radius * (1.06 + (graphics.reducedMotion ? 0 : pulse * (.03 + view.look.aura * .06)));
       view.rim.scale.set(ringScale, ringScale, ringScale * .26);
       view.channels.visible = graphics.quality !== 'low' || view.state.specialTier > 0;
       const scale = view.scale * (1 + view.hit * .13);
@@ -531,7 +604,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       mesh.material.dispose();
     }
     shockShape.dispose();
-    material.dispose();
+    for (const material of materials.values()) material.dispose();
     rockMaterial.dispose();
     crackMaterial.dispose();
   }

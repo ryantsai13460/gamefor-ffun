@@ -62,7 +62,8 @@ test('assigned pets farm and pay Gold in each area even when their owner loads o
       owner.progress = result.progress;
       return true;
     };
-    for (let now = 0; now <= 18_000; now += 100) {
+    // Give the same team time to work through the stronger deposits.
+    for (let now = 0; now <= 60_000 && owner.progress.wallet.sunbeams <= progress.wallet.sunbeams; now += 100) {
       if (now === 3500) owner.position = OVERWORLD_BIOMES[(OVERWORLD_BIOMES.indexOf(area) + 1) % OVERWORLD_BIOMES.length].arrival;
       events.push(...world.advance([owner], now, award));
       owner.progress = collectEligibleDrops(owner.progress, { now, position: owner.position, autoOnly: true }).progress;

@@ -1,11 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { animatePetGear, drawPetGear } from './armor-art.js?v=20261203-2';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
 import { animateFeatured, featuredModels } from './featured-companions.js?v=20261203-1';
-import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-7';
-import { creatureSurface } from './creature-surfaces.js?v=20261203-1';
-import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261203-1';
+import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261203-2';
+import { creatureSurface } from './creature-surfaces.js?v=20261203-2';
+import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261203-2';
 import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261203-1';
 import { animateHydra, makeHydra } from './hydra-model.js?v=20261203-1';
 import { createExplorer } from './explorer-model.js?v=20261202-5';
@@ -13,12 +14,12 @@ import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261203
 import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261203-1';
 import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261203-1';
 import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261203-1';
-import { landModels } from './remaster-land.js?v=20261203-1';
-import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261203-1';
-import { animateRemasterFlight, flightRemasterModels } from './remaster-flight.js?v=20261203-1';
-import { animateGroundCreature, groundModels } from './remaster-ground.js?v=20261203-1';
-import { animateRemasterRig } from './remaster-rig.js?v=20261203-1';
-export { companionStrikePose } from './companion-strikes.js?v=20261202-7';
+import { landModels } from './remaster-land.js?v=20261203-2';
+import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261203-2';
+import { animateRemasterFlight, flightRemasterModels } from './remaster-flight.js?v=20261203-2';
+import { animateGroundCreature, groundModels } from './remaster-ground.js?v=20261203-2';
+import { animateRemasterRig } from './remaster-rig.js?v=20261203-2';
+export { companionStrikePose } from './companion-strikes.js?v=20261203-2';
 
 const mutationColors = {
   shiny: '#ffe79a', metallic: '#a0aecd', chrome: '#d8f1fc', 'shiny-chrome': '#e3d9ff',
@@ -52,6 +53,42 @@ function steelReflection() {
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+// A scene captured as radiance, rather than a gray texture painted on the fur.
+// The wide dark valley bands and bright sky panels remain legible at glancing angles.
+function chromeReflection() {
+  const width = 256, height = 128;
+  const pixels = new Uint16Array(width * height * 4);
+  const half = THREE.DataUtils.toHalfFloat;
+  const smooth = THREE.MathUtils.smoothstep;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const elevation = y / (height - 1);
+    const angle = x / width * Math.PI * 2;
+    const ridge = .43 + .029 * Math.cos(angle * 3) + .016 * Math.sin(angle * 7) + .008 * Math.cos(angle * 14);
+    const above = smooth(elevation, ridge - .008, ridge + .025);
+    const sky = above * (.44 + .22 * smooth(elevation, .45, .84));
+    const snow = above * Math.exp(-(((elevation - .475) * 13) ** 2)) * .55;
+    const ground = belowGround(angle, elevation) * (1 - above);
+    const clouds = above * (.5 + .5 * Math.cos(angle * 3 - elevation * 5)) ** 3 *
+      Math.exp(-(((elevation - .66) * 8.7) ** 2)) * 1.48;
+    const rim = Math.max(0, Math.cos(angle - 1.81)) ** 23 * Math.exp(-(((elevation - .58) * 4.2) ** 2)) * 4.45;
+    const sun = Math.max(0, Math.cos(angle - 4.3)) ** 65 * Math.exp(-(((elevation - .75) * 18) ** 2)) * 6.5;
+    const light = .032 + ground + sky + snow + clouds;
+    const index = (y * width + x) * 4;
+    pixels.set([half(light * .92 + rim * .84 + sun), half(light * .99 + rim + sun * .78),
+      half(light * 1.06 + rim * 1.13 + sun * .52), half(1)], index);
+  }
+  const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.LinearSRGBColorSpace;
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function belowGround(angle, elevation) {
+  return .024 + .18 * Math.max(0, Math.cos(angle + .4)) ** 7 * (.5 + .5 * Math.sin(elevation * 14));
 }
 
 /** Shared geometry and materials keep custom meshes inexpensive as the party grows. */
@@ -97,11 +134,12 @@ export function createModelKit() {
     const hex = new THREE.Color(color).getHex();
     const key = `steel:${hex}:${polished}:${chrome}`;
     if (!materials.has(key)) {
-      reflection ||= steelReflection();
+      if (chrome && !textures.has('chrome-irradiance')) textures.set('chrome-irradiance', chromeReflection());
+      if (!chrome) reflection ||= steelReflection();
       materials.set(key, new THREE.MeshStandardMaterial({
-        color: hex, metalness: chrome ? .94 : polished ? .85 : .75,
-        roughness: chrome ? .105 : polished ? .23 : .34,
-        envMap: reflection, envMapIntensity: chrome ? 1.9 : 1.5
+        color: hex, metalness: chrome ? .995 : polished ? .85 : .75,
+        roughness: chrome ? .058 : polished ? .23 : .34,
+        envMap: chrome ? textures.get('chrome-irradiance') : reflection, envMapIntensity: chrome ? 1.42 : 1.5
       }));
     }
     return materials.get(key);
@@ -196,7 +234,7 @@ export function animatePetFace(pet, time, reducedMotion = false, activity = 0) {
 
 export function animateCompanion(pet, time, { activity = 0, working = false, strikeAge = Infinity,
   strikeDistance, strikeHeading, attackEffects = true, celebration = 0, reducedMotion = false,
-  dt, pace, travel, turn, state, ground, greeting = 0 } = {}) {
+  dt, pace, travel, turn, state, ground, greeting = 0, chromeSparkles = false } = {}) {
   animatePetFace(pet, time, reducedMotion, activity);
   const rig = pet.userData.featuredRig;
   if (rig) pet.userData.rigAnimator(rig, time, pet.userData.facePhase,
@@ -204,6 +242,27 @@ export function animateCompanion(pet, time, { activity = 0, working = false, str
       scale: pet.scale.x, greeting });
   const kit = modelKits.get(pet);
   if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
+  animatePetGear(pet, time, { activity, strikeAge, reducedMotion });
+  if (kit && pet.userData.chrome) animateChromeSparkle(pet, kit, time, chromeSparkles && !reducedMotion);
+}
+
+function animateChromeSparkle(pet, kit, time, enabled) {
+  let sparkle = pet.userData.chromeSparkle;
+  const pulse = enabled ? Math.max(0, Math.cos(time * 1.18 + pet.userData.facePhase)) ** 26 : 0;
+  if (!sparkle && pulse < .27) return;
+  if (!sparkle) {
+    const parent = pet.userData.featuredRig?.body || pet;
+    sparkle = kit.mesh(parent, 'gem', kit.paint('#edf9ff', 2, .08, 'polished'),
+      .30, .88, .25, .032, .068, .012, [0, .16, .4]);
+    sparkle.name = 'Occasional polished chrome highlight';
+    sparkle.userData.bloom = true;
+    pet.userData.chromeSparkle = sparkle;
+  }
+  sparkle.visible = pulse > .27;
+  if (sparkle.visible) {
+    const flash = .33 + pulse * .66;
+    sparkle.scale.set(.032 * flash, .068 * flash, .012);
+  }
 }
 
 function makeTidecup({ part, mass, eyes, shell, accent, shade }) {
@@ -680,7 +739,7 @@ const remasterRigs = new Map([
   ...Object.entries(flightRemasterModels).map(([shape, model]) => [shape, { model, animate: animateRemasterFlight }])
 ]);
 
-export function createPet(spec, variant, kit) {
+export function createPet(spec, variant, kit, items = []) {
   const { mesh, paint, steel } = kit;
   const pet = new THREE.Group();
   const hue = new THREE.Color(spec.color || '#76c491');
@@ -690,7 +749,8 @@ export function createPet(spec, variant, kit) {
   const giant = variant === 'giant' || variant === 'giant-titanium';
   const reflective = titanium || chrome || variant === 'metallic' || variant === 'gold';
   const obsidian = variant === 'obsidian';
-  if (special && variant !== 'giant') hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
+  if (chrome) hue.lerp(new THREE.Color(variant === 'shiny-chrome' ? '#f1e9fd' : '#f2f7ff'), .965);
+  else if (special && variant !== 'giant') hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
     titanium || obsidian ? .82 : variant === 'shiny' ? .36 : .65);
   const shiny = variant === 'shiny' ? shinyPalettes[spec.id] : null;
   if (shiny) hue.set(shiny[0]);
@@ -701,8 +761,8 @@ export function createPet(spec, variant, kit) {
   const accent = titanium ? steel('#b8cbd0', true) : chrome ? steel('#dcf1ff', true, true) :
     variant === 'gold' ? steel('#ffe49a', true) : shiny?.[1] || spec.accent || '#fff1cc';
   const polished = variant === 'diamond' || obsidian;
-  const base = reflective ? steel(hue, !titanium, chrome) :
-    paint(hue, variant === 'shiny' ? .18 : special ? .065 : 0, polished ? .36 : 0, polished ? 'polished' : 'soft');
+  const base = reflective || polished ? steel(hue, !titanium && !obsidian, chrome) :
+    paint(hue, variant === 'shiny' ? .18 : special ? .065 : 0, 0, 'soft');
   const shell = creatureSurface(kit, spec, variant, base);
   const inner = titanium ? '#85b1b5' : '#efb8a6';
   const face = '#352a43';
@@ -782,8 +842,15 @@ export function createPet(spec, variant, kit) {
   }
   pet.scale.multiplyScalar(petScale(variant));
   pet.userData.attackProfile = companionAttackProfile(spec, variant);
+  pet.userData.chrome = chrome;
   modelKits.set(pet, kit);
+  if (items.length) setPetGear(pet, items);
   return pet;
+}
+
+export function setPetGear(pet, items = []) {
+  const kit = modelKits.get(pet);
+  if (kit) drawPetGear(pet, kit, items);
 }
 
 function addVariantFinish(pet, variant, draw, kit, glow) {

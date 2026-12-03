@@ -111,17 +111,17 @@ function coat(kit, color, pattern, materialVariant) {
   const nebulous = pattern === 'nebula';
   const key = `family-coat:${color.getHexString()}:${pattern}:${materialVariant}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
-  const mirror = kit.steel('#e2edff', true);
+  const mirror = kit.steel('#f2f7ff', true, chrome);
   const material = new THREE.MeshPhysicalMaterial({
-    color, roughness: chrome ? .105 : glass ? .22 : alloy ? .32 : prism ? .26 : pattern === 'peppermint' ? .30 : .56,
-    metalness: chrome ? .91 : glass ? .27 : alloy ? .72 : prism ? .38 : .05,
-    envMap: mirror.envMap, envMapIntensity: chrome ? 1.90 : alloy ? 1.30 : prism ? 1.1 : .58,
+    color, roughness: chrome ? .061 : glass ? .22 : alloy ? .32 : prism ? .26 : pattern === 'peppermint' ? .30 : .56,
+    metalness: chrome ? .99 : glass ? .27 : alloy ? .72 : prism ? .38 : .05,
+    envMap: mirror.envMap, envMapIntensity: chrome ? 1.43 : alloy ? 1.30 : prism ? 1.1 : .58,
     iridescence: prism ? .74 : chrome ? .16 : 0, iridescenceIOR: 1.35,
     iridescenceThicknessRange: [190, 390], clearcoat: prism || chrome ? .59 : glass ? .44 : .15,
     clearcoatRoughness: .19, side: THREE.DoubleSide,
     map: sampledMap(kit, chrome && nebulous ? 'chrome-nebula' : pattern, 'color'),
     bumpMap: sampledMap(kit, chrome ? 'alloy' : gem ? 'prism' : glass ? 'vein' : pattern, 'bump'),
-    bumpScale: chrome ? .008 : alloy ? .015 : .029,
+    bumpScale: chrome ? .003 : alloy ? .015 : .029,
     emissive: nebulous ? '#f2deff' : color,
     emissiveIntensity: nebulous ? .60 : .04,
     emissiveMap: nebulous ? sampledMap(kit, pattern, 'emission') : null,
