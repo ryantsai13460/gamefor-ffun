@@ -11,26 +11,85 @@ function joint(parent, x = 0, y = 0, z = 0) {
   return pivot;
 }
 
+const coatPatterns = {
+  'twig-torso': (along, angle) => {
+    const back = Math.max(0, Math.sin(angle));
+    const guard = Math.cos(along * 29 - 4 * Math.cos(angle * 5)) ** 4;
+    return [1 - .06 * back, 1 - .23 * back - .10 * guard, 1 - .31 * back - .09 * guard];
+  },
+  'twig-brow-and-snout': (along, angle) => {
+    const bridge = smoothstep(Math.sin(angle), .48, .92) * smoothstep(along, .20, .72);
+    return [1 - .03 * bridge, 1 - .19 * bridge, 1 - .26 * bridge];
+  },
+  'twig-plume': (along, angle) => {
+    const stroke = Math.sin(along * 27 + 4 * Math.cos(angle * 3)) ** 2;
+    return [1, .84 + .12 * stroke, .67 + .24 * stroke];
+  },
+  'moss-cat-torso': (along, angle) => {
+    const stripes = smoothstep(Math.sin(along * 36 + .9 * Math.cos(angle * 4)), .44, .92);
+    const cool = stripes * smoothstep(Math.sin(angle), -.23, .58);
+    return [1 - .30 * cool, 1 - .17 * cool, 1 - .12 * cool];
+  },
+  'moss-feline-head': (along, angle) => {
+    const crown = smoothstep(Math.sin(angle), .46, .95) * (1 - along * .32);
+    return [1 - .24 * crown, 1 - .10 * crown, 1 - .19 * crown];
+  },
+  'sundrop-bear-torso': (along, angle) => {
+    const fin = .5 + .5 * Math.sin(along * 32 + angle * 2);
+    const back = smoothstep(Math.sin(angle), .03, 1);
+    return [1 - .08 * fin, .89 - .25 * back - .07 * fin, .83 - .29 * back];
+  }
+};
+
+function tinted(kit, material) {
+  const key = 'painted-land:' + material.id;
+  if (!kit.materials.has(key)) {
+    const custom = material.clone();
+    custom.vertexColors = true;
+    kit.materials.set(key, custom);
+  }
+  return kit.materials.get(key);
+}
+
 // Separate silhouettes for the throat, muzzle and haunches, with UV space for surface relief.
 function loft(kit, host, material, name, rings, segments = 16) {
+  const coat = coatPatterns[name];
   kit.geometries[name] ||= (() => {
-    const positions = [], uv = [], faces = [];
-    for (const [row, [z, y, width, height, shape = 1]] of rings.entries()) {
+    const positions = [], uv = [], faces = [], colors = [];
+    const rows = (rings.length - 1) * 3;
+    const spine = new THREE.CatmullRomCurve3(rings.map(([z, y, width]) => new THREE.Vector3(z, y, width)), false, 'catmullrom', .35);
+    const shape = new THREE.CatmullRomCurve3(rings.map(([z, , , height, taper = 1]) => new THREE.Vector3(z, height, taper)), false, 'catmullrom', .35);
+    for (let row = 0; row <= rows; row++) {
+      const along = row / rows;
+      const { x: z, y, z: width } = spine.getPoint(along);
+      const { y: height, z: taper } = shape.getPoint(along);
       for (let col = 0; col <= segments; col++) {
         const angle = col * tau / segments;
         const sine = Math.sin(angle), cosine = Math.cos(angle);
-        positions.push(Math.sign(cosine) * Math.abs(cosine) ** shape * width,
-          y + Math.sign(sine) * Math.abs(sine) ** shape * height, z);
-        uv.push(col / segments, row / (rings.length - 1));
+        positions.push(Math.sign(cosine) * Math.abs(cosine) ** taper * Math.max(.001, width),
+          y + Math.sign(sine) * Math.abs(sine) ** taper * Math.max(.001, height), z);
+        uv.push(col / segments, along);
+        if (coat) colors.push(...coat(along, angle));
         if (!row || !col) continue;
         const index = row * (segments + 1) + col;
         const prior = index - segments - 1;
         faces.push(prior - 1, prior, index - 1, prior, index, index - 1);
       }
     }
-    return indexed(positions, uv, faces);
+    const geometry = indexed(positions, uv, faces);
+    if (coat) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const normals = geometry.attributes.normal;
+    const start = new THREE.Vector3(), end = new THREE.Vector3();
+    for (let row = 0; row <= rows; row++) {
+      const index = row * (segments + 1);
+      start.fromBufferAttribute(normals, index).add(end.fromBufferAttribute(normals, index + segments)).normalize();
+      normals.setXYZ(index, ...start);
+      normals.setXYZ(index + segments, ...start);
+    }
+    return geometry;
   })();
-  const mesh = kit.mesh(host, name, material, 0, 0, 0, 1, 1, 1);
+  const mesh = kit.mesh(host, name, coat ? tinted(kit, material) : material, 0, 0, 0, 1, 1, 1);
+  mesh.name = name;
   mesh.castShadow = true;
   return mesh;
 }
@@ -62,6 +121,7 @@ function blade(kit, host, name, material, rings) {
     return indexed(positions, uv, faces);
   })();
   const mesh = kit.mesh(host, name, material, 0, 0, 0, 1, 1, 1);
+  mesh.name = name;
   mesh.castShadow = true;
   return mesh;
 }
@@ -71,7 +131,7 @@ function sidePart(kit, host, color, x, y, z, w, h, d, rotation, shape = 'soft') 
 }
 
 function shades(kit, { hue, accent, variant }, foxy = false) {
-  const steel = ['metallic', 'titanium', 'gold'].includes(variant);
+  const steel = ['metallic', 'titanium', 'giant-titanium', 'chrome', 'shiny-chrome', 'gold'].includes(variant);
   const cream = accent?.isMaterial ? accent : kit.paint(foxy ? '#fff0d9' : accent, 0, .02, 'soft');
   const dark = hue.clone().multiplyScalar(foxy ? .40 : .53);
   return {
@@ -110,7 +170,8 @@ function emberPup(kit, anatomy, palette) {
   const { hue, shell, eyes, variant } = palette;
   const { cream, dark, nose, toes, rosy } = shades(kit, palette, true);
   const amber = kit.paint(variant === 'shiny' ? '#ffead5' : '#f7b659', 0, .03, 'soft');
-  const tipColor = variant === 'titanium' ? kit.steel('#8bcfdf', true) : kit.paint(variant === 'shiny' ? '#ad82dd' : '#74adca', 0, .09, 'soft');
+  const armored = variant === 'titanium' || variant === 'giant-titanium';
+  const tipColor = armored ? kit.steel('#8bcfdf', true) : kit.paint(variant === 'shiny' ? '#ad82dd' : '#74adca', 0, .09, 'soft');
   const body = joint(anatomy);
   const head = joint(body, 0, .807, .279);
   const tail = joint(body, 0, .551, -.584);
@@ -132,12 +193,16 @@ function emberPup(kit, anatomy, palette) {
     sidePart(kit, head, rosy, side * .231, -.073, .313, .079, .022, .050, [.12, side * .38, -.15 * side]);
     for (let spot = 0; spot < 3; spot++) sidePart(kit, head, dark, side * (.087 + spot * .042), -.061 - spot * .010,
       .584 - spot * .033, .0084, .009, .009, undefined, 'bead');
-    for (let feather = 0; feather < 3; feather++) {
-      const ruff = joint(head, side * (.224 + .032 * feather), -.061 - feather * .035, .073 + .077 * feather);
-      ruff.rotation.set(-.16, -.18 * side, -.91 * side);
+    for (let feather = 0; feather < 4; feather++) {
+      const ruff = joint(head, side * (.209 + .030 * feather), -.050 - feather * .034, .010 + .078 * feather);
+      ruff.rotation.set(-.31, -.18 * side, -(.98 - feather * .065) * side);
       blade(kit, ruff, 'twig-fur-ruff', feather ? cream : shell,
         [[-.035, 0, 0, .06, .037], [.038, .012, .001, .077, .062], [.123, -.022, -.025, .048, .04], [.208, -.034, -.052, .003, .003]]);
     }
+    const shoulder = joint(body, side * .21, .79, .193);
+    shoulder.rotation.set(-1.16, .17 * side, -.67 * side);
+    blade(kit, shoulder, 'twig-swept-shoulder', amber, [[-.042, .017, 0, .045, .027],
+      [.04, .006, .020, .092, .042], [.143, -.011, .035, .064, .027], [.247, -.044, .049, .002, .003]]);
     const ear = joint(head, side * .242, .276, -.081);
     ears.push(ear);
     const pinna = joint(ear);
@@ -157,13 +222,19 @@ function emberPup(kit, anatomy, palette) {
   const paleEdge = loft(kit, tip, cream, 'twig-plume-edge', [[-.118, -.076, .078, .032], [-.074, -.077, .139, .053],
     [-.031, -.075, .154, .062], [.038, -.092, .122, .053], [.087, -.122, .072, .018]]);
   paleEdge.rotation.z = -.24;
+  for (const side of sides) {
+    const tailLock = joint(tip, .099 * side, .031, -.117);
+    tailLock.rotation.set(-1.34, -.35 * side, -.36 * side);
+    blade(kit, tailLock, 'twig-forked-tail-lock', tipColor, [[-.041, .01, 0, .044, .038],
+      [.057, 0, .017, .062, .048], [.15, -.03, .047, .04, .032], [.228, -.063, .067, .003, .004]]);
+  }
   return { type: 'emberpup', body, head, tail, tailTip: tip, ears, joints, y: .58, z: -.14, scale: .72, stride: 0, groundedGait: true };
 }
 
 function mossWhisker(kit, anatomy, palette) {
   const { shell, hue, eyes, variant } = palette;
   const { dark, cream, nose, toes } = shades(kit, palette);
-  const leaf = variant === 'titanium' ? kit.steel('#80bab2', true) : kit.paint('#42875c', 0, .04, 'soft');
+  const leaf = ['titanium', 'giant-titanium'].includes(variant) ? kit.steel('#80bab2', true) : kit.paint('#42875c', 0, .04, 'soft');
   const lime = variant === 'shiny' ? kit.paint('#f3dd73', 0, .04, 'soft') : kit.paint('#9fc86e', 0, .04, 'soft');
   const pink = kit.paint('#f2a6bd', 0, .03, 'soft');
   const amber = kit.paint('#e8b170', 0, .08, 'polished');
@@ -201,11 +272,14 @@ function mossWhisker(kit, anatomy, palette) {
     for (const front of [true, false]) joints.push(limb(kit, body, { side, front, x: front ? .209 : .239,
       y: front ? .458 : .444, z: front ? .259 : -.357, width: .101, upper: front ? .203 : .198, lower: front ? .210 : .201,
       shell, feet: cream, toes }));
-    for (let sprig = 0; sprig < 2; sprig++) {
-      const stem = joint(body, side * (.12 + sprig * .12), .792 - sprig * .022, -.243 - sprig * .122);
-      stem.rotation.set(-.55 + sprig * .49, 0, -.88 * side);
-      blade(kit, stem, 'moss-layered-foliage', sprig ? lime : leaf, [[-.024, 0, 0, .012, .018], [.050, .00, 0, .069, .027],
+    for (let sprig = 0; sprig < 3; sprig++) {
+      const stem = joint(body, side * (.08 + sprig * .089), .807 - sprig * .024, -.035 - sprig * .127);
+      stem.rotation.set(-.82 + sprig * .45, 0, -(.49 + sprig * .23) * side);
+      blade(kit, stem, 'moss-layered-foliage', sprig === 1 ? lime : leaf, [[-.024, 0, 0, .012, .018], [.050, .00, 0, .069, .027],
         [.148, .015, -.021, .083, .031], [.222, .027, -.029, .051, .018], [.295, .04, -.052, .001, .003]]);
+      blade(kit, stem, 'moss-leaf-rib', sprig === 1 ? cream : lime, [[.014, 0, .020, .012, .003],
+        [.074, .006, .028, .014, .012], [.148, .017, .011, .015, .010], [.232, .029, -.014, .008, .005],
+        [.271, .036, -.036, .001, .002]]);
     }
   }
   loft(kit, tail, dark, 'moss-feline-tail', [[-.494, .294, .060, .054], [-.419, .252, .075, .078], [-.305, .164, .066, .065],
@@ -216,10 +290,11 @@ function mossWhisker(kit, anatomy, palette) {
     blade(kit, tailLeaf, 'moss-tail-bud', lime, [[-.023, .0, .0, .041, .034], [.045, .0, .0, .079, .050],
       [.137, .006, .005, .102, .061], [.214, -.003, .023, .059, .033], [.252, -.019, .041, .003, .004]]);
   }
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const petal = joint(blossom, 0, .08, 0);
-    petal.rotation.y = i * tau / 5;
-    sidePart(kit, petal, pink, 0, .03, .072, .052, .025, .071, [.33, 0, 0]);
+    petal.rotation.set(1.08 + .12 * (i % 2), i * tau / 6, 0);
+    blade(kit, petal, 'moss-blossom-petal', pink, [[-.032, 0, 0, .013, .011],
+      [.051, .003, .01, .063, .024], [.096, .014, .023, .050, .016], [.137, .016, .043, .003, .005]]);
   }
   sidePart(kit, blossom, amber, 0, .115, 0, .039, .025, .043, undefined, 'bead');
   return { type: 'mossling', body, head, tail, tailTip: tip, ears, blossom, joints, y: .58, z: -.15, scale: .71, stride: 0, groundedGait: true };
@@ -228,8 +303,9 @@ function mossWhisker(kit, anatomy, palette) {
 function sundrop(kit, anatomy, palette) {
   const { shell, hue, variant, eyes } = palette;
   const { dark, cream, toes, nose } = shades(kit, palette);
-  const glacial = variant === 'titanium' || variant === 'diamond';
-  const stone = variant === 'titanium' ? kit.steel('#647495', true) : kit.paint('#706377', 0, .12, 'soft');
+  const armored = variant === 'titanium' || variant === 'giant-titanium';
+  const glacial = armored || variant === 'diamond';
+  const stone = armored ? kit.steel('#647495', true) : kit.paint('#706377', 0, .12, 'soft');
   const warm = kit.paint(glacial ? '#a4f6e0' : '#efb875', .08, .1, 'polished');
   const end = kit.paint(glacial ? '#d7fcfa' : '#ffddb0', .12, .16, 'polished');
   const body = joint(anatomy);
@@ -265,9 +341,14 @@ function sundrop(kit, anatomy, palette) {
     }
     for (let row = 0; row < 3; row++) {
       const z = -.56 + row * .251;
-      sidePart(kit, body, stone, .295 * side, .805 + row * .036, z, .224, .155, .214,
-        [.04 + row * .06, .14 - .20 * side, .35 * side], 'facet').castShadow = true;
-      sidePart(kit, body, stone, .417 * side, .641 + row * .032, z + .071, .110, .143, .170, [0, .24, -.31 * side], 'facet');
+      const plate = joint(body, side * .292, .808 + row * .036, z);
+      plate.rotation.set(.04 + row * .06, .14 - .20 * side, .31 * side);
+      loft(kit, plate, stone, 'sundrop-layered-back-plate', [[-.22, .022, .008, .010], [-.166, .008, .133, .093, .72],
+        [-.032, .013, .225, .157, .69], [.115, -.008, .207, .084, .70], [.207, -.047, .057, .031],
+        [.221, -.042, .004, .005]]);
+      loft(kit, plate, warm, 'sundrop-exposed-vein', [[-.130, .075, .006, .006], [-.087, .118, .062, .011],
+        [.001, .160, .094, .017], [.086, .121, .071, .016], [.137, .087, .008, .009]]);
+      sidePart(kit, body, stone, .416 * side, .641 + row * .032, z + .071, .108, .131, .154, [0, .24, -.31 * side], 'facet');
       sidePart(kit, body, warm, .385 * side, .837 + row * .032, z + .03, .103, .035, .046,
         [.14, -.12, .43 * side], 'gem');
       sidePart(kit, body, end, .272 * side, .9 + row * .032, z, .070, .131, .070,

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-7';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-1';
+import { qualityPresets } from './render-quality.js?v=20261202-2';
 
 const TAU = Math.PI * 2;
 const crackAt = .70;
@@ -224,11 +225,14 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
   camera.updateProjectionMatrix();
 }
 
-function createStage(canvas, egg, entries, style, { effects, reducedMotion, onPhase, onFinish }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+function createStage(canvas, egg, entries, style, { effects, graphics, reducedMotion, onPhase, onFinish }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: graphics.antiAliasing !== false, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+  const profile = qualityPresets[graphics.quality] || qualityPresets.medium;
+  const resolution = Number.isFinite(graphics.resolution) ? THREE.MathUtils.clamp(graphics.resolution, 0, 1) : .5;
+  const density = Math.min(1.5, 1 + .5 * Math.max(0, (window.devicePixelRatio || 1) - 1));
+  const preferred = profile.scale * (.66 + resolution * .68) * density;
   renderer.setScissorTest(true);
   const kit = createModelKit();
   const slots = entries.map(entry => makeSlot(kit, egg, entry, style, effects));
@@ -246,6 +250,7 @@ function createStage(canvas, egg, entries, style, { effects, reducedMotion, onPh
     const h = Math.round(canvas.clientHeight);
     if (!w || !h) return;
     if (w !== width || h !== height) {
+      renderer.setPixelRatio(Math.min(preferred, Math.sqrt(profile.pixels / (w * h))));
       renderer.setSize(w, h, false);
       [width, height] = [w, h];
     }
@@ -290,7 +295,7 @@ function createStage(canvas, egg, entries, style, { effects, reducedMotion, onPh
   };
 }
 
-export function openHatchReveal(root, { el, button, egg, entries, effects, reducedMotion, charged, onSound, onClose }) {
+export function openHatchReveal(root, { el, button, egg, entries, effects, graphics = {}, reducedMotion, charged, onSound, onClose }) {
   const family = eggRevealStyle(egg, charged);
   const style = styles[family];
   const dialog = el('dialog', 'pv-hatch-cinematic');
@@ -364,7 +369,7 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, reduc
   }, { once: true });
   try {
     dispose = createStage(canvas, egg, entries, style, {
-      effects, reducedMotion, onPhase: setPhase,
+      effects, graphics, reducedMotion, onPhase: setPhase,
       onFinish() { if (closeWhenFinished) finish(); }
     });
     stage.dataset.renderer = 'webgl';

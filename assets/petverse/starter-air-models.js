@@ -96,13 +96,19 @@ function markings(time, turn) {
   return .84 + .10 * Math.sin(turn * tau) + .055 * Math.cos(time * 8 * tau + turn * 20);
 }
 
-function feather(kit, parent, color, x, y, z, size, tilt, bend = .18) {
+function feather(kit, parent, color, x, y, z, size, tilt, bend = .18, barred = false) {
   const edge = .011 + bend * .024;
-  const part = sculpt(kit, parent, bend > .2 ? 'rounded-plume' : 'flight-feather',
+  const profile = (bend > .2 ? 'rounded-plume-' : 'flight-feather-') + bend + (barred ? '-barred' : '');
+  const part = sculpt(kit, parent, profile,
     [[-.99, bend, .003, .004, edge], [-.84, bend * .71, .072, .018, -.022],
       [-.59, bend * .32, .102, .025, -.025], [-.33, .045, .090, .027, -.013], [-.15, .014, .05, .023, 0],
       [.012, 0, .009, .008, .008]], color,
-    (t, angle) => .72 + .13 * Math.cos(angle * tau) ** 6 + .15 * Math.sin(t * 2.35), 10);
+    (t, angle) => {
+      const shaft = Math.cos(angle * tau) ** 8;
+      const ridge = .72 + .13 * shaft + .15 * Math.sin(t * 2.35);
+      const bars = barred ? .70 + .30 * smoothstep(Math.cos(t * 26 + Math.sin(angle * tau) * 1.5), -.55, .33) : 1;
+      return [ridge * bars, ridge * bars ** 1.26, ridge * bars ** 1.39];
+    }, 10);
   part.position.set(x, y, z);
   part.scale.setScalar(size);
   part.rotation.set(...tilt);
@@ -124,7 +130,8 @@ function bird(kit, anatomy, palette) {
   const { light, dark, glow } = paletteDetails(kit, palette, '#fff0b5', '#694757', '#ffe991');
   const accent = palette.accent.isMaterial ? palette.accent : kit.paint(palette.accent, .025, 0, 'soft');
   const neck = kit.paint(hue.clone().lerp(new THREE.Color('#fff19b'), .31), .04, .08, 'soft');
-  const beakColor = palette.variant === 'titanium' ? kit.steel('#8db4be', true) : kit.paint('#c76e45', 0, .12, 'polished');
+  const metal = ['titanium', 'giant-titanium'].includes(palette.variant);
+  const beakColor = metal ? kit.steel('#8db4be', true) : kit.paint('#c76e45', 0, .12, 'polished');
   const body = pivot(anatomy, 'budfinch-body');
   sculpt(kit, body, 'budfinch-chest-and-hips', [[-.74, .47, .015, .020], [-.60, .45, .202, .173],
     [-.35, .46, .37, .32], [-.09, .50, .416, .37], [.21, .57, .37, .39],
@@ -155,6 +162,10 @@ function bird(kit, anatomy, palette) {
       feather(kit, head, index === 0 ? light : neck, side * (.237 + .026 * index), -.031 - index * .045, .129 - index * .039,
         .24 + index * .067, [-.24, -.53 * side, 0]);
     }
+    for (let index = 0; index < 2; index++) {
+      feather(kit, body, index ? light : glow, side * (.12 + .083 * index), .690 + index * .087, .438 - index * .026,
+        .30, [.55, .80 * side, .18 * side], .24);
+    }
   }
   const wings = sides.map(side => {
     const shoulder = pivot(body, 'budfinch-wing-shoulder', side * .348, .628, -.25);
@@ -165,7 +176,7 @@ function bird(kit, anatomy, palette) {
     }
     for (let index = 0; index < 6; index++) {
       feather(kit, tip, index < 2 ? dark : accent, side * (index * .080 - .043), .008 - index * .002, -.004 + index * .025,
-        .64 - index * .030, [.02 + .03 * index, -side * (.28 + index * .210), 0]);
+        .64 - index * .030, [.02 + .03 * index, -side * (.28 + index * .210), 0], .18, true);
     }
     for (let index = 0; index < 3; index++) {
       feather(kit, tip, index === 1 ? glow : light, side * (.033 + index * .078), .045, .01 + index * .023,
@@ -176,7 +187,7 @@ function bird(kit, anatomy, palette) {
   const tail = pivot(body, 'budfinch-tail-fan', 0, .425, -.58);
   for (let index = -2; index <= 2; index++) {
     feather(kit, tail, index === 0 ? dark : accent, index * .042, 0, 0,
-      .65 - Math.abs(index) * .082, [.17, index * .27, .12 * index], .25);
+      .65 - Math.abs(index) * .082, [.17, index * .27, .12 * index], .25, true);
   }
   const joints = sides.map(side => {
     const upper = pivot(body, 'budfinch-knee', side * .194, .27, .019);
@@ -203,7 +214,11 @@ function fin(kit, parent, name, color, length, breadth, bend, angle = 0) {
   const part = sculpt(kit, parent, name, [[-1, bend, .002, .003], [-.86, bend * .69, breadth * .46, .025],
     [-.60, bend * .43, breadth, .032], [-.36, bend * .24, breadth * .85, .034],
     [-.17, .028, breadth * .48, .034], [0, 0, breadth * .20, .025]],
-  color, (t, u) => .70 + .21 * Math.cos(Math.PI * (t * 3.6 + u * 2)) ** 2 + .09 * t, 10);
+  color, (t, u) => {
+    const ray = Math.cos(Math.PI * (t * 5 + Math.sin(u * tau) * .7)) ** 6;
+    const rim = smoothstep(Math.abs(Math.cos(u * tau)), .75, .95);
+    return [.77 + .20 * ray + .03 * t, .72 + .17 * ray + .09 * rim, .75 + .15 * ray + .08 * rim];
+  }, 10);
   part.scale.setScalar(length);
   part.rotation.z = angle;
   return part;
@@ -231,13 +246,17 @@ function aquatic(kit, anatomy, palette) {
   const { shell, hue } = palette;
   const { light, dark, glow } = paletteDetails(kit, palette, '#c1f5e9', '#43657c', '#9ff9eb');
   const crest = kit.paint(hue.clone().lerp(new THREE.Color('#8b6dcc'), .48), .07, .08, 'soft');
-  const blush = palette.variant === 'titanium' ? kit.steel('#88ced6', true) :
+  const blush = ['titanium', 'giant-titanium'].includes(palette.variant) ? kit.steel('#88ced6', true) :
     kit.paint(hue.clone().lerp(new THREE.Color('#fa85ab'), .62), .055, .12, 'soft');
   const body = pivot(anatomy, 'puddlepop-body');
   sculpt(kit, body, 'puddlepop-aquatic-body', [[-.77, .52, .011, .017], [-.63, .53, .205, .175],
     [-.39, .56, .324, .267], [-.13, .61, .393, .32], [.14, .658, .408, .336],
     [.38, .67, .313, .256], [.53, .66, .09, .10], [.55, .65, .009, .01]], shell,
-  (position, turn) => .78 + .10 * Math.sin(turn * tau) + .12 * Math.cos(position * 15 * tau + Math.cos(turn * tau * 7)) ** 4);
+  (position, turn) => {
+    const spots = Math.cos(position * 15 * tau + Math.cos(turn * tau * 7)) ** 6;
+    const dorsum = smoothstep(Math.sin(turn * tau), -.2, .82);
+    return [.80 + .13 * spots, .90 + .09 * spots - .19 * dorsum, .98 - .10 * dorsum];
+  });
   const head = pivot(body, 'puddlepop-neck', 0, .668, .37);
   sculpt(kit, head, 'puddlepop-rounded-snout', [[-.36, .07, .015, .011], [-.23, .10, .326, .251],
     [-.041, .129, .471, .291], [.13, .124, .476, .276], [.30, .101, .386, .208], [.43, .081, .273, .144],
@@ -256,6 +275,9 @@ function aquatic(kit, anatomy, palette) {
       const trim = fin(kit, hinge, 'puddlepop-gill-accent', glow, .37 - index * .043, .094, .13);
       trim.position.set(side * .037, .027, .017);
       trim.rotation.set(root.rotation.x - .06, root.rotation.y + side * .07, root.rotation.z);
+      const frill = fin(kit, hinge, 'puddlepop-branched-gill-pinna', index === 1 ? blush : crest, .32 - index * .048, .221, .13);
+      frill.position.set(side * .10, .020, -.058);
+      frill.rotation.set(root.rotation.x + .18, root.rotation.y + side * .45, side * .12);
       fins.push({ hinge, side, index });
     }
     for (let spot = 0; spot < 5; spot++) {
@@ -285,6 +307,11 @@ function aquatic(kit, anatomy, palette) {
   const inner = fin(kit, sail, 'puddlepop-caudal-mark', light, .57, .207, .11);
   inner.rotation.z = Math.PI / 2;
   inner.position.x = .017;
+  for (const side of sides) {
+    const tip = fin(kit, sail, 'puddlepop-tail-ray', crest, .46, .162, .14);
+    tip.position.set(.015 * side, side * .09, -.029);
+    tip.rotation.set(.23 * side, 0, Math.PI / 2);
+  }
   const bubbles = [0, 1, 2].map(index => {
     const bubble = detail(kit, head, 'soft', index === 1 ? light : glow, 0, -.026, .51, .056, .056, .056);
     bubble.visible = false;
@@ -298,13 +325,25 @@ function aquatic(kit, anatomy, palette) {
 function cloudHare(kit, anatomy, palette) {
   const { shell, hue } = palette;
   const { light, dark } = paletteDetails(kit, palette, '#f6f4ff', '#526184', '#cbd5ff');
-  const cloud = palette.variant === 'normal' ? kit.paint(hue.clone().lerp(new THREE.Color('#e5eaff'), .76), .03, .02, 'soft') : shell;
+  const cloudKey = 'thimblehare-cloud-coat:' + shell.id;
+  if (palette.variant === 'normal' && !kit.materials.has(cloudKey)) {
+    const cloudCoat = shell.clone();
+    cloudCoat.color.copy(hue).lerp(new THREE.Color('#e5eaff'), .66);
+    kit.materials.set(cloudKey, cloudCoat);
+  }
+  const cloud = palette.variant === 'normal' ? kit.materials.get(cloudKey) : shell;
   const earTint = kit.paint(hue.clone().lerp(new THREE.Color('#e3c9fa'), .57), 0, .035, 'soft');
   const lavender = kit.paint(hue.clone().lerp(new THREE.Color('#e1ebff'), .38), .03, .045, 'soft');
   const body = pivot(anatomy, 'thimblehare-body');
   sculpt(kit, body, 'thimblehare-full-ruff', [[-.70, .64, .007, .01], [-.63, .615, .29, .28],
     [-.38, .59, .465, .395], [-.10, .58, .462, .36], [.19, .685, .398, .356], [.414, .79, .24, .232],
-    [.52, .81, .008, .018]], cloud, (t, u) => .81 + .12 * Math.sin(u * tau) + .06 * Math.sin(t * 6 * tau - u * 13) ** 2);
+    [.52, .81, .008, .018]], cloud, (t, u) => {
+    const lift = Math.sin(u * tau);
+    const guardHair = Math.sin(t * 6 * tau - u * 13) ** 4;
+    const saddle = smoothstep(lift, .26, .93) * Math.sin(t * Math.PI) ** .75;
+    const white = .87 + .08 * lift + .05 * guardHair;
+    return [white - saddle * .17, white - saddle * .13, white + saddle * .07];
+  });
   const chest = sculpt(kit, body, 'thimblehare-chest', [[-.14, .58, .029, .055], [.04, .59, .24, .267],
     [.26, .623, .269, .313], [.43, .704, .237, .29], [.49, .75, .06, .13], [.53, .753, .006, .02]], light);
   chest.position.y = .023;
@@ -318,6 +357,10 @@ function cloudHare(kit, anatomy, palette) {
     for (let tuft = 0; tuft < 2; tuft++) {
       feather(kit, head, tuft ? lavender : light, side * (.243 + .023 * tuft), -.041 - tuft * .043, .153 - tuft * .042,
         .30 + tuft * .062, [-.50, -.67 * side, -.14 * side], .24);
+    }
+    for (let layer = 0; layer < 3; layer++) {
+      feather(kit, body, layer ? light : lavender, side * (.231 + layer * .045), .867 - layer * .10, .291 - layer * .071,
+        .38 + layer * .056, [.92 + layer * .17, -.64 * side, -.29 * side], .29);
     }
   }
   detail(kit, head, 'soft', dark, 0, .005, .418, .064, .034, .029, [.09, 0, 0]);
@@ -335,7 +378,11 @@ function cloudHare(kit, anatomy, palette) {
     blade.rotation.x = Math.PI / 2;
     const lining = sculpt(kit, tip, 'thimblehare-ear-lining', [[-.39, -.012, .006, .005],
       [-.26, -.028, .068, .017], [-.077, -.05, .073, .022], [.043, -.059, .050, .018], [.061, -.062, .004, .004]],
-    earTint);
+    earTint, (t, turn) => {
+      const tip = 1 - smoothstep(t, .52, .97) * .29;
+      const fold = .81 + .18 * Math.sin(turn * tau) ** 2;
+      return [fold * tip, fold * tip ** 1.35, fold * tip ** .42];
+    });
     lining.rotation.x = Math.PI / 2;
     lining.position.z = .091;
     return { base, tip, side };

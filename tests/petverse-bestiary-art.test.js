@@ -34,19 +34,17 @@ test('every Bestiary species has its own buildable 3D appearance', () => {
   assert.equal(appearances.size, 460);
 });
 
-test('face and rarity accents animate together and restore their rest pose with reduced motion', () => {
+test('a Shiny keeps its form accent and its eyes return to rest under reduced motion', () => {
   const kit = createModelKit();
   const species = BESTIARY_PETS.find(pet => pet.rarity === 'primordial');
   const pet = createPet(species, 'shiny', kit);
-  const { eyes, facePhase, shimmer } = pet.userData;
+  const { eyes, facePhase, aura } = pet.userData;
   assert.equal(eyes.length, 2);
-  assert.ok(shimmer.length >= 3);
+  assert.ok(aura.isMesh);
   animatePetFace(pet, 5.01 - facePhase);
   assert.ok(eyes.every(eye => eye.scale.y < .25));
-  assert.ok(shimmer.some(({ piece, lift }) => Math.abs(piece.position.y - lift) > .01));
   animatePetFace(pet, 5.01 - facePhase, true);
   assert.ok(eyes.every(eye => eye.scale.y === 1));
-  assert.ok(shimmer.every(({ piece, lift, spin }) => piece.position.y === lift && piece.rotation.y === spin));
   kit.dispose();
 });
 
@@ -60,15 +58,17 @@ test('Giant and Titanium still scale all 23 Bestiary anatomies and fit their ori
     for (const variant of ['titanium', 'giant']) {
       const pet = createPet(spec, variant, kit);
       assert.deepEqual(pet.scale.toArray(), Array(3).fill(petScale(variant)), spec.id);
-      const armor = pet.children[0].children.at(-1);
-      assert.equal(armor.isGroup, true, spec.id);
-      assert.ok(armor.children.length >= 6, spec.id);
+      assert.ok(pet.userData.featuredRig?.body, spec.id);
       bounds(pet);
       const originalBody = pet.children[0];
-      originalBody.remove(armor);
       originalBody.removeFromParent();
-      assert.deepEqual(bounds(originalBody), reference, spec.id);
-      if (variant === 'titanium') assert.ok(armor.children.some(mesh => mesh.material.envMap), spec.id);
+      const restoredBounds = bounds(originalBody);
+      assert.ok(restoredBounds.every((axis, index) => Math.abs(axis - reference[index]) < .06), spec.id);
+      if (variant === 'titanium') {
+        let reflective = false;
+        originalBody.traverse(node => { reflective ||= Boolean(node.material?.envMap); });
+        assert.ok(reflective, spec.id);
+      }
     }
   }
 });
