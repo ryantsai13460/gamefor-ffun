@@ -1,15 +1,16 @@
 import * as THREE from './vendor/three/three.module.min.js';
 
 const groups = {
-  breath: ['dragon', 'jade-serpent', 'petal-drake', 'rime-wyrm', 'seahorse', 'axolotl', 'hydra'],
-  swoop: ['bird', 'owl', 'magpie', 'hummingbird', 'manta', 'canopy-toucan', 'ice-tern', 'mesa-griffin', 'phoenix'],
-  swipe: ['fox', 'cat', 'lynx', 'stoat', 'sand-cat', 'pup', 'otter'],
-  sting: ['moth', 'iris-moth', 'orchid-mantis', 'blossom-bee', 'beetle', 'sun-scarab', 'crab'],
-  slam: ['bear', 'yak', 'turtle', 'armadillo', 'porcupine', 'deer', 'ibex', 'vine-tapir', 'glacier-muskox', 'avalanche-ram', 'wind-gazelle']
+  breath: ['dragon', 'wyvern', 'serpent', 'leviathan', 'jade-serpent', 'petal-drake', 'rime-wyrm', 'seahorse', 'axolotl', 'hydra'],
+  swoop: ['bird', 'owl', 'magpie', 'hummingbird', 'manta', 'canopy-toucan', 'ice-tern', 'mesa-griffin', 'griffin', 'phoenix', 'dove', 'parrot'],
+  swipe: ['fox', 'wolf', 'lion', 'tiger', 'cat', 'lynx', 'stoat', 'sand-cat', 'pup', 'otter'],
+  sting: ['moth', 'butterfly', 'iris-moth', 'orchid-mantis', 'blossom-bee', 'beetle', 'sun-scarab', 'crab'],
+  slam: ['bear', 'yak', 'turtle', 'armadillo', 'porcupine', 'deer', 'stag', 'kirin', 'guardian', 'ibex', 'vine-tapir', 'glacier-muskox', 'avalanche-ram', 'wind-gazelle']
 };
 const profileByShape = new Map(Object.entries(groups).flatMap(([name, shapes]) => shapes.map(shape => [shape, name])));
 
 const styles = Object.freeze({
+  beam: { duration: .43, lift: .04, pitch: -.08, lean: 0, light: '#a4f1ff', edge: '#5d9ed6' },
   breath: { duration: .42, lift: .04, pitch: -.15, lean: 0, light: '#ffc276', edge: '#ee7962' },
   swoop: { duration: .32, lift: .20, pitch: .30, lean: .12, light: '#def2ff', edge: '#8dcbe4' },
   swipe: { duration: .28, lift: .07, pitch: -.10, lean: -.21, light: '#ffe0a0', edge: '#cb886a' },
@@ -22,14 +23,15 @@ const stopped = Object.freeze({ lift: 0, pitch: 0, lean: 0, strength: 0 });
 const limit = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 
 export function companionAttackProfile(spec, variant) {
-  const kind = profileByShape.get(spec.shape) || 'leap';
-  const heavy = variant === 'titanium' || variant === 'giant';
+  const kind = spec.family === 'mechanical' ? 'beam' : profileByShape.get(spec.shape) || 'leap';
+  const titanium = variant === 'titanium' || variant === 'giant-titanium';
+  const heavy = titanium || variant === 'giant';
   const style = styles[kind];
   return {
     kind, heavy, style,
     duration: heavy ? style.duration + .10 : style.duration,
-    light: variant === 'titanium' ? '#cbfff7' : variant === 'giant' ? '#fff0bb' : style.light,
-    edge: variant === 'titanium' ? '#72d7ff' : variant === 'giant' ? '#eda968' : style.edge
+    light: titanium ? '#cbfff7' : variant === 'giant' ? '#fff0bb' : spec.family === 'galaxy' ? '#e2c0ff' : style.light,
+    edge: titanium ? '#72d7ff' : variant === 'giant' ? '#eda968' : spec.family === 'galaxy' ? '#b68ff2' : style.edge
   };
 }
 
@@ -92,7 +94,7 @@ function buildEffect(pet, kit, profile) {
     ring.rotation.x = -Math.PI / 2;
     group.add(ring);
   }
-  const count = kind === 'breath' ? 6 : kind === 'swipe' ? 2 : kind === 'slam' ? 5 : 3;
+  const count = kind === 'beam' ? 3 : kind === 'breath' ? 6 : kind === 'swipe' ? 2 : kind === 'slam' ? 5 : 3;
   const geometry = kind === 'swipe' || kind === 'swoop' ? arc(kit) : kit.geometries.gem;
   const shards = Array.from({ length: count }, (_, index) => {
     const part = new THREE.Mesh(geometry, index % 2 ? trim : bright);
@@ -101,7 +103,12 @@ function buildEffect(pet, kit, profile) {
     return part;
   });
   pet.add(group);
-  return { group, shards, ring };
+  const lance = kind === 'beam' ? new THREE.Mesh(kit.geometries.beam, bright) : null;
+  if (lance) {
+    lance.userData.bloom = light;
+    group.add(lance);
+  }
+  return { group, shards, ring, lance };
 }
 
 export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion }) {
@@ -113,7 +120,7 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
     return;
   }
   effect ||= pet.userData.strikeEffect = buildEffect(pet, kit, profile);
-  const { group, shards, ring } = effect;
+  const { group, shards, ring, lance } = effect;
   const { kind, heavy, duration } = profile;
   const progress = strikeAge / duration;
   const scale = pet.scale.x;
@@ -121,6 +128,14 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
   const amount = Math.pow(pulse.strength, .76) * (heavy ? .93 : 1);
   group.visible = true;
   group.rotation.y = Number.isFinite(strikeHeading) ? strikeHeading - pet.rotation.y : 0;
+  if (lance) {
+    const origin = new THREE.Vector3(0, .92, .41);
+    const tip = new THREE.Vector3(0, .34, Math.max(reach, .65));
+    const direction = tip.clone().sub(origin);
+    lance.position.copy(origin).addScaledVector(direction, .5);
+    lance.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
+    lance.scale.set(.026 * amount, direction.length() * (.8 + .2 * amount), .026 * amount);
+  }
 
   for (const [index, part] of shards.entries()) {
     const side = index % 2 ? -1 : 1;

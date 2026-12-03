@@ -92,6 +92,14 @@
   pointer-events: none;
 }
 
+.pv-studio-stage[data-lighting="moonlight"] {
+  background: radial-gradient(ellipse at 44% 38%, #596196 0%, #333a6d 41%, #192641 80%);
+}
+
+.pv-studio-stage[data-lighting="neutral"] {
+  background: radial-gradient(ellipse at 44% 38%, #97988e 0%, #5e6f71 40%, #33434e 80%);
+}
+
 .pv-studio-stage canvas {
   position: absolute;
   inset: 0;

@@ -1,4 +1,9 @@
-export const WORLD_EXTENT = 118;
+import { PERMANENT_BIOMES } from './special-biomes.js?v=20261202-7';
+import { WINTER_BIOME } from './winter-biome.js?v=20261202-7';
+
+export { PERMANENT_BIOMES };
+
+export const WORLD_EXTENT = 168;
 export const BIOME_BOUNDARY = 11.6;
 export const EXPEDITION_STATION_RADIUS = 3.4;
 export const MEADOW_ARRIVAL = Object.freeze({ x: 0, z: 11, heading: 0 });
@@ -46,12 +51,16 @@ export const OVERWORLD_BIOMES = Object.freeze([
 ]);
 
 export const OVERWORLD_SURVEYS = Object.freeze(OVERWORLD_BIOMES.map(area => area.survey));
-export const TRAVEL_BIOMES = Object.freeze([...EXPEDITION_BIOMES, ...OVERWORLD_BIOMES]);
+export const SEASONAL_BIOMES = Object.freeze([WINTER_BIOME]);
+export const SPECIAL_BIOMES = Object.freeze([...PERMANENT_BIOMES, ...SEASONAL_BIOMES]);
+export const SPECIAL_SURVEYS = Object.freeze(SPECIAL_BIOMES.map(area => area.survey).filter(Boolean));
+export const REGION_SURVEYS = Object.freeze([...OVERWORLD_SURVEYS, ...SPECIAL_SURVEYS]);
+export const TRAVEL_BIOMES = Object.freeze([...EXPEDITION_BIOMES, ...OVERWORLD_BIOMES, ...SPECIAL_BIOMES]);
 const byId = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));
 
 export const EXPEDITION_LAND = Object.freeze([Object.freeze({ x: 0, z: 0, radius: 38.2 }),
   ...EXPEDITION_BIOMES.map(({ x, z }) => Object.freeze({ x, z, radius: 13 })),
-  ...OVERWORLD_BIOMES.map(({ x, z, id, radius }) => Object.freeze({ x, z, id, radius }))]);
+  ...[...OVERWORLD_BIOMES, ...SPECIAL_BIOMES].map(({ x, z, id, radius }) => Object.freeze({ x, z, id, radius }))]);
 
 export function biomeAt(position) {
   if (!Number.isFinite(position?.x) || !Number.isFinite(position.z)) return null;

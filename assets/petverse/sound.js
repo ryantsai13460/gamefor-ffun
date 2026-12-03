@@ -80,6 +80,17 @@ const frostveilScore = [
   [[42, 54, 61, 66], [[1, 78], [3, 73]]]
 ];
 
+const winterScore = [
+  [[48, 55, 64], [[.25, 84], [1.25, 79], [2.15, 76]]],
+  [[45, 52, 60], [[0, 81], [.65, 76], [2, 79]]],
+  [[41, 48, 57], [[0, 77], [.94, 81], [1.9, 84]]],
+  [[43, 50, 62], [[.4, 86], [1.2, 83], [2.1, 79]]],
+  [[47, 55, 62], [[0, 83], [.68, 79], [1.52, 74]]],
+  [[45, 52, 60], [[.2, 81], [1.4, 84], [2.35, 88]]],
+  [[41, 53, 60], [[.4, 86], [1.4, 81], [2.14, 77]]],
+  [[43, 55, 62], [[0, 79], [.9, 74], [2.5, 83]]]
+];
+
 const beat = 60 / 86;
 const habitatSounds = {
   meadow: { wind: 540, swell: .16, transpose: 0, pace: 1, calls: [88, 91, 86, 89], interval: 1 },
@@ -93,7 +104,9 @@ const habitatSounds = {
   'amber-desert': { score: desertScore, beats: 5, pace: 1.06, pluck: .64, bass: 'triangle', lead: 1.26, harmonic: 19,
     wind: 790, swell: .11, width: .38, calls: [57, 60, 62, 55], interval: 1.45, call: [.42, .46, -2, -4] },
   'frostveil-mountains': { score: frostveilScore, beats: 4, pace: 1.19, pluck: 1.36, lead: 1.68, harmonic: 12,
-    wind: 1260, swell: .085, width: .81, calls: [86, 88, 90, 83], interval: 1.64, call: [.29, .33, 2, -5] }
+    wind: 1260, swell: .085, width: .81, calls: [86, 88, 90, 83], interval: 1.64, call: [.29, .33, 2, -5] },
+  'winter-wonderland': { score: winterScore, beats: 3, pace: .93, pluck: 1.1, lead: .62, harmonic: 19,
+    wind: 980, swell: .105, width: .67, calls: [84, 91, 88, 95], interval: 1.85, call: [.21, .27, 3, -4] }
 };
 const cueNotes = {
   ui: { channel: "ui", gap: .05, notes: [74], length: .10, gain: .12 },

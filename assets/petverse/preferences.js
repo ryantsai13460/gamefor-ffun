@@ -1,4 +1,4 @@
-import { audioDefaults } from './sound.js?v=20261202-2';
+import { audioDefaults } from './sound.js?v=20261202-7';
 
 export const soloKey = 'ffun-petverse-solo-v1';
 export const preferencesKey = 'ffun-petverse-preferences-v1';
@@ -16,7 +16,8 @@ export function cameraFovDegrees(setting) {
 export function defaultPreferences() {
   return {
     reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true },
-    notifications: { shiny: true, metallic: true, gold: true, diamond: true, obsidian: true, titanium: true, mythic: true,
+    notifications: { shiny: true, metallic: true, chrome: true, 'shiny-chrome': true, 'giant-titanium': true,
+      gold: true, diamond: true, obsidian: true, titanium: true, mythic: true,
       giant: true, newPet: true },
     audio: { ...audioDefaults },
     graphics: {

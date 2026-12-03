@@ -1,22 +1,31 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
-  collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, restoreProgress, teamSlotStatus } from './model.js?v=20261202-5';
-import { createOnlineClient } from './online.js?v=20261202-3';
+  collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, hatchOdds, hatchPlan, magnetStats,
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261202-7';
+import { createOnlineClient } from './online.js?v=20261202-7';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, shiftLockKeys,
-  sprintKeys, writeStorage } from './preferences.js?v=20261202-5';
-import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-6';
-import { createSound } from './sound.js?v=20261202-2';
-import { createPetPreviews } from './pet-preview.js?v=20261202-5';
+  sprintKeys, writeStorage } from './preferences.js?v=20261202-7';
+import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-7';
+import { createSound } from './sound.js?v=20261202-7';
+import { createPetPreviews } from './pet-preview.js?v=20261202-7';
+import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
+  inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
+import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261202-7';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
-  farmSettings, farmingAreaAt } from './farming.js?v=20261202-3';
+  farmSettings, farmingAreaAt } from './farming.js?v=20261202-7';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
-  generatorPlan, markGeneratorStart } from './generator.js?v=20261123-4';
+  generatorPlan, markGeneratorStart } from './generator.js?v=20261202-7';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
-  MEADOW_ARRIVAL, OVERWORLD_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
-import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-1';
-import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-5';
+  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-7';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-7';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-7';
 import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
+import { petForm } from './pet-forms.js?v=20261202-7';
+import { researchBonus } from './family-research.js?v=20261202-7';
+import { renderSeasonMuseum } from './seasonal-ui.js?v=20261202-7';
+import { seasonKey } from './seasonal.js?v=20261202-7';
+import { WINTER_QUEST_SITES } from './winter-biome.js?v=20261202-7';
+import { SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261202-7';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -31,8 +40,11 @@ const biomesById = new Map(TRAVEL_BIOMES.map(biome => [biome.id, biome]));
 const storyCharacters = new Map(STORY_CHARACTERS.map(character => [character.id, character]));
 const storyPosts = new Map(STORY_POSTS.map(post => [post.id, post]));
 const overworldIds = new Set(OVERWORLD_BIOMES.map(biome => biome.id));
-const landmarkIds = new Set(OVERWORLD_BIOMES.map(biome => biome.survey?.id).filter(Boolean));
-const allHabitats = [...BESTIARY_HABITATS, ...OVERWORLD_HABITATS];
+const specialRealmIds = new Set(SPECIAL_BIOMES.map(biome => biome.id));
+const landmarkIds = new Set(REGION_SURVEYS.map(site => site.id));
+const allHabitats = [...new Map([...BESTIARY_HABITATS, ...OVERWORLD_HABITATS,
+  ...TRAVEL_BIOMES.filter(biome => !BESTIARY_HABITATS.some(habitat => habitat.id === biome.id) &&
+    !OVERWORLD_HABITATS.some(habitat => habitat.id === biome.id))].map(habitat => [habitat.id, habitat])).values()];
 const petRarityById = new Map(PET_RARITIES.map(rarity => [rarity.id, rarity]));
 const currencyNames = { sunbeams: 'Gold', crystals: 'Crystals', ascension: 'Ascension' };
 const number = new Intl.NumberFormat('en');
@@ -42,7 +54,8 @@ const navNames = ['Explore', 'Hatch', 'Pets', 'Farming', 'Generator', 'Upgrades'
 const rankingMetrics = {
   collectionScore: 'Collection score', uniquePets: 'Unique species', shiny: 'Shiny discoveries', metallic: 'Metallic discoveries',
   gold: 'Gold discoveries', diamond: 'Diamond discoveries', obsidian: 'Obsidian discoveries', titanium: 'Titanium discoveries',
-  giant: 'Giant discoveries',
+  giant: 'Giant discoveries', chrome: 'Chrome discoveries', 'shiny-chrome': 'Shiny Chrome discoveries',
+  'giant-titanium': 'Giant Titanium discoveries',
   mythic: 'Mythic discoveries', eggsHatched: 'Eggs hatched', resourcesCollected: 'Resources collected', rebirths: 'Rebirths',
   generation: 'Highest generation', achievementPoints: 'Achievement points', goldEarned: 'Gold earned',
   crystalsDestroyed: 'Crystals destroyed', specialCrystalsDestroyed: 'Special crystals destroyed',
@@ -135,6 +148,9 @@ let generatorControls;
 let farmingControls;
 let income = [];
 let upgradeView = 'All';
+let researchView = 'Mechanical';
+let selectedSeason = null;
+let seasonalAccess = '';
 let visibleBiome;
 let hatchStationInRange;
 let expeditionAccess;
@@ -710,7 +726,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261202-5');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261202-7');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -743,8 +759,8 @@ function reportAction(event, action, { quiet, automatic }) {
   if (event.type === 'farm-settings' && event.farming.area) noteGuideAction('assign');
   if (event.type === 'hatch') {
     lastReveal = { event, charged: action.type === 'generatorClaim' || event.fromGenerator === true };
-    const titan = event.pets.find(pet => pet.variant === 'titanium');
-    const interesting = (prefs.notifications.titanium && titan) ||
+    const titan = event.pets.find(pet => petForm(pet.variant).material === 'titanium');
+    const interesting = (titan && prefs.notifications[titan.variant] && titan) ||
       event.pets.find(pet => pet.variant !== 'normal' && prefs.notifications[pet.variant]);
     const discovered = event.pets.find(pet => event.newSpecies.includes(pet.speciesId));
     const topDiscovery = prefs.notifications.newPet && event.pets.find(pet => event.newSpecies.includes(pet.speciesId) &&
@@ -752,7 +768,7 @@ function reportAction(event, action, { quiet, automatic }) {
     const spotlight = interesting || topDiscovery || (prefs.notifications.newPet && discovered ? { ...discovered, variant: 'normal' } : null);
     const animate = prefs.reveal.animations && !prefs.graphics.reducedMotion && (!titan || prefs.reveal.titaniumAnimation) &&
       !(prefs.reveal.skipCommon && event.pets.every(pet => pet.variant === 'normal' && speciesById.get(pet.speciesId)?.rarity.toLowerCase() === 'common'));
-    const cue = titan && prefs.notifications.titanium && prefs.audio.enableTitanium ? 'titanium' : (interesting || topDiscovery) && !titan ? 'rare' : 'hatch';
+    const cue = titan && prefs.notifications[titan.variant] && prefs.audio.enableTitanium ? 'titanium' : (interesting || topDiscovery) && !titan ? 'rare' : 'hatch';
     if (animate && !automatic) void revealHatch(lastReveal, { cue });
     else {
       if (animate) world?.showBurst({ kind: 'hatch', variant: titan?.variant || interesting?.variant || (topDiscovery ? 'mythic' : 'normal') });
@@ -794,10 +810,15 @@ function reportAction(event, action, { quiet, automatic }) {
     showFeedback('Quest reward claimed.');
   } else if (event.type === 'quest-accepted') {
     showFeedback('Quest added to your journal.');
+  } else if (event.type === 'season-claimed') {
+    sound.play('rare');
+    showFeedback(event.message || 'Collected ' + describePet(event.pet), { pet: event.pet });
+  } else if (event.type === 'season-visited' || event.type === 'season-accepted') {
+    showFeedback(event.message);
   }
 }
 
-function petPortrait(species, variant = 'normal', revealModel = true) {
+function petPortrait(species, variant = 'normal', showColors = true) {
   const portrait = el('span', 'pv-pet-symbol');
   portrait.setAttribute('aria-hidden', 'true');
   portrait.dataset.shape = species?.shape || 'round';
@@ -805,7 +826,8 @@ function petPortrait(species, variant = 'normal', revealModel = true) {
   portrait.style.setProperty('--pv-pet-color', species?.color || '#b39268');
   portrait.style.setProperty('--pv-pet-accent', species?.accent || '#fff5d6');
   portrait.append(el('span', 'pv-pet-head'));
-  if (revealModel && species) petPreviews.attach(portrait, species, variant);
+  if (species) petPreviews.attach(portrait, species, variant);
+  if (!showColors) portrait.classList.add('pv-pet-silhouette');
   return portrait;
 }
 
@@ -883,6 +905,7 @@ function oddsList(records, name, odds) {
 }
 
 function unlockRequirement(biome) {
+  if (biome.seasonMonth) return 'Access through the Seasonal Museum';
   return 'Level ' + biome.level + (biome.rebirths ? ' · ' + biome.rebirths + (biome.rebirths === 1 ? ' rebirth' : ' rebirths') : '');
 }
 
@@ -892,13 +915,13 @@ function expeditionAccessKey() {
 
 function atlasAccessKey() {
   return [worldReady, visibleBiome, progress.discovered.length, progress.achievements.length, progress.surveyed?.length,
-    ...OVERWORLD_BIOMES.map(biome => canEnterBiome(progress, biome.id))].join('/');
+    ...[...OVERWORLD_BIOMES, ...SPECIAL_BIOMES].map(biome => canEnterBiome(progress, biome.id))].join('/');
 }
 
 function openAtlas() {
   const current = biomeAt(world?.getPosition())?.id;
-  atlasDimension = 'overworld';
-  atlasRegion = overworldIds.has(current) ? current : 'meadow';
+  atlasDimension = dimensions.find(item => item.areas.some(area => area.id === current))?.id || 'overworld';
+  atlasRegion = dimensions.find(item => item.id === atlasDimension)?.areas.find(area => area.id === current)?.id || 'meadow';
   atlasError = '';
   openScreen('Atlas');
   panel.querySelector('[data-focus-key="atlas-close"]')?.focus({ preventScroll: true });
@@ -936,12 +959,12 @@ function renderAtlas() {
     collection: { discovered: meadowDiscovered.length, total: meadowSpecies.size },
     eggs: meadowEggs, species: meadowDiscovered, achievement: achievements.get('meadow-complete')
   }]]);
-  for (const biome of OVERWORLD_BIOMES) {
+  for (const biome of [...OVERWORLD_BIOMES, ...SPECIAL_BIOMES]) {
     const egg = eggsById.get(biome.eggId);
     regions.set(biome.id, {
       current: current === biome.id, unlocked: canEnterBiome(progress, biome.id), requirement: unlockRequirement(biome),
       description: biome.description, collection: collections.get(biome.id),
-      eggs: [egg], species: localSpecies(egg.pool.map(entry => entry.speciesId)), achievement: achievements.get(biome.achievementId),
+      eggs: egg ? [egg] : [], species: egg ? localSpecies(egg.pool.map(entry => entry.speciesId)) : [], achievement: achievements.get(biome.achievementId),
       survey: biome.survey && { label: biome.survey.label, found: progress.surveyed?.includes(biome.survey.id) }
     });
   }
@@ -1029,8 +1052,8 @@ function arriveAtExpedition(areaId, position) {
   const destination = biomesById.get(areaId);
   const label = destination?.label || 'Sunstep Meadow';
   crankActive = false;
-  if (overworldIds.has(areaId)) {
-    eggView = 'overworld';
+  if (overworldIds.has(areaId) || specialRealmIds.has(areaId) && destination?.eggId) {
+    eggView = overworldIds.has(areaId) ? 'overworld' : 'special';
     activeEgg = destination.eggId;
   }
   stopAuto('Traveled to ' + label);
@@ -1075,7 +1098,10 @@ function renderHatch() {
     if (eggView !== 'bestiary' && current && !overworldIds.has(current.id)) eggHabitat = current.id;
     eggView = 'bestiary';
     refreshPanel({ resetScroll: true });
-  }, { pressed: eggView === 'bestiary' }));
+  }, { pressed: eggView === 'bestiary' }), button('Special family eggs', () => {
+    eggView = 'special';
+    refreshPanel({ resetScroll: true });
+  }, { pressed: eggView === 'special' }));
   modes.setAttribute('role', 'group');
   modes.setAttribute('aria-label', 'Egg groups');
   area.append(stats, modes);
@@ -1094,7 +1120,8 @@ function renderHatch() {
   const visibleEggs = EGGS.filter(egg => {
     if (eggView === 'bestiary') return egg.bestiary && egg.habitatId === eggHabitat;
     if (eggView === 'overworld') return overworldIds.has(egg.biomeId);
-    return !egg.bestiary && !overworldIds.has(egg.biomeId);
+    if (eggView === 'special') return specialRealmIds.has(egg.biomeId);
+    return !egg.bestiary && !overworldIds.has(egg.biomeId) && !specialRealmIds.has(egg.biomeId);
   });
   const orderedEggs = selected?.biomeId && visibleEggs.includes(selected) ?
     [selected, ...visibleEggs.filter(egg => egg !== selected)] : visibleEggs;
@@ -1145,7 +1172,8 @@ function renderHatch() {
     cards.append(card);
   }
   area.append(cards, disclosure('variant-odds', 'Variant odds and power',
-    oddsList(hatchOdds(progress, EGGS[0].id).variants, variant => variant.name, variant => ' · ×' + variant.multiplier)));
+    oddsList([...hatchOdds(progress, EGGS[0].id).variants].sort((a, b) => a.damageMultiplier - b.damageMultiplier),
+      variant => variant.name, variant => ' · ×' + variant.damageMultiplier + ' damage')));
   panel.append(area);
   if (lastReveal?.event.pets.length && prefs.reveal.results) {
     const reveal = section('Latest hatch');
@@ -1153,7 +1181,7 @@ function renderHatch() {
     const list = el('div', 'pv-cards');
     for (const pet of lastReveal.event.pets) list.append(petEntry(pet));
     const play = prefs.reveal.animations && !prefs.graphics.reducedMotion &&
-      (prefs.reveal.titaniumAnimation || !lastReveal.event.pets.some(pet => pet.variant === 'titanium'));
+      (prefs.reveal.titaniumAnimation || !lastReveal.event.pets.some(pet => petForm(pet.variant).material === 'titanium'));
     reveal.append(list, button(play ? 'Replay 3D hatch' : 'View 3D hatch results', () => void revealHatch(lastReveal, { animate: play })));
     panel.append(reveal);
   }
@@ -1279,7 +1307,7 @@ async function runAuto() {
   if (event.type === 'hatch') {
     session.count += event.pets.length;
     session.spent += event.spent;
-    session.shinies += event.pets.filter(pet => pet.variant === 'shiny').length;
+    session.shinies += event.pets.filter(pet => petForm(pet.variant).shiny).length;
     session.rare += event.pets.filter(pet => pet.variant !== 'normal').length;
     if (event.stopReason) stopAuto(textForStop(event.stopReason));
     else if (event.pets.length >= remaining) stopAuto(limitReason);
@@ -1295,18 +1323,28 @@ const petPageSize = 24;
 const petPages = { Inventory: 1, Collection: 1 };
 const journalHabitats = new Map(allHabitats.map(habitat => [habitat.id, habitat]));
 const journalEggs = new Map(EGGS.flatMap(egg => egg.pool.map(({ speciesId }) => [speciesId, egg])));
+const galleryGroups = collectionGalleries(VARIANTS, SPECIAL_FAMILIES);
+const galleriesById = new Map(galleryGroups.flatMap(group => group.galleries.map(gallery => [gallery.id, gallery])));
+const familiesById = new Map(SPECIAL_FAMILIES.map(family => [family.id, family]));
+const festivalsByMonth = new Map(SEASONAL_EVENTS.map(event => [event.month, event]));
 const originalHabitats = { sunmeadow: 'sunstep', moonbloom: 'fernwild', embergeode: 'emberdeep' };
 const journalSpecies = PETS.map(species => {
   const egg = journalEggs.get(species.id);
   const habitat = journalHabitats.get(species.habitatId || species.biomeId || originalHabitats[egg?.id]);
   const rarity = petRarityById.get(species.rarity);
-  const search = [species.name, rarity.label, habitat?.label, egg?.name].join(' ').toLowerCase();
-  return { species, egg, habitat, rarity, search };
+  const family = familiesById.get(species.family);
+  const festival = festivalsByMonth.get(species.seasonMonth);
+  const search = [species.name, rarity.label, habitat?.label, egg?.name, family?.label, festival?.label,
+    festival ? collectionMonthLabel(festival.month) : '', festival ? 'seasonal limited edition' : ''].join(' ').toLowerCase();
+  return { species, egg, habitat, rarity, family, festival, search };
 });
 const journalSpeciesById = new Map(journalSpecies.map(entry => [entry.species.id, entry]));
 let filterRarity = '';
 let filterDiscovery = '';
 let collectionOrder = 'catalog';
+let selectedGallery = 'overview';
+let selectedSeasonMonth = 0;
+let filterOwnership = '';
 
 function rarityBadge(card, species) {
   const rarity = petRarityById.get(species.rarity);
@@ -1326,7 +1364,8 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   const heading = el('div', 'pv-studio-heading');
   const identity = el('div');
   const entry = journalSpeciesById.get(species.id);
-  identity.append(title, row(rarityBadge(identity, species), el('span', 'pv-pet-meta', entry.habitat?.label || '')));
+  identity.append(title, row(rarityBadge(identity, species), el('span', 'pv-pet-meta',
+    [entry.habitat?.label, entry.family?.label, entry.festival ? 'Limited edition' : ''].filter(Boolean).join(' · '))));
   const done = button('Close', () => dialog.close(), { label: 'Close creature inspection' });
   done.autofocus = true;
   heading.append(identity, done);
@@ -1358,6 +1397,15 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   motions.classList.add('pv-studio-actions');
   motions.setAttribute('role', 'group');
   motions.setAttribute('aria-label', 'Animation preview');
+  const lightingButtons = new Map([['Daylight', 'daylight'], ['Moonlight', 'moonlight'], ['Neutral', 'neutral']].map(([label, preset]) =>
+    [preset, button(label, () => {
+      studio?.setLighting(preset);
+      for (const [name, control] of lightingButtons) control.setAttribute('aria-pressed', String(name === preset));
+    }, { pressed: preset === 'daylight', disabled: true })]));
+  const lighting = row(...lightingButtons.values());
+  lighting.classList.add('pv-studio-actions');
+  lighting.setAttribute('role', 'group');
+  lighting.setAttribute('aria-label', 'Studio lighting');
 
   function setMotion(mode) {
     studio?.setMode(mode);
@@ -1372,16 +1420,20 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   sidebar.append(el('h3', '', ownedPet ? 'Your companion' : 'Species details'), dimensions);
   if (species.description) sidebar.append(el('p', 'pv-studio-source', species.description));
   if (entry.egg) sidebar.append(el('p', 'pv-studio-source', 'Hatches from ' + entry.egg.name));
+  if (entry.festival) sidebar.append(el('p', 'pv-studio-source', `Collection · ${entry.festival.label}`));
 
   function setAppearance() {
-    const stats = petCombatStats(ownedPet || { speciesId: species.id, variant }, ownedPet ? progress : undefined);
+    const specimen = ownedPet?.variant === variant ? ownedPet : null;
+    const stats = petCombatStats(specimen || { speciesId: species.id, variant }, specimen ? progress : undefined);
     const scale = studio?.setVariant(variant, stats);
     dimensions.replaceChildren();
     metric(dimensions, 'Variant', variantById.get(variant).name);
-    metric(dimensions, 'Generation', String(species.generation));
+    const season = formatSeasonOrigin(specimen?.seasonOrigin);
+    if (season) metric(dimensions, 'First obtained', season);
+    if (species.generation) metric(dimensions, 'Generation', String(species.generation));
     if (scale) metric(dimensions, 'Relative size', `${format(scale)}×`);
     if (species.combatRole in PET_COMBAT_ROLES) metric(dimensions, 'Farming role', PET_COMBAT_ROLES[species.combatRole].label);
-    metric(dimensions, ownedPet ? 'Damage' : 'Base damage', format(stats.damage) + ' / hit');
+    metric(dimensions, specimen ? 'Damage' : 'Base damage', format(stats.damage) + ' / hit');
     metric(dimensions, 'Attack rate', format(stats.attackRate) + ' hits/s');
     metric(dimensions, 'Travel speed', format(stats.moveSpeed) + ' m/s');
     metric(dimensions, 'Attack reach', format(stats.attackRange) + ' m');
@@ -1393,11 +1445,11 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
     loading.hidden = false;
     loading.textContent = 'This device could not start the 3D preview.';
     canvas.hidden = true;
-    for (const item of [...viewButtons.children, ...motionButtons.values()]) item.disabled = true;
+    for (const item of [...viewButtons.children, ...motionButtons.values(), ...lightingButtons.values()]) item.disabled = true;
   }
 
   const presentation = el('div', 'pv-studio-display');
-  presentation.append(stage, viewButtons, motions, orbitHelp);
+  presentation.append(stage, viewButtons, motions, lighting, orbitHelp);
   if (prefs.graphics.reducedMotion) presentation.append(el('p', 'pv-studio-help', 'Reduced motion is enabled.'));
   const layout = el('div', 'pv-studio-layout');
   layout.append(presentation, sidebar);
@@ -1417,13 +1469,13 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   window.frameElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
   world?.update({ renderSuspended: true });
   setAppearance();
-  void import('./pet-studio.js?v=20261202-5').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261202-7').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
     setAppearance();
     loading.hidden = true;
-    for (const item of [...viewButtons.children, ...motionButtons.values()]) item.disabled = false;
+    for (const item of [...viewButtons.children, ...motionButtons.values(), ...lightingButtons.values()]) item.disabled = false;
   }).catch(unavailable);
 }
 
@@ -1437,7 +1489,7 @@ function petEntry(pet, manage = false) {
   const stats = petCombatStats(pet, progress);
   const role = PET_COMBAT_ROLES[species.combatRole]?.label;
   copy.append(el('h3', '', describePet(pet)), row(badge, el('span', 'pv-pet-meta',
-    ['Gen ' + species.generation, role, equipped ? 'Equipped' : ''].filter(Boolean).join(' · '))),
+    [species.generation ? 'Gen ' + species.generation : '', role, equipped ? 'Equipped' : ''].filter(Boolean).join(' · '))),
     el('p', 'pv-summary', `${stats.damage} damage · ${stats.attackRate} hits/s · ${stats.moveSpeed} m/s · ${stats.attackRange} m reach`));
   head.append(petPortrait(species, pet.variant), copy);
   card.append(head);
@@ -1462,24 +1514,47 @@ function petEntry(pet, manage = false) {
   return card;
 }
 
-function collectionEntry({ species, habitat, egg }, discovered, variantDiscoveries) {
+function collectionEntry({ species, habitat, egg, family, festival }, gallery, discovered, variantDiscoveries, ownedPets) {
   const card = el('article', 'pv-card pv-collection-card');
-  const encountered = discovered.has(species.id);
+  const encountered = galleryDiscovery(species, gallery, discovered, variantDiscoveries);
   card.dataset.discovered = String(encountered);
   const badge = rarityBadge(card, species);
   const head = el('div', 'pv-card-head');
   const copy = el('div');
   const variants = VARIANTS.filter(item => variantDiscoveries.has(species.id + ':' + item.id));
+  const discoveredAppearance = gallery.appearances?.find(id => variantDiscoveries.has(species.id + ':' + id));
+  const appearance = discoveredAppearance || gallery.appearance || variants[0]?.id || 'normal';
   copy.append(el('h3', '', species.name), row(badge, el('span', 'pv-pet-meta', habitat?.label || '')),
     el('p', 'pv-summary', encountered ? variants.map(item => item.name).join(', ') || 'Discovered' : 'Undiscovered'));
-  head.append(petPortrait(species, filterVariant || 'normal', encountered), copy);
+  head.append(petPortrait(species, encountered ? appearance : 'normal', encountered), copy);
   card.append(head);
-  if (egg) card.append(el('p', 'pv-summary pv-journal-egg', egg.name));
+  const source = [family?.label, festival ? 'Limited edition · ' + collectionMonthLabel(festival.month) : egg?.name].filter(Boolean);
+  if (source.length) card.append(el('p', 'pv-summary pv-journal-egg', source.join(' · ')));
   if (encountered) {
     const appearances = variants.length ? variants.map(item => item.id) : ['normal'];
-    card.append(row(button('Inspect', () => inspectPet(species, appearances,
-      appearances.includes(filterVariant) ? filterVariant : appearances[0]),
-    { label: 'Inspect ' + species.name, key: 'inspect-species-' + species.id })));
+    const ownedAppearances = ownedPets.filter(pet => !gallery.appearances || gallery.appearances.includes(pet.variant));
+    const pet = ownedAppearances.length === 1 ? ownedAppearances[0] : null;
+    const controls = row(button('Inspect', () => inspectPet(species, appearances, appearance, pet),
+      { label: 'Inspect ' + species.name, key: 'inspect-species-' + species.id }));
+    if (pet) {
+      const name = describePet(pet);
+      controls.append(button(pet.favorite ? 'Favorited' : 'Favorite', () => act({ type: 'favorite', petId: pet.id }),
+        { label: 'Favorite ' + name, key: 'gallery-favorite-' + pet.id, pressed: pet.favorite }),
+      button(pet.locked ? 'Locked' : 'Lock', () => act({ type: 'lock', petId: pet.id }),
+        { label: 'Lock ' + name, key: 'gallery-lock-' + pet.id, pressed: pet.locked }));
+      const origin = formatSeasonOrigin(pet.seasonOrigin);
+      if (origin) card.append(el('p', 'pv-summary', 'First obtained in ' + origin));
+    } else if (ownedAppearances.length > 1) {
+      controls.append(button('Manage in inventory', () => {
+        query = species.name;
+        filterRarity = filterBiome = filterVariant = filterGeneration = '';
+        petPages.Inventory = 1;
+        petView = 'Inventory';
+        refreshPanel({ resetScroll: true });
+        panel.querySelector('[data-focus-key="search-pets"]')?.focus();
+      }, { label: 'Manage your ' + species.name + ' pets in inventory', key: 'gallery-inventory-' + species.id }));
+    }
+    card.append(controls);
   }
   return card;
 }
@@ -1572,10 +1647,17 @@ function renderPets() {
   const inventory = petView === 'Inventory';
   const discovered = new Set(progress.discovered);
   const variantDiscoveries = new Set(progress.variantDiscoveries);
+  const gallery = galleriesById.get(selectedGallery);
+  const ownedBySpecies = new Map();
+  if (!inventory) for (const pet of progress.inventory) {
+    const owned = ownedBySpecies.get(pet.speciesId);
+    if (owned) owned.push(pet);
+    else ownedBySpecies.set(pet.speciesId, [pet]);
+  }
   const filters = el('div', 'pv-filters pv-pet-filters');
   const search = el('input');
   search.type = 'search';
-  search.placeholder = 'Name, habitat or rarity';
+  search.placeholder = 'Name, family, habitat or rarity';
   search.value = query;
   search.setAttribute('aria-label', 'Search pets');
   search.dataset.focusKey = 'search-pets';
@@ -1589,10 +1671,6 @@ function renderPets() {
     }),
     select('Habitat', filterBiome, [['', 'All habitats'], ...allHabitats.map(item => [item.id, item.label])], value => {
       filterBiome = value;
-      filterChanged();
-    }),
-    select('Variant', filterVariant, [['', 'All variants'], ...VARIANTS.map(item => [item.id, item.name])], value => {
-      filterVariant = value;
       filterChanged();
     }),
     select('Generation', filterGeneration, [['', 'All generations'], ...GENERATIONS.map(item => [String(item.id), item.name])], value => {
@@ -1610,17 +1688,30 @@ function renderPets() {
   pages.setAttribute('aria-label', 'Pet journal pages');
   pages.append(previous, pageStatus, next);
   if (inventory) {
-    filters.append(select('Sort pets', prefs.inventory.sort,
+    filters.append(select('Variant', filterVariant, [['', 'All variants'], ...VARIANTS.map(item => [item.id, item.name])], value => {
+      filterVariant = value;
+      filterChanged();
+    }), select('Sort pets', prefs.inventory.sort,
       [['power', 'Farming strength'], ['rarity', 'Rarity'], ['generation', 'Generation'], ['variant', 'Variant'], ['name', 'Name'], ['recent', 'Recently obtained']], value => {
         changePreference('inventory', 'sort', value);
         filterChanged();
       }));
     area.append(equippedTeam(facts));
   } else {
-    appendCollectionTotals(area, discovered, variantDiscoveries);
+    area.append(renderGalleryHeader({ groups: galleryGroups, gallery, events: SEASONAL_EVENTS, selectedMonth: selectedSeasonMonth,
+      counts: galleryCount(PETS, gallery, selectedSeasonMonth, discovered, variantDiscoveries),
+      onGallery: value => { selectedGallery = value; refreshGallery(); },
+      onMonth: value => { selectedSeasonMonth = value; refreshGallery(); }, el, button }));
+    if (gallery.kind === 'overview') appendCollectionTotals(area, discovered, variantDiscoveries);
+    if (gallery.kind === 'seasonal') area.append(row(button('Seasonal quests', () => openJournal('Seasonal Museum'))));
     filters.append(
-      select('Discovery', filterDiscovery, [['', 'All species'], ['known', 'Discovered'], ['missing', 'Undiscovered']], value => {
+      select('Discovery', filterDiscovery, [['', 'Any discovery status'], ['known', 'Discovered'], ['missing', 'Undiscovered']], value => {
         filterDiscovery = value;
+        filterChanged();
+      }),
+      select('Ownership', filterOwnership, [['', 'Any ownership status'], ['owned', 'In inventory'],
+        ['favorite', 'Favorites'], ['locked', 'Locked']], value => {
+        filterOwnership = value;
         filterChanged();
       }),
       select('Sort collection', collectionOrder,
@@ -1637,6 +1728,11 @@ function renderPets() {
     refreshCards();
   }
 
+  function refreshGallery() {
+    petPages.Collection = 1;
+    refreshPanel();
+  }
+
   function turnPage(step) {
     petPages[petView] += step;
     refreshCards();
@@ -1651,7 +1747,7 @@ function renderPets() {
       terms.every(term => entry.search.includes(term));
     const matching = inventory
       ? matchingOwnedPets(matches)
-      : matchingCollection(matches, discovered, variantDiscoveries);
+      : matchingCollection(matches, gallery, discovered, variantDiscoveries, ownedBySpecies);
     const limit = Math.max(1, Math.ceil(matching.length / petPageSize));
     const current = petPages[petView] = Math.max(1, Math.min(limit, petPages[petView]));
     const start = (current - 1) * petPageSize;
@@ -1663,7 +1759,8 @@ function renderPets() {
     pageStatus.textContent = 'Page ' + current + ' of ' + limit;
     previous.disabled = current === 1;
     next.disabled = current === limit;
-    cards.replaceChildren(...page.map(entry => inventory ? petEntry(entry.pet, true) : collectionEntry(entry, discovered, variantDiscoveries)));
+    cards.replaceChildren(...page.map(entry => inventory ? petEntry(entry.pet, true) :
+      collectionEntry(entry, gallery, discovered, variantDiscoveries, ownedBySpecies.get(entry.species.id) || [])));
   }
   refreshCards();
 }
@@ -1681,7 +1778,7 @@ function matchingOwnedPets(matches) {
   const selectors = {
     power: (a, b) => b.power - a.power,
     rarity: (a, b) => b.rarity.points - a.rarity.points,
-    generation: (a, b) => b.species.generation - a.species.generation,
+    generation: (a, b) => (b.species.generation || 0) - (a.species.generation || 0),
     variant: (a, b) => VARIANTS.indexOf(variantById.get(b.pet.variant)) - VARIANTS.indexOf(variantById.get(a.pet.variant)),
     name: (a, b) => describePet(a.pet).localeCompare(describePet(b.pet)),
     recent: (a, b) => b.pet.obtainedAt - a.pet.obtainedAt
@@ -1698,10 +1795,14 @@ function matchingOwnedPets(matches) {
   });
 }
 
-function matchingCollection(matches, discovered, variantDiscoveries) {
-  const matching = journalSpecies.filter(entry => matches(entry) &&
-    (!filterVariant || variantDiscoveries.has(entry.species.id + ':' + filterVariant)) &&
-    (!filterDiscovery || discovered.has(entry.species.id) === (filterDiscovery === 'known')));
+function matchingCollection(matches, gallery, discovered, variantDiscoveries, ownedBySpecies) {
+  const matching = journalSpecies.filter(entry => {
+    const { species } = entry;
+    if (!matches(entry) || !inGallery(species, gallery, selectedSeasonMonth)) return false;
+    if (filterDiscovery && galleryDiscovery(species, gallery, discovered, variantDiscoveries) !== (filterDiscovery === 'known')) return false;
+    return !filterOwnership || ownedBySpecies.get(species.id)?.some(pet =>
+      (!gallery.appearances || gallery.appearances.includes(pet.variant)) && (filterOwnership === 'owned' || pet[filterOwnership]));
+  });
   const selectors = {
     rarity: (a, b) => b.rarity.points - a.rarity.points,
     power: (a, b) => b.species.power - a.species.power,
@@ -1800,7 +1901,7 @@ function renderGenerator() {
   const start = button('Start Cranking', () => void setCranking(true), { primary: true });
   const egg = eggsById.get(plan.eggId);
   const claim = button('Hatch Charged Egg', () => void act({ type: 'generatorClaim', eggId: plan.eggId }), { primary: true });
-  const unlocked = EGGS.filter(item => item.generation <= progression(progress).generation && item.level <= plan.level);
+  const unlocked = generatorEggs(progress);
   area.append(status, meter, stats, start,
     select('Generator egg', plan.eggId, unlocked.map(item => [item.id, item.name]), eggId => void act({ type: 'generatorSelect', eggId })),
     statLine('A full charge hatches one ' + egg.name + ' for ' + generatorEggCost(egg) + ' Gold.'), claim,
@@ -1813,21 +1914,32 @@ function renderGenerator() {
 
 function renderUpgrades() {
   const facts = progression(progress);
-  const area = section('Meadow workshop', 'Spend resources earned in the meadow on persistent upgrades.');
+  const researchTitle = Object.values(SPECIAL_RESEARCH_SITES).find(site => site.group === researchView)?.label;
+  const area = section(upgradeView === 'Research' ? researchTitle || researchView + ' Research' : 'Meadow workshop');
   const stats = magnetStats(progress);
   const precise = value => Number(value.toFixed(2));
-  area.append(statLine('Magnet · ' + precise(stats.radius) + ' m range · ' + precise(stats.speed) + ' attraction speed'),
-    row(...['All', 'Farming', 'Generator'].map(view => button(view, () => { upgradeView = view; refreshPanel(); },
+  if (upgradeView !== 'Research') {
+    area.append(statLine('Magnet · ' + precise(stats.radius) + ' m range · ' + precise(stats.speed) + ' attraction speed'));
+  }
+  area.append(row(...['All', 'Farming', 'Generator', 'Research'].map(view => button(view, () => { upgradeView = view; refreshPanel(); },
       { label: view + ' upgrades only', pressed: view === upgradeView }))));
+  if (upgradeView === 'Research') {
+    const groups = [...new Set(UPGRADES.filter(item => item.group).map(item => item.group))];
+    area.append(select('Research collection', researchView, groups.map(group => [group, group]), value => {
+      researchView = value;
+      refreshPanel();
+    }));
+  }
   const magnetStatsKeys = { magnetRange: ['radius', ' m pickup range'], magnetSpeed: ['speed', ' attraction speed'], magnetEfficiency: ['efficiency', ' reward multiplier'],
     ascensionReach: ['radius', ' m pickup range'], ascensionYield: ['efficiency', ' reward multiplier'] };
   const cards = el('div', 'pv-cards');
   const generatorIds = new Set(GENERATOR_UPGRADES.map(upgrade => upgrade.id));
   const farmingIds = new Set(['petDamage', 'attackRate', 'petSpeed', 'specialCrystalLuck', 'remoteMagnet', 'autoCollect', 'harvest']);
   for (const upgrade of UPGRADES) {
+    if (upgradeView === 'Research' ? upgrade.group !== researchView : upgrade.group) continue;
     if (upgradeView === 'Generator' && !generatorIds.has(upgrade.id)) continue;
     if (upgradeView === 'Farming' && !farmingIds.has(upgrade.id) && !magnetStatsKeys[upgrade.id] && !upgrade.id.startsWith('magnet')) continue;
-    const rank = progress.upgrades[upgrade.id];
+    const rank = progress.upgrades[upgrade.id] || 0;
     const cost = upgrade.costs[rank];
     const card = el('article', 'pv-card');
     card.append(el('h3', '', upgrade.name), el('p', 'pv-summary', upgrade.description),
@@ -1841,11 +1953,20 @@ function renderUpgrades() {
       const next = generatorPlan({ ...progress, upgrades: { ...progress.upgrades, [upgrade.id]: rank + 1 } });
       card.append(statLine(`Next rank · ${next.speed} energy/s · ${next.capacity / 1000} stored · ${next.threshold / 1000} per charge`));
     }
+    const discoveryCount = upgrade.family ? researchDiscoveries(progress, upgrade.family) : 0;
+    if (upgrade.group) {
+      card.append(statLine('Current bonus ' + researchBonus(upgrade, rank)));
+      if (cost !== undefined) card.append(statLine('Next rank ' + researchBonus(upgrade, rank + 1)));
+    }
+    if (cost !== undefined) card.append(statLine(format(cost) + ' ' + currencyNames[upgrade.currency]));
     if (cost === undefined) card.append(statLine('Fully upgraded'));
     else if (facts.level < upgrade.level) card.append(statLine('Unlocks at Level ' + upgrade.level));
     else if (upgrade.rebirths > facts.rebirths) card.append(statLine('Unlocks after rebirth'));
+    else if (upgrade.family && discoveryCount < upgrade.discoveries) {
+      card.append(statLine('Discover ' + upgrade.discoveries + ' ' + upgrade.group.toLowerCase() +
+        ' companions (' + discoveryCount + '/' + upgrade.discoveries + ')'));
+    }
     else {
-      card.append(statLine(format(cost) + ' ' + currencyNames[upgrade.currency]));
       card.append(button('Buy upgrade', () => act({ type: 'upgrade', id: upgrade.id }),
         { primary: true, label: 'Buy ' + upgrade.name, disabled: progress.wallet[upgrade.currency] < cost }));
     }
@@ -1861,10 +1982,19 @@ function openJournal(view) {
   if (view === 'Quests') panel.querySelector('[data-focus-key="quest-heading"]')?.focus();
 }
 
+function currentSeasonTime() {
+  return self ? online.currentSeasonTime() : Date.now();
+}
+
+function refreshSeasonMuseum() {
+  if (screen === 'Journal' && journalView === 'Seasonal Museum' &&
+      seasonalAccess !== seasonKey(progress, currentSeasonTime())) refreshPanel();
+}
+
 function renderJournal() {
   const scores = collectionMetrics(progress);
   const area = section('Meadow journal', format(scores.collectionScore) + ' collection points · Generation ' + scores.generation);
-  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards'].map(view =>
+  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards', 'Seasonal Museum'].map(view =>
     button(view, () => openJournal(view), { pressed: view === journalView }))));
   panel.append(area);
   if (journalView === 'Quests') {
@@ -1880,6 +2010,23 @@ function renderJournal() {
   }
   else if (journalView === 'Rebirth Cave') renderRebirth();
   else if (journalView === 'Leaderboards') renderRanks(scores);
+  else if (journalView === 'Seasonal Museum') {
+    const now = currentSeasonTime();
+    seasonalAccess = seasonKey(progress, now);
+    panel.append(renderSeasonMuseum({ el, button }, {
+      progress, now, selectedMonth: selectedSeason, online: Boolean(self), speciesById, canTravel: worldReady,
+      level: progression(progress).level,
+      onMonth(month) { selectedSeason = month; refreshPanel(); },
+      onAction: action => void act(action),
+      onTravel: id => void travelTo(id),
+      onInspect(id) {
+        const species = speciesById.get(id);
+        const owned = progress.inventory.find(pet => pet.speciesId === id);
+        const variants = VARIANTS.filter(form => progress.variantDiscoveries.includes(id + ':' + form.id)).map(form => form.id);
+        if (species && variants.length) inspectPet(species, owned ? [owned.variant] : variants, owned?.variant || variants[0], owned);
+      }
+    }));
+  }
   else renderMilestones(scores);
 }
 
@@ -2157,7 +2304,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261202-6');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261202-7');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2210,7 +2357,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-6');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-7');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -2683,6 +2830,7 @@ function tickFarming() {
   previousFarmTick = now;
   if (!worldReady || document.hidden || connecting || restartStage || restartDialog?.open || restartCommitted || labDialog?.open || loadingLab) return;
   if (!previousSave && (openingDialog?.open || loadingOpening)) return;
+  refreshSeasonMuseum();
   if (crankActive && prefs.workshop.generatorSounds && now >= crankSoundAt) {
     sound.play('crank');
     crankSoundAt = now + 760;
@@ -2703,6 +2851,7 @@ function tickFarming() {
   farming = soloFarm.snapshot();
   if (next !== progress) {
     commit(next, events);
+    refreshSeasonMuseum();
     if (rewards.events.length || screen === 'Journal' && journalView === 'Quests') refreshRewardsPanel();
   }
   else {
@@ -2754,6 +2903,7 @@ const online = createOnlineClient({
     if (!self) return;
     if (event.type === 'collect') reportAction(event, {}, { quiet: true });
     commit(next);
+    refreshSeasonMuseum();
     if (event.type === 'trade') {
       showFeedback('Trade complete. Your new pets are in the journal.');
       refreshPanel();
@@ -2896,7 +3046,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261202-5');
+    const { mountWorld } = await import('./world.js?v=20261202-7');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -2907,6 +3057,12 @@ async function startWorld() {
       },
       onInteract(id) {
         if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
+        else if (Object.hasOwn(WINTER_QUEST_SITES, id)) void act({ type: 'seasonVisit', siteId: id });
+        else if (Object.hasOwn(SPECIAL_RESEARCH_SITES, id)) {
+          researchView = SPECIAL_RESEARCH_SITES[id].group;
+          upgradeView = 'Research';
+          openScreen('Upgrades');
+        }
         else if (id === 'generator') void setCranking(!crankActive);
         else if (id === 'stop-generator') void setCranking(false);
         else if (id === 'upgrades') { upgradeView = 'All'; openScreen('Upgrades'); }
@@ -2919,7 +3075,8 @@ async function startWorld() {
           const egg = eggsById.get(id);
           if (egg) {
             activeEgg = id;
-            if (overworldIds.has(egg.biomeId)) eggView = 'overworld';
+            if (specialRealmIds.has(egg.biomeId)) eggView = 'special';
+            else if (overworldIds.has(egg.biomeId)) eggView = 'overworld';
             else if (eggView === 'bestiary' && egg.biomeId) eggHabitat = egg.biomeId;
             else eggView = 'classic';
           }

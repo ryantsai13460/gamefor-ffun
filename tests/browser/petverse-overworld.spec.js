@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { biomeAt, expeditionEggAt, OVERWORLD_BIOMES } from '../../assets/petverse/biomes.js';
+import { biomeAt, expeditionEggAt, OVERWORLD_BIOMES, PERMANENT_BIOMES } from '../../assets/petverse/biomes.js';
+import { dimensions } from '../../assets/petverse/dimension-atlas.js';
 import { applyAction, createProgress, EGGS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
+import { SPECIAL_RESEARCH_SITES } from '../../assets/petverse/special-biomes.js';
 
 const playRoute = '/#play/petverse-online?start=1';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
@@ -126,7 +128,7 @@ test('a phone-size Atlas fits the game, explains live locks, and labels planned 
   const frame = await openGame(page, createProgress());
   await openAtlas(frame);
   await button(frame, 'The Overworld').press('Enter');
-  await expect(frame.locator('.pv-atlas-dimensions button')).toHaveCount(15);
+  await expect(frame.locator('.pv-atlas-dimensions button')).toHaveCount(dimensions.length);
   for (const area of OVERWORLD_BIOMES) {
     await button(frame, area.label).press('Enter');
     await expect(button(frame, 'Travel to ' + area.label)).toBeDisabled();
@@ -137,6 +139,11 @@ test('a phone-size Atlas fits the game, explains live locks, and labels planned 
   await button(frame, 'Stardust Plains').press('Enter');
   await expect(frame.locator('.pv-atlas-details')).toContainText('Under development');
   await expect(button(frame, 'Travel to Stardust Plains')).toHaveCount(0);
+  const chromatic = PERMANENT_BIOMES.find(area => area.id === 'chromatic-paradise');
+  await button(frame.locator('.pv-atlas-dimensions'), chromatic.label).press('Enter');
+  await expect(frame.locator('.pv-atlas-realm-heading')).toContainText('Playable');
+  await expect(button(frame, 'Travel to ' + chromatic.label)).toBeDisabled();
+  await expect(frame.locator('.pv-atlas-details')).toContainText('2 rebirths');
 
   await button(frame, 'Fullscreen map').click();
   await expect.poll(() => gameCanvas(frame).evaluate(element => Boolean(element.ownerDocument.fullscreenElement))).toBe(true);
@@ -185,6 +192,63 @@ test('all four new Overworld areas render and support real portal travel', async
   await expect(frame.getByLabel('Ranking', { exact: true })).toBeVisible();
   await button(frame, 'Exit rankings fullscreen').click();
   await expect.poll(fullscreenRankings).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('a new permanent realm supports return gates, active crystal attacks, and paid regional hatches', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const chromatic = PERMANENT_BIOMES.find(area => area.id === 'chromatic-paradise');
+  const egg = EGGS.find(item => item.id === chromatic.eggId);
+  const progress = experiencedSave();
+  progress.xp = 12 * 9 * 8;
+  progress.rebirths = 3;
+  progress.wallet.sunbeams = 30000;
+  progress.upgrades.petDamage = 4;
+  progress.farming.enabled = true;
+  progress.inventory[0].variant = 'giant';
+  const frame = await openGame(page, progress);
+  const canvas = gameCanvas(frame);
+  const portalToChromatic = async () => {
+    await openAtlas(frame);
+    await button(frame.locator('.pv-atlas-dimensions'), chromatic.label).press('Enter');
+    await expect(frame.locator('.pv-atlas-details')).toContainText(egg.name);
+    await button(frame, 'Travel to ' + chromatic.label).press('Enter');
+    await expect(frame.locator('.pv-world-label')).toHaveText(chromatic.label);
+  };
+
+  await portalToChromatic();
+  await walkAxis(page, frame, { axis: 'z', target: chromatic.entry.z - 1.6, key: 'KeyS' });
+  await expect(frame.locator('.pv-interact')).toContainText('Return to Sunstep Meadow');
+  await canvas.press('f');
+  await expect(frame.locator('.pv-world-label')).toHaveText('Sunstep Meadow');
+  await portalToChromatic();
+  await button(frame, 'Reset camera').press('Enter');
+  const research = SPECIAL_RESEARCH_SITES['research-chromatic'];
+  await walkAxis(page, frame, { axis: 'z', target: research.z + 1.1, key: 'KeyW' });
+  await walkAxis(page, frame, { axis: 'x', target: research.x - 1, key: 'KeyD' });
+  await expect(frame.locator('.pv-interact')).toContainText(research.label);
+  await canvas.press('f');
+  await expect(frame.getByRole('heading', { name: research.label, exact: true })).toBeVisible();
+  await button(frame, 'Close menu').press('Enter');
+  await walkAxis(page, frame, { axis: 'x', target: chromatic.x, key: 'KeyA' });
+
+  await walkAxis(page, frame, { axis: 'z', target: chromatic.egg.z + 1.65, key: 'KeyW' });
+  await walkAxis(page, frame, { axis: 'x', target: chromatic.egg.x - 1.50, key: 'KeyD' });
+  expect(expeditionEggAt(await position(frame), chromatic.id)).toBe(true);
+  await expect.poll(() => canvas.evaluate((_, prefix) => Array.from(window.__overworld9.damaged).some(id => id.startsWith(prefix)),
+    chromatic.id + '-'), { timeout: 20_000 }).toBe(true);
+
+  await canvas.press('f');
+  const hatch = button(frame, 'Hatch ' + egg.name);
+  await expect(hatch).toBeEnabled();
+  const before = await save(frame);
+  await hatch.press('Enter');
+  await expect.poll(async () => (await save(frame)).stats.eggsHatched).toBe(before.stats.eggsHatched + 1);
+  const record = (await save(frame)).hatchHistory.find(entry => entry.eggId === chromatic.eggId);
+  expect(record.spent).toBe(egg.cost);
+  expect(egg.pool.some(item => item.speciesId === record.pets[0].speciesId)).toBe(true);
   expect(errors).toEqual([]);
 });
 

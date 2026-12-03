@@ -1,0 +1,116 @@
+.pv-season-assurance {
+  color: var(--pv-muted);
+  margin: .35rem 0 0;
+  line-height: 1.5;
+}
+
+.pv-season-calendar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 1rem 0;
+}
+
+.pv-season-calendar .pv-button {
+  min-width: 3rem;
+}
+
+.pv-season-calendar [data-current] {
+  box-shadow: inset 0 -3px var(--pv-pine);
+}
+
+.pv-season-hero {
+  padding: 1.15rem;
+  border: 1px solid var(--pv-line);
+  border-radius: 16px;
+  background: linear-gradient(126deg, var(--pv-card) 20%, var(--season-color));
+}
+
+.pv-season-hero h3 {
+  color: #16352d;
+  font-size: clamp(1.4rem, 4vw, 2.1rem);
+  margin: .2rem 0;
+}
+
+.pv-season-hero p {
+  max-width: 60ch;
+  color: #29473d;
+  margin: .35rem 0;
+  line-height: 1.45;
+}
+
+.pv-season-kicker {
+  font-size: .75rem;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+
+.pv-season-completion {
+  display: grid;
+  gap: .35rem;
+  margin-top: .9rem;
+  max-width: 18rem;
+  color: #29473d;
+  font-size: .85rem;
+}
+
+.pv-season-quest,
+.pv-season-story {
+  padding: .85rem 1rem;
+  margin: .85rem 0;
+  background: var(--pv-card);
+  border: 1px solid var(--pv-line);
+  border-radius: var(--pv-radius);
+}
+
+.pv-season-story {
+  border-inline-start: 3px solid #6473a3;
+}
+
+.pv-season-quest h3,
+.pv-season-story h3 {
+  margin: .15rem 0;
+}
+
+.pv-season-quest p,
+.pv-season-story p {
+  margin: .35rem 0 .7rem;
+  color: var(--pv-muted);
+  line-height: 1.45;
+}
+
+.pv-season-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pv-season-species {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  padding: .6rem .65rem;
+  background: var(--pv-card);
+  border: 1px solid var(--pv-line);
+  border-radius: 11px;
+}
+
+.pv-season-name {
+  display: grid;
+  gap: .14rem;
+  color: var(--pv-ink);
+}
+
+.pv-season-name small {
+  color: var(--pv-muted);
+}
+
+.pv-season-buttons {
+  display: flex;
+  gap: .3rem;
+}

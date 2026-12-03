@@ -28,9 +28,10 @@ async function openMeadow(page) {
 test('magnet pickup credits a gathered drop once and persists the balance in solo play', async ({ page }) => {
   const progress = createProgress();
   progress.farming.enabled = false;
-  await page.addInitScript(({ key, progress }) => {
+  await page.addInitScript(({ key, prefsKey, progress }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(progress));
+    if (!localStorage.getItem(prefsKey)) localStorage.setItem(prefsKey, JSON.stringify({ graphics: { quality: 'low', resolution: .25 } }));
     const writes = [];
     const write = Storage.prototype.setItem;
     Object.defineProperty(window, '__petverseSaveWrites', { value: writes });
@@ -41,10 +42,11 @@ test('magnet pickup credits a gathered drop once and persists the balance in sol
         writes.push({ sunbeams: wallet.sunbeams, drops });
       }
     };
-  }, { key: soloKey, progress });
+  }, { key: soloKey, prefsKey: preferencesKey, progress });
 
   const frame = await openMeadow(page);
   await expect(wallet(frame)).toHaveText('40');
+  await control(frame, 'Play Solo').press('Enter');
   const interact = frame.locator('.pv-interact');
   await canvas(frame).focus();
   await page.keyboard.down('KeyW');
@@ -140,6 +142,7 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
   await control(frame, 'Journal').click();
   await control(frame, 'Rebirth Cave').click();
   await expect(control(frame, 'Begin rebirth')).toBeDisabled();
+  await control(frame, 'Close menu').press('Enter');
 
   const surface = canvas(frame);
   await surface.scrollIntoViewIfNeeded();
@@ -173,6 +176,8 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
   await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 8.5);
   await centerOnTrail();
   await walk('KeyW', ({ x, z }) => Math.hypot(x - REBIRTH_ALTAR.x, z - REBIRTH_ALTAR.z), REBIRTH_ALTAR.radius - 0.5);
+  await control(frame, 'Journal').click();
+  await control(frame, 'Rebirth Cave').click();
   await expect(control(frame, 'Begin rebirth')).toBeEnabled();
   await control(frame, 'Begin rebirth').click();
   await control(frame, 'Confirm rebirth').click();

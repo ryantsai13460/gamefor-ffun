@@ -13,6 +13,7 @@ import { PLAYER_SPRINT_SPEED } from '../assets/petverse/movement-rules.js';
 import { STORY_POSTS } from '../assets/petverse/story.js';
 import { collectionMetrics, EGGS, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, rebirthPlan, restoreProgress } from '../assets/petverse/model.js';
 import { createOnlineClient } from '../assets/petverse/online.js';
+import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
 import { createPetverseServer } from './server.mjs';
 import { createInviteLimiter } from './rooms.mjs';
 import { openStore } from './store.mjs';
@@ -97,6 +98,39 @@ async function joinPair(origin) {
 const farmEvent = predicate => message => message.type === 'farm' && message.farm.events.some(predicate);
 const stateEvent = name => message => message.type === 'player-state' && message.event.type === name;
 
+test('private festival rewards use server time, ignore forged progress and replay safely', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-season-'));
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath: join(directory, 'profiles.sqlite') });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const before = Date.now();
+  const player = await connect(await server.listen());
+  const welcome = await player.receive(type('welcome'));
+  assert.ok(welcome.serverNow >= before && welcome.serverNow <= Date.now());
+  const frame = await player.receive(type('farm'));
+  assert.ok(frame.serverNow >= welcome.serverNow && frame.serverNow <= Date.now());
+
+  const season = SEASONAL_EVENTS.find(event => event.month === 12);
+  const forged = Date.UTC(2012, 0, 1);
+  const start = await player.action('start-festival', { type: 'seasonAccept', month: 12, now: forged });
+  assert.equal(start.event.type, 'season-accepted');
+  assert.ok(start.progress.seasonal.active.startedAt >= welcome.serverNow);
+  const command = { type: 'seasonClaim', month: 12, speciesId: season.speciesIds[0], now: forged, crystalsDestroyed: 9999 };
+  const premature = await player.action('premature-reward', command);
+  assert.equal(premature.event.code, 'season-quest-incomplete');
+  const breakIn = await player.action('remote-site', { type: 'seasonVisit', siteId: 'winter-crystal' });
+  assert.equal(breakIn.event.code, 'season-site-out-of-range');
+  assert.equal((await player.action('festival-hatch', { type: 'hatch', eggId: 'sunmeadow', mode: 'manual' })).event.type, 'hatch');
+  const reward = await player.action('festival-reward', command);
+  assert.equal(reward.event.type, 'season-claimed');
+  assert.ok(reward.event.pet.obtainedAt >= before && reward.event.pet.obtainedAt <= Date.now());
+  const actual = new Date(reward.event.pet.obtainedAt);
+  assert.deepEqual(reward.event.pet.seasonOrigin, { year: actual.getUTCFullYear(), month: actual.getUTCMonth() + 1 });
+  const repeat = await player.action('festival-reward', command);
+  assert.equal(repeat.replayed, true);
+  assert.deepEqual(repeat.progress.inventory, reward.progress.inventory);
+  await player.close();
+});
+
 test('loads a completed bestiary, streams compact progress, and hatches and trades new species', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-bestiary-'));
   const dbPath = join(directory, 'profiles.sqlite');
@@ -106,22 +140,22 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const egg = EGGS.find(item => item.bestiary && item.level === 1 && !item.biomeId);
   assert.ok(egg);
   const desiredSpecies = egg.pool[0].speciesId;
-  const owned = PETS.concat(PETS.slice(0, 530 - PETS.length));
+  const owned = PETS.concat(PETS.slice(0, 850 - PETS.length));
   const variantCount = PETS.length * VARIANTS.length;
   const inventory = owned.map(({ id: speciesId }, index) => ({
     id: 'pet-' + (index + 1), speciesId, variant: 'normal', obtainedAt: 1780000000000, favorite: false, locked: false
   }));
   const progress = restoreProgress({
     ...first.progress, xp: 504, rebirths: 2, wallet: { ...first.progress.wallet, sunbeams: 500 },
-    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, autoCollect: 1 },
+    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, habitatReserve: 5, autoCollect: 1 },
     settings: { ...first.progress.settings, autoCollectGold: true },
     equipped: [inventory.find(pet => pet.speciesId === desiredSpecies).id],
     inventory, discovered: PETS.map(pet => pet.id),
     variantDiscoveries: PETS.flatMap(pet => VARIANTS.map(variant => pet.id + ':' + variant.id))
   });
-  assert.equal(progress.discovered.length, 522);
+  assert.equal(progress.discovered.length, PETS.length);
   assert.equal(progress.variantDiscoveries.length, variantCount);
-  assert.equal(progress.inventory.length, 530);
+  assert.equal(progress.inventory.length, 850);
   seed.record(first, progress, 'bestiary-fixture', { type: 'test-fixture' });
   seed.record(second, { ...second.progress,
     inventory: [...second.progress.inventory, { ...second.progress.inventory[0], id: 'pet-2' }], nextPetId: 3
@@ -161,7 +195,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const welcome = await player.connect(endpoint(origin), { mode: 'create' });
   const guest = await connect(origin, { mode: 'join', code: welcome.room.code, token: second.token });
   const guestWelcome = await guest.receive(type('welcome'));
-  assert.equal(welcome.progress.inventory.length, 530);
+  assert.equal(welcome.progress.inventory.length, 850);
   assert.equal(welcome.progress.variantDiscoveries.length, variantCount);
   const welcomeBytes = Buffer.byteLength(JSON.stringify(wire.find(type('welcome'))));
   assert.ok(welcomeBytes > 100_000 && welcomeBytes < 400_000, 'the complete restore fits the browser frame cap');
@@ -197,7 +231,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   assert.equal(hatch.event.spent, egg.cost);
   assert.equal(hatch.progress.wallet.sunbeams, stopped.progress.wallet.sunbeams - egg.cost);
   assert.ok(egg.pool.some(item => item.speciesId === hatch.event.pets[0].speciesId));
-  assert.equal(hatch.progress.inventory.length, 531);
+  assert.equal(hatch.progress.inventory.length, 851);
   const score = await player.leaderboard('collectionScore');
   assert.equal(score.entries.find(entry => entry.id === first.id).score, collectionMetrics(hatch.progress).collectionScore);
 
@@ -215,7 +249,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   await guest.trade('confirm-bestiary', 'confirm', { tradeId, revision });
   const traded = await guest.receive(stateEvent('trade'));
   assert.ok(traded.progress.inventory.some(pet => pet.speciesId === available.speciesId));
-  assert.equal((await waitForProgress('trade')).inventory.length, 531);
+  assert.equal((await waitForProgress('trade')).inventory.length, 851);
 
   const closed = once(sockets[0], 'close');
   player.disconnect();
@@ -225,7 +259,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   await server.listen(Number(new URL(origin).port));
   const resumed = await player.connect(endpoint(origin), { mode: 'create' });
   assert.equal(resumed.self.id, welcome.self.id);
-  assert.equal(resumed.progress.inventory.length, 531);
+  assert.equal(resumed.progress.inventory.length, 851);
   assert.equal(resumed.progress.variantDiscoveries.length, variantCount);
   assert.equal(resumed.progress.wallet.sunbeams, hatch.progress.wallet.sunbeams);
 });
