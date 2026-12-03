@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FARM_AREAS } from '../assets/petverse/farming.js';
 import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
+import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
 import {
   ACHIEVEMENTS, achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets,
   generationStatus, hatchPlan, magnetStats, NODES, PETS, petPower, progression, REBIRTH_ALTAR, rebirthPlan,
@@ -9,6 +10,11 @@ import {
 } from '../assets/petverse/model.js';
 
 const eggId = 'sunmeadow';
+const variantDraw = id => {
+  const index = VARIANTS.findIndex(form => form.id === id);
+  const total = VARIANTS.reduce((sum, form) => sum + form.weight, 0);
+  return (VARIANTS.slice(0, index).reduce((sum, form) => sum + form.weight, 0) + VARIANTS[index].weight / 2) / total;
+};
 
 test('locks a selected group atomically and keeps pet names and favorite fields in the save', () => {
   const initial = createProgress();
@@ -60,20 +66,20 @@ function farmNode(progress, node, now) {
   return collected.progress;
 }
 
-test('the nursery preserves all prior eggs and adds Giant eggs with exact disclosed weights', () => {
-  assert.equal(PETS.length, 684 + GIANT_PETS.length);
-  assert.equal(EGGS.length, 40 + GIANT_EGGS.length);
-  assert.equal(PETS.filter(pet => pet.bestiary).length, 460);
-  assert.equal(EGGS.filter(egg => egg.bestiary).length, 20);
-  assert.equal(VARIANTS.length, 12);
+test('the nursery preserves prior eggs while disclosing exact weights for Giant and Wildlife Atlas eggs', () => {
+  assert.equal(PETS.length, 684 + GIANT_PETS.length + ATLAS_PETS.length);
+  assert.equal(EGGS.length, 40 + GIANT_EGGS.length + ATLAS_EGGS.length);
+  assert.equal(PETS.filter(pet => pet.bestiary).length, 460 + ATLAS_PETS.length);
+  assert.equal(EGGS.filter(egg => egg.bestiary).length, 20 + ATLAS_EGGS.length);
+  assert.equal(VARIANTS.length, 13);
   assert.deepEqual(new Set(EGGS.flatMap(egg => egg.pool.map(entry => entry.speciesId))),
     new Set(PETS.filter(pet => !pet.seasonMonth).map(pet => pet.id)));
   for (const egg of EGGS) {
-    const standardSize = egg.bestiary ? 23 : egg.biomeId || egg.generation > 1 ? 5 : 10;
+    const standardSize = egg.wildlifeAtlas ? 25 : egg.bestiary ? 23 : egg.biomeId || egg.generation > 1 ? 5 : 10;
     if (!egg.special) assert.equal(egg.pool.length, egg.id === 'caldera-relic' ? 2 : standardSize);
     assert.equal(egg.pool.reduce((sum, pet) => sum + pet.weight, 0), 10_000);
   }
-  assert.equal(VARIANTS.reduce((sum, variant) => sum + variant.weight, 0), 10_000);
+  assert.equal(VARIANTS.reduce((sum, variant) => sum + variant.weight, 0), 2_000_000_000);
   const standard = { speciesId: 'sundrop', variant: 'normal' };
   assert.ok(petPower({ ...standard, variant: 'shiny' }) > petPower(standard));
   assert.equal(createProgress().discovered.length, 1);
@@ -208,11 +214,11 @@ test('a shiny with its stop off does not mask the separate Mythic stop', () => {
 
 test('Titanium uses its published odds and only its own enabled stop setting ends a batch', () => {
   const disabled = configure(upgradedHatching(), { stopVariants: { titanium: false } });
-  const completed = hatch(disabled, [0.25, 0.999, 0.5, 0.1, 0.8, 0.1], { mode: 'auto' });
+  const completed = hatch(disabled, [0.25, variantDraw('titanium'), 0.5, 0.1, 0.8, 0.1], { mode: 'auto' });
   assert.deepEqual(completed.event.pets.map(pet => pet.variant), ['titanium', 'normal', 'normal']);
   assert.equal(completed.event.stopReason, null);
   const enabled = configure(upgradedHatching(), { stopVariants: { titanium: true } });
-  const stopped = hatch(enabled, [0.25, 0.999], { mode: 'auto' });
+  const stopped = hatch(enabled, [0.25, variantDraw('titanium')], { mode: 'auto' });
   assert.equal(stopped.event.stopReason, 'variant:titanium');
   assert.equal(stopped.event.spent, 18);
   assert.equal(stopped.progress.inventory.at(-1).variant, 'titanium');
@@ -326,7 +332,7 @@ test('rebirth requires confirmation and altar proximity, then preserves the coll
   assert.equal(applyAction(initial, action, { position: { x: 0, z: 0 } }).event.code, 'rebirth-out-of-range');
   assert.equal(hatchPlan(initial, 'embergeode').code, 'generation-locked');
   assert.equal(generationStatus(initial).find(generation => generation.id === 2).unlocked, false);
-  const funded = hatch(initial, [0.25, 0.999]).progress;
+  const funded = hatch(initial, [0.25, variantDraw('titanium')]).progress;
   funded.xp = 72;
   funded.wallet.sunbeams = 300;
   funded.wallet.crystals = 4;

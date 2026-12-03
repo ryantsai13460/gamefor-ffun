@@ -1,4 +1,4 @@
-import { petForm } from './pet-forms.js?v=20261202-7';
+import { petForm } from './pet-forms.js?v=20261203-5';
 
 export const METAL_TRAITS = Object.freeze([
   { id: 'metallic', name: 'Metallic', trait: 'Extended reach', effect: 'reach', base: .18, perRank: .08 },

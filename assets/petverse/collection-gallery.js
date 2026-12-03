@@ -1,3 +1,5 @@
+import { isChromaticMaterial } from './appearance-labels.js?v=20261203-6';
+
 const month = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
 const shortMonth = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' });
 const yearMonth = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -22,16 +24,17 @@ export function collectionGalleries(variants, families) {
   const showcaseOrder = ['normal', 'shiny', 'metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium', 'giant'];
   const byId = new Map(variants.map(variant => [variant.id, variant]));
   const ordered = [...showcaseOrder.map(id => byId.get(id)).filter(Boolean), ...variants.filter(variant => !showcaseOrder.includes(variant.id))];
+  const appearance = variant => ({
+    id: `appearance:${variant.id}`, label: variant.name, kind: 'appearance', appearance: variant.id, color: variant.color,
+    appearances: [variant.id, ...variants.filter(item => item.id !== variant.id && includesAppearance(variant, item)).map(item => item.id)]
+  });
   return [
     { label: '', galleries: [
       { id: 'overview', label: 'All species', kind: 'overview' },
       { id: 'seasonal', label: 'Seasonal museum', kind: 'seasonal', color: '#8da0c1' }
     ] },
-    { label: 'Appearances', galleries: ordered.map(variant => ({
-      id: `appearance:${variant.id}`, label: variant.id === 'normal' ? 'Normal' : variant.name,
-      kind: 'appearance', appearance: variant.id, color: variant.color,
-      appearances: [variant.id, ...variants.filter(item => item.id !== variant.id && includesAppearance(variant, item)).map(item => item.id)]
-    })) },
+    { label: 'Appearances', galleries: ordered.filter(variant => !isChromaticMaterial(variant.material)).map(appearance) },
+    { label: 'Chromatic forms', galleries: ordered.filter(variant => isChromaticMaterial(variant.material)).map(appearance) },
     { label: 'Special families', galleries: families.filter(family => family.id !== 'seasonal').map(family => ({
       id: `family:${family.id}`, label: family.label, family: family.id, kind: 'family',
       description: family.description, color: family.accent || family.color

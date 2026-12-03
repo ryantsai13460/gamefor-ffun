@@ -1,12 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261203-3';
+import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261203-5';
 import { PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
 import { WINTER_BIOME, WINTER_LIGHT, winterHeight } from './winter-biome.js?v=20261202-7';
 import { dressRealmTerrain, realmMonuments } from './special-realm-scenes.js?v=20261202-7';
 import { ETERNAL_CRYSTAL_BIOME, crystalKingdomHeight } from './realm16.js?v=20261203-2';
 import { CRYSTAL_TRAILS, createCrystalKingdom } from './crystal-kingdom-art.js?v=20261203-2';
-import { OUTPOST_TRAILS, createResearchOutpost } from './research-site-art.js?v=20261203-3';
-import { RESEARCH_REALM, outpostHeight } from './research-sites.js?v=20261203-3';
+import { OUTPOST_TRAILS, createResearchOutpost } from './research-site-art.js?v=20261203-5';
+import { RESEARCH_REALM, outpostHeight } from './research-sites.js?v=20261203-5';
 
 const TAU = Math.PI * 2;
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -400,7 +400,7 @@ export function createSpecialRealms(kit, { groupAt, label, batch, sites, eggs, w
     for (const { region, group, animated, ownScenery } of scenes) {
       group.visible = !position || Math.hypot(position.x - region.x, position.z - region.z) < 34;
       if (!group.visible) continue;
-      for (const animation of animated) animation(time, !graphics.reducedMotion);
+      for (const animation of animated) animation(time, !graphics.reducedMotion, position);
       ownScenery?.updateScenery(time, graphics, position, progress);
     }
   }

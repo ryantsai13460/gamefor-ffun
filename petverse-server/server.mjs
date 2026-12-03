@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -453,7 +453,8 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       { type: 'result', requestId }));
     }
     const { progress, event } = applyAction(player.progress, command, {
-      now, random: trustedRandom, position: player.position, cranking: player.generatorActive, buffsPaused: player.buffsPaused
+      now, random: trustedRandom, randomTicket: randomInt, position: player.position,
+      cranking: player.generatorActive, buffsPaused: player.buffsPaused
     });
     if (event.type !== 'error') {
       store.record(player, progress, requestId, event);

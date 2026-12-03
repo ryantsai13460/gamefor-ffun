@@ -1,10 +1,10 @@
 import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, PERMANENT_BIOMES, TRAVEL_BIOMES,
-  WORLD_EXTENT } from './biomes.js?v=20261203-3';
+  WORLD_EXTENT } from './biomes.js?v=20261203-5';
 import { PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
 import { WINTER_BIOME, WINTER_CRYSTAL_OFFSETS, WINTER_OBSTACLES } from './winter-biome.js?v=20261202-7';
-import { petForm } from './pet-forms.js?v=20261202-7';
+import { petForm } from './pet-forms.js?v=20261203-5';
 import { gearForPet } from './armory.js';
-import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?v=20261203-3';
+import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?v=20261203-5';
 import { BLACKSMITH_OBSTACLES, ETERNAL_CRYSTAL_BIOME, ETERNAL_CRYSTAL_OBSTACLES, ETERNAL_CRYSTAL_SITES } from './realm16.js';
 import { crystalResearchLuck, crystalRespawnMultiplier, crystalRewardMultiplier,
   crystalStrikeMultiplier } from './crystal-research.js';

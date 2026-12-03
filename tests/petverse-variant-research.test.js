@@ -30,7 +30,7 @@ test('the Giant nursery checks location and progression, awards the displayed Gi
   assert.equal(discoveryIndex(restored, species).exclusive.size, 1);
 });
 
-test('Metallic Index deduplicates combined forms, keeps achievement credit, and gates attunement by discovery', () => {
+test('Chromatic Index deduplicates combined forms, keeps achievement credit, and gates attunement by discovery', () => {
   const progress = createProgress();
   progress.wallet.crystals = 1000;
   progress.xp = 1_500;

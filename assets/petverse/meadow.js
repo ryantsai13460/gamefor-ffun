@@ -1,22 +1,22 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=20261123-4';
 import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_SURVEYS,
-  TRAVEL_BIOMES } from './biomes.js?v=20261203-3';
-import { createExpeditionTerrain } from './expedition-art.js?v=20261203-3';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261203-3';
+  TRAVEL_BIOMES } from './biomes.js?v=20261203-5';
+import { createExpeditionTerrain } from './expedition-art.js?v=20261203-5';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261203-5';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
-import { REBIRTH_ALTAR } from './model.js?v=20261203-4';
+import { REBIRTH_ALTAR } from './model.js?v=20261203-6';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
-import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-3';
+import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-5';
 import { createWinterScenery } from './winter-art.js?v=20261202-7';
-import { STORY_POSTS } from './story.js?v=20261203-3';
+import { STORY_POSTS } from './story.js?v=20261203-5';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
 import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
 import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
 import { createBlacksmith } from './blacksmith-art.js?v=20261203-2';
 import { BLACKSMITH_BUILDING } from './realm16.js?v=20261203-2';
-import { createResearchDistricts } from './research-site-art.js?v=20261203-3';
-import { RESEARCH_DISTRICTS, RESEARCH_NPCS } from './research-sites.js?v=20261203-3';
+import { createResearchDistricts } from './research-site-art.js?v=20261203-5';
+import { RARITY_SHOP_SITE, RESEARCH_DISTRICTS, SUNSTEP_RESEARCH_SITES } from './research-sites.js?v=20261203-5';
 
 const TAU = Math.PI * 2;
 
@@ -99,7 +99,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     { x: 8.8, z: 12.99, radius: 2.7 },
     { ...BLACKSMITH_BUILDING, radius: 5.35 },
     ...Object.values(RESEARCH_DISTRICTS),
-    ...RESEARCH_NPCS.filter(site => site.areaId === 'meadow').map(site => ({ ...site, radius: 2.3 })),
+    ...SUNSTEP_RESEARCH_SITES.map(site => ({ ...site, radius: 2.3 })),
     { x: 17.75, z: -25.1, radius: 3.3 },
     ...storyPosts.map(point => ({ ...point, radius: 1 })),
     { ...hub, radius: 3.8 },
@@ -257,6 +257,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   path([[9.49, -.19], [11.25, 1.29], [12.08, 3.87]], 1.37, '#d5c19d', .051);
   path([[-16, 4], [-15.32, 2.24], [-14, 1.25]], 1.38, '#cdb996', .05);
   path([[8.81, 14.62], [10.17, 16.63], [10.48, 18.21], [10.29, 21.42]], 1.41, '#d5bc96', .051);
+  path([[-9.8, 6.45], [-8.01, 5.34], [RARITY_SHOP_SITE.x, RARITY_SHOP_SITE.z + 1.21]], 1.24, '#d5bc96', .052);
 
   const portal = groupAt(hub.x, 0, hub.z);
   portal.name = 'Atlas Plaza';

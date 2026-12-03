@@ -1,4 +1,4 @@
-import { petForm } from './pet-forms.js?v=20261202-7';
+import { petForm } from './pet-forms.js?v=20261203-5';
 import { BLACKSMITH_SITE } from './realm16.js?v=20261203-2';
 
 export const ARMORY_SLOTS = Object.freeze(['head', 'chest', 'legs', 'wings', 'tail', 'halo', 'equipment']);

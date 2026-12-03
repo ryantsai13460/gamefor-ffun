@@ -59,6 +59,7 @@ const finishes = {
 
 const coats = {
   fur: ['pup', 'hare', 'cat', 'bear', 'fox', 'deer', 'otter', 'stoat', 'lynx', 'ibex', 'yak', 'porcupine',
+    'ridge-pika', 'fern-glider',
     'bell-fawn', 'rose-hedgehog', 'vine-tapir', 'sand-cat', 'wind-gazelle', 'snow-marmot', 'glacier-muskox', 'avalanche-ram'],
   feathers: ['bird', 'magpie', 'hummingbird', 'owl', 'phoenix', 'moth', 'iris-moth', 'mesa-griffin', 'canopy-toucan', 'ice-tern'],
   scales: ['dragon', 'petal-drake', 'rime-wyrm', 'hydra', 'jade-serpent', 'gecko', 'dune-skink', 'seahorse', 'turtle', 'armadillo'],

@@ -1,6 +1,6 @@
-import { SPECIAL_BIOMES } from './biomes.js?v=20261203-3';
+import { SPECIAL_BIOMES } from './biomes.js?v=20261203-5';
 import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
-import { RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
+import { RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
 
 const area = (id, name) => Object.freeze({ id, name });
 const dimension = (id, name, names) => Object.freeze({

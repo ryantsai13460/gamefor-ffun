@@ -15,7 +15,7 @@ import { collectionMetrics, EGGS, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, rebirthP
 import { createOnlineClient } from '../assets/petverse/online.js';
 import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
 import { ARMORY_BLACKSMITH } from '../assets/petverse/armory.js';
-import { RESEARCH_NPCS } from '../assets/petverse/research-sites.js';
+import { RARITY_SHOP_SITE, RESEARCH_NPCS } from '../assets/petverse/research-sites.js';
 import { createPetverseServer } from './server.mjs';
 import { createInviteLimiter } from './rooms.mjs';
 import { openStore } from './store.mjs';
@@ -282,6 +282,44 @@ test('awakens one owned pet in private play, keeps offers stable, and records on
   await resumed.close();
 });
 
+test('the Shiny Upgrade Shop validates actual position, charges once per request, and restores rank', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-rarity-shop-'));
+  const dbPath = join(directory, 'game.sqlite');
+  const seed = openStore(dbPath, 10);
+  const account = seed.create();
+  account.progress.xp = 144;
+  account.progress.wallet.crystals = 20;
+  account.progress.farming.enabled = false;
+  seed.record(account, account.progress, 'rarity-shop-fixture', { type: 'test-fixture' });
+  seed.close();
+
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = await server.listen();
+  const player = await connect(origin, { token: account.token });
+  await player.receive(type('welcome'));
+  const command = { type: 'upgrade', id: 'metallicLuck' };
+  const rejected = await player.action('remote-upgrade', { ...command, position: RARITY_SHOP_SITE });
+  assert.equal(rejected.event.code, 'rarity-shop-distance');
+  assert.equal(rejected.progress.wallet.crystals, 20);
+  await walk(player, SPAWN, RARITY_SHOP_SITE);
+
+  const paid = await player.action('buy-metallic-luck', { ...command, rank: 4, cost: 0 });
+  assert.equal(paid.event.type, 'upgrade');
+  assert.equal(paid.event.spent, 12);
+  assert.equal(paid.progress.upgrades.metallicLuck, 1);
+  assert.equal(paid.progress.wallet.crystals, 8);
+  await player.close();
+  const resumed = await connect(origin, { token: account.token });
+  const restored = await resumed.receive(type('welcome'));
+  assert.equal(restored.progress.upgrades.metallicLuck, 1);
+  assert.equal(restored.progress.wallet.crystals, 8);
+  const duplicate = await resumed.action('buy-metallic-luck', command);
+  assert.equal(duplicate.replayed, true);
+  assert.equal(duplicate.progress.wallet.crystals, 8);
+  await resumed.close();
+});
+
 test('loads a completed bestiary, streams compact progress, and hatches and trades new species', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-bestiary-'));
   const dbPath = join(directory, 'profiles.sqlite');
@@ -291,7 +329,8 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const egg = EGGS.find(item => item.bestiary && item.level === 1 && !item.biomeId);
   assert.ok(egg);
   const desiredSpecies = egg.pool[0].speciesId;
-  const owned = PETS.concat(PETS.slice(0, 850 - PETS.length));
+  const inventoryCount = 1618;
+  const owned = PETS.concat(PETS.slice(0, inventoryCount - PETS.length));
   const variantDiscoveries = PETS.flatMap(pet => VARIANTS.filter(form => !pet.giantExclusive || form.size === 'giant')
     .map(form => pet.id + ':' + form.id));
   const variantCount = variantDiscoveries.length;
@@ -300,7 +339,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   }));
   const progress = restoreProgress({
     ...first.progress, xp: 504, rebirths: 2, wallet: { ...first.progress.wallet, sunbeams: 500 },
-    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, habitatReserve: 5, autoCollect: 1,
+    upgrades: { ...first.progress.upgrades, capacity: 3, habitatAnnex: 8, habitatReserve: 5, wildlifeVault: 6, autoCollect: 1,
       petDamage: 4, attackRate: 4 },
     settings: { ...first.progress.settings, autoCollectGold: true },
     equipped: [inventory.find(pet => pet.speciesId === desiredSpecies).id],
@@ -309,7 +348,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   });
   assert.equal(progress.discovered.length, PETS.length);
   assert.equal(progress.variantDiscoveries.length, variantCount);
-  assert.equal(progress.inventory.length, 850);
+  assert.equal(progress.inventory.length, inventoryCount);
   seed.record(first, progress, 'bestiary-fixture', { type: 'test-fixture' });
   seed.record(second, { ...second.progress,
     inventory: [...second.progress.inventory, { ...second.progress.inventory[0], id: 'pet-2' }], nextPetId: 3
@@ -349,10 +388,10 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   const welcome = await player.connect(endpoint(origin), { mode: 'create' });
   const guest = await connect(origin, { mode: 'join', code: welcome.room.code, token: second.token });
   const guestWelcome = await guest.receive(type('welcome'));
-  assert.equal(welcome.progress.inventory.length, 850);
+  assert.equal(welcome.progress.inventory.length, inventoryCount);
   assert.equal(welcome.progress.variantDiscoveries.length, variantCount);
   const welcomeBytes = Buffer.byteLength(JSON.stringify(wire.find(type('welcome'))));
-  assert.ok(welcomeBytes > 100_000 && welcomeBytes < 400_000, 'the complete restore fits the browser frame cap');
+  assert.ok(welcomeBytes > 400_000 && welcomeBytes < 1_000_000, 'the complete restore is below one megabyte');
 
   async function waitForProgress(eventType) {
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -385,7 +424,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   assert.equal(hatch.event.spent, egg.cost);
   assert.equal(hatch.progress.wallet.sunbeams, stopped.progress.wallet.sunbeams - egg.cost);
   assert.ok(egg.pool.some(item => item.speciesId === hatch.event.pets[0].speciesId));
-  assert.equal(hatch.progress.inventory.length, 851);
+  assert.equal(hatch.progress.inventory.length, inventoryCount + 1);
   const score = await player.leaderboard('collectionScore');
   assert.equal(score.entries.find(entry => entry.id === first.id).score, collectionMetrics(hatch.progress).collectionScore);
 
@@ -403,7 +442,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   await guest.trade('confirm-bestiary', 'confirm', { tradeId, revision });
   const traded = await guest.receive(stateEvent('trade'));
   assert.ok(traded.progress.inventory.some(pet => pet.speciesId === available.speciesId));
-  assert.equal((await waitForProgress('trade')).inventory.length, 851);
+  assert.equal((await waitForProgress('trade')).inventory.length, inventoryCount + 1);
 
   const closed = once(sockets[0], 'close');
   player.disconnect();
@@ -413,7 +452,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   await server.listen(Number(new URL(origin).port));
   const resumed = await player.connect(endpoint(origin), { mode: 'create' });
   assert.equal(resumed.self.id, welcome.self.id);
-  assert.equal(resumed.progress.inventory.length, 851);
+  assert.equal(resumed.progress.inventory.length, inventoryCount + 1);
   assert.equal(resumed.progress.variantDiscoveries.length, variantCount);
   assert.equal(resumed.progress.wallet.sunbeams, hatch.progress.wallet.sunbeams);
 });

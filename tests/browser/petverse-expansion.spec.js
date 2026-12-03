@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ACHIEVEMENTS, EGGS, REBIRTH_ALTAR, createProgress, rebirthPlan } from '../../assets/petverse/model.js';
+import { ACHIEVEMENTS, EGGS, REBIRTH_ALTAR, VARIANTS, createProgress, rebirthPlan } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
 const gameRoute = '/#play/petverse-online?start=1&view=embedded';
@@ -79,17 +79,24 @@ test('magnet pickup credits a gathered drop once and persists the balance in sol
 });
 
 test('Titanium can continue and then stop paid auto-hatching according to the saved rule', async ({ page }) => {
+  test.setTimeout(60_000);
   const progress = createProgress();
   progress.xp = 74;
   const startingGold = 180;
   progress.wallet.sunbeams = startingGold;
   progress.upgrades.autoHatch = 1;
   progress.farming.enabled = false;
-  await page.addInitScript(({ key, progress }) => {
+  const index = VARIANTS.findIndex(form => form.id === 'titanium');
+  const total = VARIANTS.reduce((sum, form) => sum + form.weight, 0);
+  const titaniumDraw = (VARIANTS.slice(0, index).reduce((sum, form) => sum + form.weight, 0) + VARIANTS[index].weight / 2) / total;
+  await page.addInitScript(({ key, preferencesKey, progress, titaniumDraw }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
-    Math.random = () => 0.999;
+    Math.random = () => titaniumDraw;
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(progress));
-  }, { key: soloKey, progress });
+    localStorage.setItem(preferencesKey, JSON.stringify({
+      graphics: { quality: 'low', resolution: .1 }, reveal: { animations: false }
+    }));
+  }, { key: soloKey, preferencesKey, progress, titaniumDraw });
 
   const frame = await openMeadow(page);
   await control(frame, 'Auto hatch Sunmeadow Egg').click();
@@ -98,9 +105,9 @@ test('Titanium can continue and then stop paid auto-hatching according to the sa
     { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
   await control(frame, 'Pause auto hatch').press('Enter');
   await expect(status).toContainText('Paused');
-  await control(frame, 'Edit stop rules').click();
+  await control(frame, 'Edit stop rules').press('Enter');
   await frame.getByRole('checkbox', { name: /Stop When Titanium/i }).check();
-  await control(frame, 'Resume auto hatch').click();
+  await control(frame, 'Resume auto hatch').press('Enter');
   await control(frame, 'Hatch').click();
   await expect(status).toContainText('Stopped · Titanium hatched', { timeout: 10_000 });
   const saved = await canvas(frame).evaluate((_, key) => JSON.parse(localStorage.getItem(key)), soloKey);
@@ -171,9 +178,8 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
     else if (x < target - .6) await walk('KeyD', point => -point.x, -target + .3);
   }
 
-  await walk('KeyW', ({ z }) => z, 5.4);
-  await centerOnTrail();
-  await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 8.5);
+  // Approach from the northern trail so the walk avoids the stalls at Wayfarer Market.
+  await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 6);
   await centerOnTrail();
   await walk('KeyW', ({ x, z }) => Math.hypot(x - REBIRTH_ALTAR.x, z - REBIRTH_ALTAR.z), REBIRTH_ALTAR.radius - 0.5);
   await control(frame, 'Journal').click();

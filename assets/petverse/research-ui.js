@@ -1,5 +1,7 @@
-import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
-import { METAL_TRAITS, metalTrait, traitDescription } from './variant-research.js?v=20261203-3';
+import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
+import { formatHatchChance } from './rarity-shop.js?v=20261203-6';
+import { METAL_TRAITS, metalTrait, traitDescription } from './variant-research.js?v=20261203-5';
+import { chromaticIndex, materialResearch } from './appearance-labels.js?v=20261203-6';
 
 const locations = { research: 'Training Grounds', metals: 'Training Grounds', market: 'Wayfarer Market', quests: 'Wayfarer Market',
   fusion: 'Fusion Annex', upgrade: 'Wayfarer Market', endgame: RESEARCH_REALM.label, collection: 'Collector’s Court' };
@@ -78,9 +80,10 @@ export function renderResearchNpc(ui, { view, speciesById, upgradesById, onActio
 
 export function renderVariantIndex(ui, { progress, index, onVariant, onResearch, onInspect, onTrack,
   onClaim, speciesById, variantById, variantsFor, odds, achievements, filter, onFilter }) {
-  const { el, section, button, statLine, format, row, select, percent, petPortrait } = ui;
-  const area = section('Metallic Index', `${index.materialTiers}/${METAL_TRAITS.length} material tiers registered`);
-  area.append(row(button('Metallic research', onResearch, { primary: true }),
+  const { el, section, button, statLine, format, row, select, petPortrait } = ui;
+  const area = section(chromaticIndex, `${index.materialTiers}/${METAL_TRAITS.length} material tiers registered`);
+  area.append(el('p', 'pv-summary', 'Chromatic forms include Chrome, Gold, Diamond, Obsidian, and Titanium. This index also records the original Metallic form.'),
+    row(button(materialResearch, onResearch, { primary: true }),
     button('Find Iona', onTrack), button('Giant Index', onVariant)));
   const summary = el('div', 'pv-cards pv-research-grid');
   for (const trait of METAL_TRAITS) {
@@ -89,9 +92,10 @@ export function renderVariantIndex(ui, { progress, index, onVariant, onResearch,
     card.style.setProperty('--pv-npc-accent', form.color);
     const current = metalTrait(form, progress.upgrades);
     const known = index.materials.get(trait.id).size;
-    const standardChance = odds.filter(item => item.material === trait.id).reduce((sum, item) => sum + item.weight, 0) /
-      odds.reduce((sum, item) => sum + item.weight, 0);
-    card.append(el('h3', '', trait.name), statLine(`${format(known)} registered · ${percent.format(standardChance)} hatch chance`),
+    const tierWeight = odds.filter(item => item.material === trait.id).reduce((sum, item) => sum + item.weight, 0);
+    const standardChance = formatHatchChance(tierWeight, odds.reduce((sum, item) => sum + item.weight, 0));
+    card.append(el('h3', '', trait.name), statLine(trait.id === 'metallic' ? 'Original Metallic form' : 'Chromatic tier'),
+      statLine(`${format(known)} registered · ${standardChance} hatch chance`),
       el('p', 'pv-summary', `${trait.trait} · ${traitDescription(current)}`),
       button('View registered', () => onFilter(trait.id), { label: 'View registered ' + trait.name, pressed: filter === trait.id }));
     summary.append(card);

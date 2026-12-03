@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { strikeMotion } from './companion-strikes.js?v=20261203-3';
-import { animateRemasterRig, beam, createRemasterRig, joint, jointedPaw, leaf, loft } from './remaster-rig.js?v=20261203-3';
+import { strikeMotion } from './companion-strikes.js?v=20261203-5';
+import { animateRemasterRig, beam, createRemasterRig, joint, jointedPaw, leaf, loft } from './remaster-rig.js?v=20261203-5';
 
 const sides = [-1, 1];
 const turn = 2 * Math.PI;

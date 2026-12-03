@@ -14,7 +14,7 @@ test('materials, shine and size use one damage scale and preserve older form IDs
     [id, 100 * petCombatStats({ speciesId, variant: id }).damage / base]));
   assert.deepEqual(comparison, {
     normal: 100, shiny: 200, metallic: 400, chrome: 800, gold: 1200, diamond: 1800, obsidian: 2500,
-    titanium: 4000, giant: 6000, mythic: 5000, 'shiny-chrome': 1000, 'giant-titanium': 8000
+    titanium: 4000, giant: 6000, mythic: 5000, 'shiny-chrome': 1000, 'shiny-giant': 6500, 'giant-titanium': 8000
   });
   const state = createProgress();
   state.inventory.push(...['metallic', 'metallic', 'metallic', 'giant-titanium'].map((variant, index) =>

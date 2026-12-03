@@ -11,9 +11,10 @@ const species = [
 ];
 const discoveries = new Set(['chrome-fox', 'winter-fox']);
 const appearances = new Set(['chrome-fox:shiny-chrome', 'winter-fox:giant-titanium']);
-const galleries = new Map(collectionGalleries(VARIANTS, [
+const groups = collectionGalleries(VARIANTS, [
   { id: 'mechanical', label: 'Mechanical' }, { id: 'galaxy', label: 'Galaxy' }
-]).flatMap(group => group.galleries.map(gallery => [gallery.id, gallery])));
+]);
+const galleries = new Map(groups.flatMap(group => group.galleries.map(gallery => [gallery.id, gallery])));
 const count = (id, month = 0) => galleryCount(species, galleries.get(id), month, discoveries, appearances);
 
 test('combined forms count in both related collection galleries without counting a species twice', () => {
@@ -24,6 +25,14 @@ test('combined forms count in both related collection galleries without counting
   assert.deepEqual(count('appearance:normal'), { total: 4, found: 0 });
   assert.deepEqual(count('family:mechanical'), { total: 1, found: 1 });
   assert.deepEqual(count('family:galaxy'), { total: 1, found: 0 });
+});
+
+test('Chromatic galleries group polished forms and leave original Metallic independent', () => {
+  const chromatic = groups.find(group => group.label === 'Chromatic forms');
+  assert.deepEqual(chromatic.galleries.map(item => item.label),
+    ['Chrome', 'Gold', 'Diamond', 'Obsidian', 'Titanium', 'Shiny Chrome', 'Giant Titanium']);
+  const metallic = groups.find(group => group.label === 'Appearances').galleries.find(item => item.label === 'Metallic');
+  assert.deepEqual(metallic.appearances, ['metallic']);
 });
 
 test('seasonal museum retains past discoveries and supports each month independently', () => {

@@ -1,10 +1,14 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261203-3";
+import { WORLD_EXTENT } from "./biomes.js?v=20261203-5";
+import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261203-6";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const connectionTimeout = 10_000;
 const commandTimeout = 10_000;
+const standardReplyLimit = 512 * 1024;
+const saveReplyLimit = 1024 * 1024;
+const saveReplyTypes = new Set(["welcome", "result", "player-state"]);
 const queueLimit = 12;
 const movementInterval = 100;
 const loopbackHosts = new Set(["localhost", "127.0.0.1"]);
@@ -15,6 +19,7 @@ const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
 const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
   "survey-landmark", "story-talk", "seasonVisit", "armoryCraft", "research-hub"]);
+const positionUpgradeIds = new Set(RARITY_SHOP_UPGRADES.map(item => item.id));
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
@@ -230,10 +235,12 @@ function readLeaderboard(message, metric) {
 }
 
 function parseMessage(value) {
-  if (typeof value !== "string" || value.length > 512 * 1024) return null;
+  if (typeof value !== "string" || value.length > saveReplyLimit) return null;
   try {
     const message = JSON.parse(value);
-    return message && typeof message === "object" && typeof message.type === "string" ? message : null;
+    if (!message || typeof message !== "object" || typeof message.type !== "string") return null;
+    if (value.length > standardReplyLimit && !(saveReplyTypes.has(message.type) && isProgress(message.progress))) return null;
+    return message;
   } catch {
     return null;
   }
@@ -277,11 +284,13 @@ export function createOnlineClient({ onProgress, onPeers, onPosition, onTrade, o
     if (active !== session || !session.connected || session.pending || !session.queue.length) return;
     const request = session.queue.shift();
     session.pending = request;
-    if (request.message.action?.type === "expedition-travel") {
+    const action = request.message.action;
+    if (action?.type === "expedition-travel") {
       clearTimeout(session.moveTimer);
       session.moveTimer = undefined;
       session.nextMove = undefined;
-    } else if (session.nextMove && positionActions.has(request.message.action?.type)) {
+    } else if (session.nextMove && (positionActions.has(action?.type) ||
+        action?.type === "upgrade" && positionUpgradeIds.has(action.id))) {
       clearTimeout(session.moveTimer);
       flushMove(session);
     }

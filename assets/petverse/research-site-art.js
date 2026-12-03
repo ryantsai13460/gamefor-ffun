@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { OUTPOST_OBSERVATORY, RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM,
-  researchStationObstacles } from './research-sites.js?v=20261203-3';
+import { OUTPOST_OBSERVATORY, RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM, SUNSTEP_RESEARCH_SITES,
+  researchStationObstacles } from './research-sites.js?v=20261203-5';
 
 const TAU = Math.PI * 2;
 const timber = '#62524f';
@@ -18,7 +18,8 @@ const staffStyles = {
   fusion: { coat: '#655a8b', skin: '#be8967', hair: '#41405d', gear: 'visor' },
   upgrade: { coat: '#6d734e', skin: '#ca9670', hair: '#664853', gear: 'helmet' },
   endgame: { coat: '#49486d', skin: '#b4826d', hair: '#9f91a5', gear: 'hat' },
-  collection: { coat: '#926959', skin: '#e4ad91', hair: '#68464e', gear: 'cap' }
+  collection: { coat: '#926959', skin: '#e4ad91', hair: '#68464e', gear: 'cap' },
+  rarity: { coat: '#536188', skin: '#ad745c', hair: '#382c49', gear: 'hat' }
 };
 
 function placeStaff(group, kit, npc, animated) {
@@ -26,42 +27,91 @@ function placeStaff(group, kit, npc, animated) {
   const { coat, skin, hair, gear } = staffStyles[npc.role];
   const staff = new THREE.Group();
   staff.position.y = .145;
+  staff.name = npc.name;
   group.add(staff);
   const marker = new THREE.Group();
-  staff.add(marker);
+  group.add(marker);
   const badge = paint(npc.accent, .12, .16, 'polished');
+  const body = new THREE.Group();
+  body.name = 'Staff body';
+  body.position.y = .87;
+  staff.add(body);
+  const arms = [];
   for (const side of [-1, 1]) {
     mesh(staff, 'soft', '#39424c', side * .142, .35, -.027, .135, .28, .112);
     mesh(staff, 'soft', timber, side * .142, .12, .062, .144, .102, .179);
-    mesh(staff, 'soft', coat, side * .312, .91, .01, .105, .257, .115, [.1, 0, side * .16]);
-    mesh(staff, 'soft', skin, side * .34, .718, .065, .094, .091, .098);
+    const upper = new THREE.Group();
+    const lower = new THREE.Group();
+    upper.position.set(side * .26, .317, -.035);
+    lower.position.y = -.22;
+    upper.name = side < 0 ? 'Left shoulder' : 'Right shoulder';
+    lower.name = 'Elbow';
+    body.add(upper);
+    upper.add(lower);
+    mesh(upper, 'soft', coat, 0, -.108, 0, .105, .160, .112);
+    mesh(lower, 'soft', coat, 0, -.080, 0, .092, .137, .104);
+    mesh(lower, 'soft', skin, 0, -.200, .016, .074, .075, .087);
+    arms.push({ upper, lower, side });
   }
-  mesh(staff, 'soft', coat, 0, .94, -.035, .295, .42, .231);
-  mesh(staff, 'box', badge, .092, 1.016, .179, .138, .082, .033, [0, .2, -.15]);
-  mesh(staff, 'soft', skin, 0, 1.443, .03, .222, .248, .217);
-  mesh(staff, 'soft', hair, 0, 1.574, -.043, .232, .181, .231);
+  mesh(body, 'soft', coat, 0, .07, -.035, .295, .42, .231);
+  mesh(body, 'box', badge, .092, .146, .179, .138, .082, .033, [0, .2, -.15]);
+  if (npc.role === 'rarity') {
+    mesh(body, 'box', badge, 0, -.19, .137, .438, .051, .137);
+    mesh(body, 'gem', badge, 0, .269, .131, .069, .095, .052);
+  }
+  const head = new THREE.Group();
+  head.name = 'Staff head';
+  head.position.y = .49;
+  body.add(head);
+  mesh(head, 'soft', skin, 0, .083, .03, .222, .248, .217);
+  mesh(head, 'soft', hair, 0, .214, -.043, .232, .181, .231);
+  const eyes = [];
   for (const side of [-1, 1]) {
-    mesh(staff, 'soft', hair, side * .187, 1.463, .01, .056, .112, .11);
-    mesh(staff, 'round', '#332b3b', side * .078, 1.463, .231, .025, .029, .014);
+    mesh(head, 'soft', hair, side * .187, .103, .01, .056, .112, .11);
+    eyes.push(mesh(head, 'round', '#332b3b', side * .078, .103, .231, .025, .029, .014));
   }
-  mesh(staff, 'round', skin, 0, 1.401, .237, .043, .039, .034);
+  mesh(head, 'round', skin, 0, .041, .237, .043, .039, .034);
   if (gear === 'hat' || gear === 'cap') {
-    mesh(staff, 'beam', coat, 0, 1.636, .015, gear === 'hat' ? .35 : .238, .057, .31);
-    mesh(staff, 'soft', coat, 0, 1.682, -.052, .239, .119, .221);
-    if (gear === 'hat') mesh(staff, 'beam', npc.accent, 0, 1.659, -.046, .202, .045, .196);
+    mesh(head, 'beam', coat, 0, .276, .015, gear === 'hat' ? .35 : .238, .057, .31);
+    mesh(head, 'soft', coat, 0, .322, -.052, .239, .119, .221);
+    if (gear === 'hat') mesh(head, 'beam', npc.accent, 0, .299, -.046, .202, .045, .196);
   } else if (gear === 'helmet') {
-    mesh(staff, 'soft', paint(iron, .02, .27, 'polished'), 0, 1.656, -.016, .267, .145, .232);
-    mesh(staff, 'box', badge, 0, 1.641, .222, .30, .070, .065);
+    mesh(head, 'soft', paint(iron, .02, .27, 'polished'), 0, .296, -.016, .267, .145, .232);
+    mesh(head, 'box', badge, 0, .281, .222, .30, .070, .065);
   } else {
     for (const side of [-1, 1]) {
-      mesh(staff, 'ring', iron, side * .083, 1.464, .241, .071, .054, .062);
+      mesh(head, 'ring', iron, side * .083, .104, .241, .071, .054, .062);
     }
-    mesh(staff, 'box', iron, 0, 1.482, .256, .044, .021, .021);
+    mesh(head, 'box', iron, 0, .122, .256, .044, .021, .021);
   }
-  const guide = mesh(marker, 'gem', badge, 0, 1.93, .017, .087, .139, .087);
-  animated.push((time, moving) => {
+  const guide = mesh(marker, 'gem', badge, 0, 2.075, .017, .087, .139, .087);
+  animated.push((time, moving, position) => {
+    const phase = npc.x * .51 + npc.z * .26;
+    const cycle = moving ? time : 0;
+    const awake = moving ? 1 : 0;
+    const near = moving && position ? 1 - THREE.MathUtils.smoothstep(
+      Math.hypot(position.x - npc.x, position.z - npc.z), 2, 6) : 0;
+    const wave = near * (.5 + .5 * Math.sin(cycle * 1.45 + phase)) ** 6;
+    body.position.y = .87 + awake * .016 * Math.sin(cycle * 2.25 + phase);
+    body.rotation.z = awake * .029 * Math.sin(cycle * 1.26 + phase);
+    head.rotation.x = awake * .056 * Math.sin(cycle * 1.7 + phase) + wave * .085;
+    head.rotation.y = awake * .095 * Math.sin(cycle * .93 + phase);
+    if (near) {
+      const direction = Math.atan2(position.x - npc.x, position.z - npc.z) - npc.heading;
+      const turn = Math.atan2(Math.sin(direction), Math.cos(direction));
+      head.rotation.y += THREE.MathUtils.clamp(turn, -.56, .56) * near;
+    }
+    const blinkPhase = THREE.MathUtils.euclideanModulo(cycle + phase, 4.65);
+    const open = 1 - awake * Math.max(0, 1 - Math.abs(blinkPhase - .15) / .115);
+    for (const eye of eyes) eye.scale.y = .029 * (.15 + .85 * open);
+    for (const { upper, lower, side } of arms) {
+      const welcoming = side > 0 ? wave : 0;
+      upper.rotation.x = .09 + awake * side * .06 * Math.sin(cycle * 1.58 + phase) - welcoming * 1.18;
+      upper.rotation.z = side * (.18 + welcoming * .26);
+      lower.rotation.x = -.08 - welcoming * (.80 + .39 * Math.sin(cycle * 9));
+    }
     guide.rotation.y = moving ? time * .58 : .37;
-    guide.position.y = 1.93 + (moving ? .055 * Math.sin(time * 1.9 + npc.x) : 0);
+    guide.position.y = 2.075 + awake * .055 * Math.sin(cycle * 1.9 + phase);
   });
   return staff;
 }
@@ -69,6 +119,7 @@ function placeStaff(group, kit, npc, animated) {
 function advanceStation(group, kit, npc) {
   const { mesh, paint, steel } = kit;
   const accent = paint(npc.accent, .05, .24, 'polished');
+  const rarity = npc.role === 'rarity';
   const common = new THREE.Group();
   group.add(common);
   mesh(common, 'beam', stone, 0, .045, -.36, 2.34, .09, 1.84, [0, .098, 0]);
@@ -79,8 +130,12 @@ function advanceStation(group, kit, npc) {
     const cloth = paint(npc.accent);
     for (const side of [-1, 1]) {
       for (const z of [-1.74, .42]) {
-        mesh(common, 'box', timber, side * 1.91, 1.27, z, .135, 2.42, .135);
+        mesh(common, 'box', rarity ? iron : timber, side * 1.91, 1.27, z, .135, 2.42, .135);
         mesh(common, 'box', trim, side * 1.91, 2.39, z, .186, .113, .181);
+      }
+      if (rarity) {
+        mesh(common, 'ring', paint('#fff5bf', .25, .28, 'polished'), side * 1.73, 2.00, .54, .16, .16, .16);
+        mesh(common, 'gem', paint('#fff5bf', .22, .13, 'polished'), side * 1.73, 2.00, .545, .06, .12, .06);
       }
     }
     for (let column = 0; column < 9; column++) {
@@ -96,6 +151,11 @@ function advanceStation(group, kit, npc) {
       if (npc.role === 'market') {
         mesh(common, 'beam', index % 2 ? '#a4765e' : '#caa871', x, .925, -1.27, .191, .22 + (index % 3) * .064, .186);
         mesh(common, 'gem', accent, x, 1.14, -1.235, .106, .154, .108, [.1, index * .38, .24]);
+      } else if (rarity) {
+        const enamel = ['#f1b66e', '#cfb3f0', '#f2e09e', '#9bdddd', '#b7d4ef'][index];
+        mesh(common, 'beam', iron, x, .862, -1.28, .191, .086, .191);
+        mesh(common, 'gem', paint(enamel, .20, .25, 'polished'), x, 1.030, -1.28,
+          .106, .185 + (index % 2) * .027, .106, [0, index * .57, .22]);
       } else {
         mesh(common, 'gem', index % 2 ? accent : steel('#9eb1bb', true), x, .963, -1.274,
           .138, .20 + index % 3 * .06, .145, [.31, index * .57, -.23]);
@@ -132,7 +192,8 @@ function station(npc, group, ctx) {
   const { kit, label, batch, animated } = ctx;
   batch(advanceStation(group, kit, npc));
   const villager = placeStaff(group, kit, npc, animated);
-  label(villager, npc.name, npc.accent, 2.30, npc.label);
+  if (npc.role === 'rarity') label(group, npc.label, npc.accent, 3.07, npc.name);
+  else label(villager, npc.name, npc.accent, 2.30, npc.label);
   return { target: { ...npc, type: 'research-npc', group: villager }, obstacles: researchStationObstacles(npc) };
 }
 
@@ -152,7 +213,7 @@ export function createResearchDistricts(kit, { groupAt: at, label, batch }) {
   const obstacles = [];
   const animated = [];
   const ctx = { kit, label, batch, animated, at };
-  for (const npc of RESEARCH_NPCS.filter(site => site.areaId === 'meadow')) {
+  for (const npc of SUNSTEP_RESEARCH_SITES) {
     const { target, obstacles: local } = station(npc, at(npc.x, npc.z), ctx);
     interactables.push(target);
     obstacles.push(...local);
@@ -177,14 +238,14 @@ export function createResearchDistricts(kit, { groupAt: at, label, batch }) {
 
   function occupies(x, z, extra = 0) {
     return Object.values(RESEARCH_DISTRICTS).some(district => Math.hypot(x - district.x, z - district.z) < district.radius + extra)
-      || RESEARCH_NPCS.some(site => site.areaId === 'meadow' && Math.hypot(x - site.x, z - site.z) < 2.25 + extra);
+      || SUNSTEP_RESEARCH_SITES.some(site => Math.hypot(x - site.x, z - site.z) < 2.25 + extra);
   }
 
   return {
     interactables, obstacles, occupies,
     update(time, graphics, position) {
       if (position && Math.hypot(position.x, position.z) > 48) return;
-      for (const animate of animated) animate(time, !graphics.reducedMotion);
+      for (const animate of animated) animate(time, !graphics.reducedMotion, position);
     }
   };
 }

@@ -35,6 +35,15 @@ export const RESEARCH_NPCS = Object.freeze([
   npc('collection-master', 'Neri', 'Collection Master', 10.3, 20.0, 'collection', '#e6bd9a', 'collection', -.25)
 ]);
 
+export const RARITY_SHOP_SITE = Object.freeze({
+  id: 'shiny-upgrade-shop', name: 'Opal', label: 'Shiny Upgrade Shop', x: -6.6, z: 2.7,
+  radius: 2.7, areaId: 'meadow', role: 'rarity', accent: '#f3d48c', heading: .15, covered: true
+});
+
+export const SUNSTEP_RESEARCH_SITES = Object.freeze([
+  ...RESEARCH_NPCS.filter(site => site.areaId === 'meadow'), RARITY_SHOP_SITE
+]);
+
 export function researchStationObstacles(npc) {
   const yaw = npc.heading;
   const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -49,7 +58,7 @@ export function researchStationObstacles(npc) {
 }
 
 export const RESEARCH_SCENERY_COLLIDERS = Object.freeze([
-  ...RESEARCH_NPCS.flatMap(researchStationObstacles), OUTPOST_OBSERVATORY,
+  ...[...RESEARCH_NPCS, RARITY_SHOP_SITE].flatMap(researchStationObstacles), OUTPOST_OBSERVATORY,
   Object.freeze({ ...RESEARCH_REALM.egg, radius: .83, height: 1.93 })
 ].map(({ x, z, radius, height }) => Object.freeze([x, z, radius, height])));
 
