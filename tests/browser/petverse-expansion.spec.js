@@ -89,11 +89,14 @@ test('Titanium can continue and then stop paid auto-hatching according to the sa
   const index = VARIANTS.findIndex(form => form.id === 'titanium');
   const total = VARIANTS.reduce((sum, form) => sum + form.weight, 0);
   const titaniumDraw = (VARIANTS.slice(0, index).reduce((sum, form) => sum + form.weight, 0) + VARIANTS[index].weight / 2) / total;
-  await page.addInitScript(({ key, progress, titaniumDraw }) => {
+  await page.addInitScript(({ key, preferencesKey, progress, titaniumDraw }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     Math.random = () => titaniumDraw;
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(progress));
-  }, { key: soloKey, progress, titaniumDraw });
+    localStorage.setItem(preferencesKey, JSON.stringify({
+      graphics: { quality: 'low', resolution: .1 }, reveal: { animations: false }
+    }));
+  }, { key: soloKey, preferencesKey, progress, titaniumDraw });
 
   const frame = await openMeadow(page);
   await control(frame, 'Auto hatch Sunmeadow Egg').click();
@@ -175,9 +178,8 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
     else if (x < target - .6) await walk('KeyD', point => -point.x, -target + .3);
   }
 
-  await walk('KeyW', ({ z }) => z, 5.4);
-  await centerOnTrail();
-  await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 8.5);
+  // Approach from the northern trail so the walk avoids the stalls at Wayfarer Market.
+  await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 6);
   await centerOnTrail();
   await walk('KeyW', ({ x, z }) => Math.hypot(x - REBIRTH_ALTAR.x, z - REBIRTH_ALTAR.z), REBIRTH_ALTAR.radius - 0.5);
   await control(frame, 'Journal').click();
