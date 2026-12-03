@@ -163,7 +163,7 @@ function lips(kit, head, skin, width, depth, height = 0) {
   ], { across: 'y', radial: 6 });
 }
 
-function webbedFeet(kit, rig, { width = .27, span = .45, legs = .24, frog = false, disks = false, paddle = false }) {
+function webbedFeet(kit, rig, { width = .27, span = .45, legs = .24, frog = false, disks = false, paddle = false, insetHips = false }) {
   const { body, skin } = rig;
   for (const side of sides) {
     for (const end of [-1, 1]) {
@@ -172,8 +172,9 @@ function webbedFeet(kit, rig, { width = .27, span = .45, legs = .24, frog = fals
       const knee = joint(hip, 'Flexing ankle and elbow', side * (rear && frog ? .245 : .148), -.107, rear ? -.08 : .035);
       const foot = joint(knee, paddle ? 'Flipper wrist' : 'Webbed wrist', side * .07, -.108, rear ? -.05 : .067);
       const heel = side * .024;
+      const haunchRoot = rear && insetHips ? [-side * .13, .135, -.018, .064, .089] : [0, .018, -.022, .052, .067];
       swept(kit, hip, 'Sculpted haunch', skin.shell, [
-        [0, .018, -.022, .052, .067], [side * .061, -.025, .004, rear && frog ? .179 : .105, rear && frog ? .132 : .085],
+        haunchRoot, [side * .061, -.025, .004, rear && frog ? .179 : .105, rear && frog ? .132 : .085],
         [side * (rear && frog ? .235 : .146), -.104, rear ? -.075 : .033, .072, .064]
       ], { across: 'y' });
       swept(kit, knee, 'Tapered shin', skin.shell, [[-.004, .019, -.01, .071, .073],
@@ -208,7 +209,7 @@ function axolotl(kit, host, palette, spec) {
     .scale.set(width, 1, length);
   loft(kit, body, 'Soft underside', skin.under, [[.009, .009, -.55, .285], [.19, .075, -.28, .251],
     [.255, .089, .131, .263], [.17, .073, .49, .305], [.009, .01, .55, .31]]);
-  const head = face(kit, rig, 0, .49, .48, .28 * width, .171, .294, .085, { yaw: .57 });
+  const head = face(kit, rig, 0, .49, .48, .268 * width, .123, .202, .085, { yaw: .57 });
   loft(kit, head, 'Wide smiling newt skull', skin.shell, [[.133, .145, -.27], [.30, .231, -.13], [.414 * width, .243, .08],
     [.356 * width, .176, .292, -.019], [.236 * width, .10, .394, -.051], [.009, .007, .435, -.044]], 16);
   loft(kit, head, 'Rounded lower cheek and throat', skin.under, [[.064, .02, .011, -.155],
@@ -229,7 +230,7 @@ function axolotl(kit, host, palette, spec) {
       rig.waterMotion.push({ node: branch, axis: 'z', phase: blade * .68 + side * .2, amplitude: side * (.09 + .03 * blade), attack: side * .23 });
     }
   }
-  webbedFeet(kit, rig, { width: .29, span: .32, legs: .235 });
+  webbedFeet(kit, rig, { width: .29, span: .32, legs: .235, insetHips: true });
   articulated(kit, rig, body, 'Continuous ribbon tail', skin.shell, [
     [0, .37, -.65, .22, .13], [0, .36, -.88, .19, .145], [.07, .375, -1.16, .13, .172],
     [.12, .41, -1.44, .088, .18 * lobe], [.235, .47, -1.69, .038, .119], [.305, .48, -1.83, .004, .004]
@@ -278,7 +279,7 @@ function taperedLizard(kit, host, palette, spec) {
   const chin = loft(kit, body, 'Countershaded throat and belly', skin.under, [[.06, .029, -.62, .239], [.164, .066, -.3, .236],
     [.176, .078, .06, .251], [.154, .073, .383, .268], [.133, .05, .566, .346], [.05, .019, .683, .39]], 12);
   chin.scale.z = lengthScale;
-  const head = face(kit, rig, 0, .427, .53 * lengthScale, gecko ? .231 : .205, .095, .21, gecko ? .087 : .073, { yaw: .7 });
+  const head = face(kit, rig, 0, .427, .53 * lengthScale, gecko ? .202 : .181, .073, .158, gecko ? .087 : .073, { yaw: .7 });
   loft(kit, head, gecko ? 'Soft gecko brow and muzzle' : 'Wedge-shaped nostril brow', skin.shell,
     [[.072, .058, -.24], [.226, .173, -.055, .005], [.274 * width, .176, .13, -.004],
       [.228 * width, .113, .29, -.035], [.157, .052, .401, -.056], [.009, .009, .424, -.056]], 16);
@@ -293,7 +294,7 @@ function taperedLizard(kit, host, palette, spec) {
       fin(kit, knot, 'Tail crest lobe ' + (index + 1), skin.fin, [0, .064, -.05], [.011, .175 - index * .025, -.257], .073, .018);
     }
   }
-  webbedFeet(kit, rig, { width: .18, span: .39, legs: .23, disks: gecko });
+  webbedFeet(kit, rig, { width: .18, span: .39, legs: .23, disks: gecko, insetHips: true });
   return rig;
 }
 
