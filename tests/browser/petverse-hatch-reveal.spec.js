@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createProgress, EGGS, hatchOdds } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const root = '/#play/petverse-online?start=1';
+const root = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const egg = EGGS.find(item => item.id === 'sunmeadow');

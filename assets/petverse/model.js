@@ -769,6 +769,9 @@ function pickWeighted(records, random) {
   return records.at(-1);
 }
 
+const giantAwakeningCost = Object.freeze({ sunbeams: 800, crystals: 12 });
+const giantAwakeningRequirement = Object.freeze({ level: 6, rebirths: 1 });
+
 const messages = {
   'unknown-egg': 'That egg is unavailable.',
   'egg-locked': 'Level up to unlock this egg.',
@@ -807,6 +810,12 @@ const messages = {
   'fusion-unconfirmed': 'Confirm the companions you want to fuse.',
   'fusion-unavailable': 'Choose three matching available companions of the same species and variant.',
   'fusion-maxed': 'This variant is at the highest fusion tier.',
+  'giant-awakening-unconfirmed': 'Confirm the companion you want to awaken.',
+  'giant-awakening-already': 'This companion is already a Giant.',
+  'giant-awakening-level': `Reach Level ${giantAwakeningRequirement.level} to awaken a Giant.`,
+  'giant-awakening-rebirth': 'Complete one rebirth to awaken a Giant.',
+  'giant-awakening-gold': `Awakening requires ${giantAwakeningCost.sunbeams} Gold.`,
+  'giant-awakening-crystals': `Awakening requires ${giantAwakeningCost.crystals} Crystals.`,
   'farm-area-locked': 'Unlock this field before assigning pets to it.',
   'farm-outside-area': 'Enter an unlocked crystal field before assigning your pets here.',
   'invalid-farm-policy': 'Choose an available targeting priority.',
@@ -1196,6 +1205,36 @@ export function fusionOptions(progress) {
     .map(ids => fusionPlan(progress, ids)).filter(plan => !plan.code);
 }
 
+export function giantAwakeningPlan(progress, petId) {
+  const pet = progress.inventory.find(entry => entry.id === petId);
+  const form = petForm(pet?.variant);
+  const result = pet && form.size !== 'giant' ? (form.material === 'titanium' ? 'giant-titanium' : 'giant') : undefined;
+  const { level, rebirths } = giantAwakeningRequirement;
+  let code;
+  if (!pet) code = 'unknown-pet';
+  else if (!result) code = 'giant-awakening-already';
+  else if (progress.xp < 12 * level * (level - 1)) code = 'giant-awakening-level';
+  else if ((progress.rebirths || 0) < rebirths) code = 'giant-awakening-rebirth';
+  else if (progress.wallet.sunbeams < giantAwakeningCost.sunbeams) code = 'giant-awakening-gold';
+  else if (progress.wallet.crystals < giantAwakeningCost.crystals) code = 'giant-awakening-crystals';
+  return { available: !code, ...(code && { code }), message: code ? messages[code] : 'Ready to awaken.',
+    pet, result, cost: giantAwakeningCost, requirement: giantAwakeningRequirement };
+}
+
+function awakenGiant(progress, action) {
+  if (action.confirm !== true) return failure(progress, 'giant-awakening-unconfirmed');
+  const plan = giantAwakeningPlan(progress, action.petId);
+  if (!plan.available) return failure(progress, plan.code);
+  const { cost, result } = plan;
+  const pet = { ...plan.pet, variant: result };
+  const key = discoveryKey(pet);
+  const wallet = { ...progress.wallet, sunbeams: progress.wallet.sunbeams - cost.sunbeams,
+    crystals: progress.wallet.crystals - cost.crystals };
+  const next = { ...progress, wallet, inventory: progress.inventory.map(entry => entry.id === pet.id ? pet : entry),
+    variantDiscoveries: progress.variantDiscoveries.includes(key) ? progress.variantDiscoveries : [...progress.variantDiscoveries, key] };
+  return { progress: next, event: { type: 'giant-awakened', pet, previousVariant: plan.pet.variant, cost } };
+}
+
 function fuse(progress, action, now) {
   if (action.confirm !== true) return failure(progress, 'fusion-unconfirmed');
   const plan = fusionPlan(progress, action.petIds);
@@ -1314,6 +1353,7 @@ export function applyAction(progress, action, { now = Date.now(), random = Math.
     case 'upgrade': return buyUpgrade(progress, action.id);
     case 'release': return releasePet(progress, action);
     case 'fuse': return fuse(progress, action, timestamp(now));
+    case 'awaken-giant': return awakenGiant(progress, action);
     case 'equip':
     case 'favorite':
     case 'lock': return updatePet(progress, action);

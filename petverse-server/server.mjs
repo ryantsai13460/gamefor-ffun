@@ -138,6 +138,8 @@ function cleanAction(action) {
     case 'fuse':
       return action.confirm === true && Array.isArray(action.petIds) && action.petIds.length === 3 && action.petIds.every(validId)
         ? { type, confirm: true, petIds: action.petIds } : null;
+    case 'awaken-giant':
+      return action.confirm === true && validId(action.petId) ? { type, confirm: true, petId: action.petId } : null;
     case 'protect-pets':
       return Array.isArray(action.petIds) && action.petIds.length > 0 && action.petIds.length <= 64 && action.petIds.every(validId)
         ? { type, petIds: action.petIds } : null;
@@ -434,6 +436,10 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       const event = receipt.type === 'expedition-travel' ? { ...receipt, position: player.position } : receipt;
       send(player, progressMessage(player, event, { type: 'result', requestId, replayed: true }));
       return;
+    }
+    if (command.type === 'awaken-giant' && trading.hasOffered(player, command.petId)) {
+      return send(player, progressMessage(player, { type: 'error', code: 'giant-awakening-offered',
+        message: 'Remove this companion from your trade offer before awakening it.' }, { type: 'result', requestId }));
     }
     if (command.type === 'expedition-travel') return travel(player, requestId, command.areaId, now);
     if (command.type === 'generatorStart' || command.type === 'generatorStop') {

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-3';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-4';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
@@ -24,7 +24,7 @@ function contactShadow() {
   return texture;
 }
 
-export function mountPetStudio(stage, species, { reducedMotion = false, onUnavailable } = {}) {
+export function mountPetStudio(stage, species, { reducedMotion = false, large = false, onUnavailable } = {}) {
   const canvas = stage.querySelector('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -71,7 +71,8 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
   const modelSize = new THREE.Vector3();
   let bounds;
   let attackBounds;
-  let view = { ...defaultView };
+  const startingView = { ...defaultView, zoom: large ? 1.12 : defaultView.zoom };
+  let view = { ...startingView };
 
   function schedule() {
     if (!stopped && frame === undefined) frame = requestAnimationFrame(draw);
@@ -143,7 +144,7 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
     }
     pet = createPet(species, variant, kit, gear);
     if (pet.userData.aura) pet.userData.aura.visible = false;
-    const size = new THREE.Box3().setFromObject(pet);
+    const size = petModelBounds(pet);
     size.getSize(modelSize);
     bounds = size.getBoundingSphere(new THREE.Sphere());
     const reach = Math.max(.8, size.max.z + Math.min(1, stats.attackRange));
@@ -171,7 +172,7 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
   }
 
   function setView(preset) {
-    view = preset === 'reset' ? { ...defaultView } : { ...view, yaw: viewYaw[preset], pitch: .10 };
+    view = preset === 'reset' ? { ...startingView } : { ...view, yaw: viewYaw[preset], pitch: .10 };
     schedule();
   }
 

@@ -27,7 +27,7 @@ test('Auto Hatch caps the final multi-hatch and keeps the same budget through pa
     }
   }, { seed, preferencesKey, soloKey });
 
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const frame = page.frameLocator('iframe[title="Petverse Online"]');
   const limit = frame.getByRole('combobox', { name: 'Auto-hatch session limit' });
   const session = frame.locator('.pv-auto-status');

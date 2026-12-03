@@ -3,7 +3,7 @@ import { biomeAt, EXPEDITION_BIOMES, expeditionDestination } from '../../assets/
 import { applyAction, collectionMetrics, createProgress, EGGS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const gameRoute = '/#play/petverse-online?start=1';
+const gameRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const surface = frame => frame.locator('.pv-world canvas');
 const control = (scope, name) => scope.getByRole('button', { name, exact: true });

@@ -76,40 +76,30 @@ export function renderResearchNpc(ui, { view, speciesById, upgradesById, onActio
   return area;
 }
 
-export function renderVariantIndex(ui, { progress, index, active, onVariant, onResearch, onInspect, onTrack,
-  onClaim, speciesById, giantPets, variantById, variantsFor, odds, achievements, filter, onFilter }) {
+export function renderVariantIndex(ui, { progress, index, onVariant, onResearch, onInspect, onTrack,
+  onClaim, speciesById, variantById, variantsFor, odds, achievements, filter, onFilter }) {
   const { el, section, button, statLine, format, row, select, percent, petPortrait } = ui;
-  const giant = active === 'Giant Index';
-  const area = section(active, giant ? `${format(index.giants.size)} Giant species registered · ${index.exclusive.size}/${giantPets.length} Aetherwatch Giants` :
-    `${index.materialTiers}/${METAL_TRAITS.length} material tiers registered`);
-  area.append(row(button(giant ? 'Giant research' : 'Metallic research', onResearch, { primary: true }),
-    button(giant ? 'Find Dr. Lark' : 'Find Iona', onTrack),
-    button(giant ? 'Metallic Index' : 'Giant Index', onVariant)));
+  const area = section('Metallic Index', `${index.materialTiers}/${METAL_TRAITS.length} material tiers registered`);
+  area.append(row(button('Metallic research', onResearch, { primary: true }),
+    button('Find Iona', onTrack), button('Giant Index', onVariant)));
   const summary = el('div', 'pv-cards pv-research-grid');
-  if (!giant) {
-    for (const trait of METAL_TRAITS) {
-      const card = el('article', 'pv-card pv-research-card');
-      const form = variantById.get(trait.id);
-      card.style.setProperty('--pv-npc-accent', form.color);
-      const current = metalTrait(form, progress.upgrades);
-      const known = index.materials.get(trait.id).size;
-      const standardChance = odds.filter(item => item.material === trait.id).reduce((sum, item) => sum + item.weight, 0) /
-        odds.reduce((sum, item) => sum + item.weight, 0);
-      card.append(el('h3', '', trait.name), statLine(`${format(known)} registered · ${percent.format(standardChance)} hatch chance`),
-        el('p', 'pv-summary', `${trait.trait} · ${traitDescription(current)}`),
-        button('View registered', () => onFilter(trait.id), { label: 'View registered ' + trait.name, pressed: filter === trait.id }));
-      summary.append(card);
-    }
-  } else {
-    const strength = .36 + (progress.upgrades.giantResonance || 0) * .14;
-    area.append(statLine(`Resonance · +${percent.format(strength)} damage on every fourth landed crystal hit.`),
-      el('p', 'pv-summary', 'Hatch an exclusive Giant at Aetherwatch Outpost from Level 10 and 3 rebirths.'));
+  for (const trait of METAL_TRAITS) {
+    const card = el('article', 'pv-card pv-research-card');
+    const form = variantById.get(trait.id);
+    card.style.setProperty('--pv-npc-accent', form.color);
+    const current = metalTrait(form, progress.upgrades);
+    const known = index.materials.get(trait.id).size;
+    const standardChance = odds.filter(item => item.material === trait.id).reduce((sum, item) => sum + item.weight, 0) /
+      odds.reduce((sum, item) => sum + item.weight, 0);
+    card.append(el('h3', '', trait.name), statLine(`${format(known)} registered · ${percent.format(standardChance)} hatch chance`),
+      el('p', 'pv-summary', `${trait.trait} · ${traitDescription(current)}`),
+      button('View registered', () => onFilter(trait.id), { label: 'View registered ' + trait.name, pressed: filter === trait.id }));
+    summary.append(card);
   }
   area.append(summary);
-  const choices = giant ? [['exclusive', 'Aetherwatch exclusives'], ['giant', 'All registered Giants']] :
-    METAL_TRAITS.map(trait => [trait.id, trait.name]);
+  const choices = METAL_TRAITS.map(trait => [trait.id, trait.name]);
   area.append(select('Index entries', filter, choices, onFilter));
-  const species = filter === 'exclusive' ? giantPets : [...(giant ? index.giants : index.materials.get(filter) || [])]
+  const species = [...(index.materials.get(filter) || [])]
     .map(id => speciesById.get(id)).filter(Boolean).sort((first, second) => first.name.localeCompare(second.name));
   if (!species.length) area.append(el('p', 'pv-summary', 'No discoveries in this tier yet.'));
   const list = el('div', 'pv-cards pv-research-grid');
@@ -122,12 +112,11 @@ export function renderVariantIndex(ui, { progress, index, active, onVariant, onR
     const first = page * pageSize;
     list.replaceChildren();
     for (const pet of species.slice(first, first + pageSize)) {
-      const variants = variantsFor(pet.id).filter(form => giant ? form.size === 'giant' : form.material === filter);
-      const appearance = variants[0]?.id || 'giant';
+      const variants = variantsFor(pet.id).filter(form => form.material === filter);
       const card = el('article', 'pv-card pv-research-card');
       const head = el('div', 'pv-card-head');
-      head.append(petPortrait(pet, appearance, Boolean(variants.length)), el('h3', '', variants.length ? pet.name : 'Undiscovered Giant'));
-      card.append(head, el('p', 'pv-summary', variants.length ? variants.map(variant => variant.name).join(' · ') : 'Giant Resonance Egg'));
+      head.append(petPortrait(pet, variants[0]?.id || filter), el('h3', '', pet.name));
+      card.append(head, el('p', 'pv-summary', variants.map(variant => variant.name).join(' · ')));
       if (variants.length) card.append(button('Inspect', () => onInspect(pet, variants.map(form => form.id)), { label: 'Inspect ' + pet.name }));
       list.append(card);
     }

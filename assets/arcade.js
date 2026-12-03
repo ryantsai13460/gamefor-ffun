@@ -1,6 +1,7 @@
 import { createSearchFullscreen } from './search-fullscreen.js';
 
 const assetVersion = new URL(import.meta.url).search;
+const petverseId = 'petverse-online';
 const [{ games }, { createLibrary, defaultProfileName, discoverySearchHistoryKey, gameAvailability, normalize, platformerCollections,
   queryLibrary, restorePreferences, themeOptions, validateProfileName },
   { gatewayConnected, renderGatewaySettings, searchGateway, searchGatewayPage },
@@ -259,6 +260,10 @@ function gameStartPath(game) {
   return `${gamePath(game)}?start=1`;
 }
 
+function petversePage() {
+  return new URL('./petverse/index.html', import.meta.url);
+}
+
 function isFavorite(id) {
   return prefs.favorites.includes(id);
 }
@@ -414,6 +419,8 @@ function homeDestinations() {
     (description ? primary : secondary).append(item);
   }
   const services = element('div', 'interaction-row home-service-links');
+  const petverse = library.byId.get(petverseId);
+  if (petverse) services.append(link(petverse.title, gamePath(petverse), 'button primary', 'gamepad'));
   services.append(link('Instagram', '#instagram', 'button', 'camera'), link('Discord', '#community?view=discord', 'button', 'chat'),
     link('Amazon picks', '#shopping?retailer=amazon', 'button', 'bag'));
   nav.append(header, primary, secondary, services);
@@ -1828,6 +1835,7 @@ function renderGame(target, id, startFromLink) {
   header.append(artwork(game), headingCopy);
   target.append(header);
   const controls = element('div', 'player-actions interaction-row');
+  if (game.id === petverseId) controls.append(link('Open Petverse full screen', gamePath(game), 'button primary', 'fullscreen'));
   controls.append(favoriteButton(game, false),
     link('Find wiki and videos', hashFor('web-search', { q: game.title }), 'button', 'search'),
     link('Customize background', '#settings?panel=background', 'button'));
@@ -1895,9 +1903,11 @@ function renderGame(target, id, startFromLink) {
     return () => scope.abort();
   }
 
-  const playAddress = new URL(location.href);
-  playAddress.search = '';
-  playAddress.hash = gameStartPath(game);
+  const playAddress = game.id === petverseId ? petversePage() : new URL(location.href);
+  if (game.id !== petverseId) {
+    playAddress.search = '';
+    playAddress.hash = gameStartPath(game);
+  }
   const shareField = element('input', 'field player-link-field');
   shareField.type = 'url';
   shareField.readOnly = true;
@@ -1989,7 +1999,7 @@ function renderGame(target, id, startFromLink) {
     }
 
     const frame = element('iframe');
-    if (game.id === 'petverse-online') frame.className = 'petverse-player';
+    if (game.id === petverseId) frame.className = 'petverse-player';
     frame.title = game.title;
     frame.allow = `fullscreen; autoplay; ${gamepadPermission(game)}`;
     frame.allowFullscreen = true;
@@ -2039,7 +2049,7 @@ function renderGame(target, id, startFromLink) {
       if (token === revision) showFrameError('The player failed to load.');
     }, { once: true });
     if (record && !game.local) launch(game);
-    frame.src = localFile ? `./${localFile}${game.id === 'petverse-online' ? assetVersion : ''}` : embedUrl;
+    frame.src = localFile ? `./${localFile}${game.id === petverseId ? assetVersion : ''}` : embedUrl;
     stage.append(frame);
     if (embedUrl) {
       embedHelp.hidden = false;
@@ -2094,6 +2104,16 @@ function updateGlobalSearchHint() {
 
 async function renderRoute(focus = true) {
   const route = readRoute();
+  if (route.name === 'play' && route.params.get('view') !== 'embedded') {
+    const game = resolveGame(route.id);
+    if (game?.id === petverseId) {
+      launch(game);
+      const destination = petversePage();
+      destination.search = assetVersion;
+      location.replace(destination.href);
+      return;
+    }
+  }
   const token = ++version;
   if (confirmDialog.open) confirmDialog.close('cancel');
   if (current?.name === 'browse' && browserModule) browserModule.suspendBrowser?.(currentTarget);

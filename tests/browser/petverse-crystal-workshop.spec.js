@@ -3,7 +3,7 @@ import { GENERATOR_SITE, generatorEggCost, generatorStats } from '../../assets/p
 import { EGGS, createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const gameRoute = '/#play/petverse-online?start=1';
+const gameRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const canvas = frame => frame.locator('.pv-world canvas');
 const control = (frame, name) => frame.getByRole('button', { name, exact: true });

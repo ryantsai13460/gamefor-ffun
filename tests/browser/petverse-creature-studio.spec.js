@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createProgress, petCombatStats } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const route = '/#play/petverse-online?start=1';
+const route = '/#play/petverse-online?start=1&view=embedded';
 const open = (scope, label) => scope.getByRole('button', { name: label, exact: true });
 
 test.use({ launchOptions: {

@@ -168,6 +168,27 @@ export function disposeModelInstances(root) {
   });
 }
 
+export function petModelBounds(root, target = new THREE.Box3()) {
+  const local = new THREE.Box3();
+  target.makeEmpty();
+  root.updateWorldMatrix(true, false);
+  // Skinned meshes refresh their inverse bind transform in updateMatrixWorld.
+  // Without this update, the bounds apply changes in pet scale a second time.
+  root.updateMatrixWorld(true);
+  root.traverseVisible(node => {
+    if (!node.isMesh) return;
+    if (node.isSkinnedMesh || node.isInstancedMesh) {
+      node.computeBoundingBox();
+      local.copy(node.boundingBox);
+    } else {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      local.copy(node.geometry.boundingBox);
+    }
+    target.union(local.applyMatrix4(node.matrixWorld));
+  });
+  return target;
+}
+
 const sides = [-1, 1];
 
 function expressiveEyes(host, kit, hue, spread, height, front, size, tall = 1.22) {

@@ -7,7 +7,7 @@ test.use({ launchOptions: { executablePath: process.env.ARCADE_CHROMIUM || undef
 
 const action = (game, name) => game.getByRole('button', { name, exact: true });
 const embedded = page => page.frameLocator('iframe[title="Petverse Online"]');
-const launch = '/#play/petverse-online?start=1';
+const launch = '/#play/petverse-online?start=1&view=embedded';
 
 test('new solo explorers can visit the 3D lab, inspect and befriend exactly one starter', async ({ page }) => {
   test.setTimeout(105_000);

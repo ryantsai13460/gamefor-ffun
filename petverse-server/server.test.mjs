@@ -218,6 +218,70 @@ test('authorizes armory crafting, shares fitted gear, and spends one Crystal Buf
   assert.equal(resumed.progressDelta.crystalBuffs.used['crystal-power'], 1);
 });
 
+test('awakens one owned pet in private play, keeps offers stable, and records one payment', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-giant-awakening-'));
+  const dbPath = join(directory, 'game.sqlite');
+  const seed = openStore(dbPath, 10);
+  const account = seed.create();
+  const saved = account.progress;
+  saved.inventory.push({ ...saved.inventory[0], id: 'pet-2', nickname: 'Sprig' });
+  saved.nextPetId = 3;
+  saved.wallet = { sunbeams: 1000, crystals: 20, ascension: 0 };
+  saved.xp = 360;
+  saved.rebirths = 1;
+  saved.farming.enabled = false;
+  saved.armory.unlocked.push('trail-scarf');
+  saved.armory.loadouts['pet-2'] = { chest: 'trail-scarf' };
+  seed.record(account, saved, 'giant-room-fixture', { type: 'test-fixture' });
+  seed.close();
+
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = await server.listen();
+  const host = await connect(origin, { token: account.token });
+  const first = await host.receive(type('welcome'));
+  const guest = await connect(origin, { mode: 'join', code: first.room.code });
+  const second = await guest.receive(type('welcome'));
+  const target = { type: 'awaken-giant', petId: 'pet-2', confirm: true };
+  assert.equal((await host.action('giant-unconfirmed', { ...target, confirm: false }, 'error')).code, 'invalid_action');
+  assert.equal((await guest.action('giant-foreign-pet', target)).event.code, 'unknown-pet');
+  await host.trade('giant-invite', 'invite', { peerId: second.self.id });
+  const tradeId = (await host.receive(type('trade'))).trade.id;
+  await guest.trade('giant-accept', 'accept', { tradeId });
+  await host.trade('giant-offer', 'offer', { tradeId, petIds: ['pet-2'] });
+  const blocked = await host.action('giant-held-offer', target);
+  assert.equal(blocked.event.code, 'giant-awakening-offered');
+  assert.equal(blocked.progress.wallet.sunbeams, 1000);
+  await host.trade('giant-withdraw', 'offer', { tradeId, petIds: [] });
+
+  const awakened = await host.action('giant-payment', { ...target, cost: { sunbeams: 0, crystals: 0 }, variant: 'giant-titanium' });
+  assert.equal(awakened.event.type, 'giant-awakened');
+  assert.equal(awakened.event.pet.id, target.petId);
+  assert.equal(awakened.event.pet.variant, 'giant');
+  assert.equal(awakened.event.pet.nickname, 'Sprig');
+  assert.equal(awakened.progress.armory.loadouts['pet-2'].chest, 'trail-scarf');
+  assert.deepEqual(awakened.progress.wallet, { sunbeams: 200, crystals: 8, ascension: 0 });
+  await host.action('giant-display', { type: 'unequip-all' });
+  await host.action('giant-equip', { type: 'equip', petId: 'pet-2' });
+  const visible = await guest.receive(message => message.type === 'peers' &&
+    message.peers.some(peer => peer.id === first.self.id && peer.pet?.variant === 'giant'));
+  assert.equal(visible.peers.find(peer => peer.id === first.self.id).pet.gear[0], 'trail-scarf');
+
+  await guest.close();
+  await host.close();
+  const resumed = await connect(origin, { token: account.token });
+  const profile = (await resumed.receive(type('welcome'))).progress;
+  assert.deepEqual(profile.wallet, awakened.progress.wallet);
+  assert.ok(profile.variantDiscoveries.includes('twigpup:giant'));
+  assert.equal(profile.inventory[1].nickname, 'Sprig');
+  assert.deepEqual(profile.armory.loadouts, awakened.progress.armory.loadouts);
+  const repeat = await resumed.action('giant-payment', target);
+  assert.equal(repeat.replayed, true);
+  assert.deepEqual(repeat.progress.wallet, awakened.progress.wallet);
+  assert.equal((await resumed.action('giant-second-payment', target)).event.code, 'giant-awakening-already');
+  await resumed.close();
+});
+
 test('loads a completed bestiary, streams compact progress, and hatches and trades new species', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-bestiary-'));
   const dbPath = join(directory, 'profiles.sqlite');

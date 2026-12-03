@@ -43,7 +43,7 @@ test('the research directory, an in-world quest, and an in-world purchase work a
         return world;
       }` });
   });
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const menus = game.getByRole('navigation', { name: 'Petverse menus' });
   await expect(worldCanvas(game)).toBeVisible({ timeout: 35_000 });

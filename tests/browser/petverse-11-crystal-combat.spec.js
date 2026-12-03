@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createProgress, petCombatStats } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const route = '/#play/petverse-online?start=1';
+const route = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const canvas = game => game.locator('.pv-world canvas');
 const button = (game, name) => game.getByRole('button', { name, exact: true });

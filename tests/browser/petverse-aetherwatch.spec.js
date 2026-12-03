@@ -74,7 +74,7 @@ test('the Atlas portal leads to Aetherwatch, its merchant and the paid Giant nur
     expect(Math.abs(reached[axis] - target), JSON.stringify(reached)).toBeLessThan(.45);
   };
 
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   await expect(canvas).toBeVisible({ timeout: 35_000 });
   await button(game, 'Play Solo').click();
   await enter(outpost);

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const route = '/#play/petverse-online?start=1';
+const route = '/#play/petverse-online?start=1&view=embedded';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const menu = (game, name) => button(game.getByRole('navigation', { name: 'Petverse menus' }), name);
 const canvas = game => game.locator('.pv-world canvas');

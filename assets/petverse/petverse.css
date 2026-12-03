@@ -51,6 +51,29 @@
 
 .petverse :where(h1, h2, h3, h4, p, ul, ol, dl, dd, fieldset) { margin: 0; }
 
+.pv-document.pv-standalone { min-height: 0; }
+
+.pv-standalone .petverse {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.pv-return-to-arcade { flex: 0 0 auto; text-decoration: none; }
+
+.pv-document > .pv-return-to-arcade {
+  position: fixed;
+  z-index: 5;
+  inset: 10px auto auto 10px;
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #265b44;
+  color: #fffdf6;
+}
+
+.pv-standalone:has(> .pv-return-to-arcade) .pv-intro { margin-top: 54px; }
+
 .petverse :where(button, input, select) { font: inherit; }
 
 .petverse button:not(:disabled) { cursor: pointer; }
@@ -87,6 +110,49 @@
 .pv-npc-profile > h3 { margin-block-start: 10px; }
 .pv-research-card h4 { font-size: .94rem; }
 .pv-world [data-giant-pulse] { color: #f0daff !important; }
+
+.petverse[data-journal-view="giant index"] .pv-panel {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding: clamp(10px, 2vw, 20px);
+  background: #f4f5ef;
+}
+.pv-giant-index-intro h2 { font-size: clamp(1.5rem, 3vw, 2.25rem); }
+.pv-giant-index .pv-controls { align-items: end; }
+.pv-giant-index .pv-field { flex: 1 1 165px; }
+.pv-giant-index-count { min-height: 1.5em; }
+.pv-giant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
+  gap: 9px;
+}
+.pv-giant-card {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #afbeb7;
+  border-radius: 9px;
+  background: #fffefa;
+  color: #17362e;
+  text-align: start;
+}
+.pv-giant-card:hover { border-color: #395c4d; background: #e9f2e8; }
+.pv-giant-card[data-registered="true"] { border-color: #558568; }
+.pv-giant-card-stage {
+  min-width: 0;
+  height: clamp(92px, 15vw, 144px);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 48%, #c3ded2, #8da9a1);
+  border-bottom: 3px solid var(--pv-giant-rarity);
+}
+.pv-giant-card-stage > .pv-pet-symbol { width: min(100%, 142px); height: 100%; background: none; box-shadow: none; border: 0; }
+.pv-giant-card-copy { min-width: 0; display: grid; gap: 3px; padding: 7px 8px; overflow-wrap: anywhere; }
+.pv-giant-card-copy small { color: #426253; }
+@container petverse (max-width: 440px) {
+  .pv-giant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .pv-header {
   display: flex;

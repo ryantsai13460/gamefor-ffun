@@ -1,13 +1,13 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
-  collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-3';
+  collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, giantAwakeningPlan, hatchOdds, hatchPlan, magnetStats,
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-4';
 import { createOnlineClient } from './online.js?v=20261203-3';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, writeStorage } from './preferences.js?v=20261203-2';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
 import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-2';
 import { createSound } from './sound.js?v=20261202-7';
-import { createPetPreviews } from './pet-preview.js?v=20261203-3';
+import { createPetPreviews } from './pet-preview.js?v=20261203-4';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
 import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261203-2';
@@ -32,9 +32,10 @@ import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuc
   restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
 import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
 import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261203-3';
-import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261203-3';
+import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261203-4';
 import { discoveryIndex, giantPulse, metalTrait, traitDescription, variantResearchLock, variantResearchPreview } from './variant-research.js?v=20261203-3';
 import { GIANT_PETS } from './giant-pets.js?v=20261203-3';
+import { renderGiantIndex } from './giant-index.js?v=20261203-4';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -85,7 +86,7 @@ let researchWaypoint = null;
 let selectedNpc = '';
 let nextResearchRefresh = null;
 let metalIndexTier = 'chrome';
-let giantIndexFilter = 'exclusive';
+const giantIndexState = { filter: 'all', query: '', page: 0 };
 let inventoryTraitFilter = '';
 
 let prefs = readPreferences();
@@ -250,6 +251,7 @@ const level = el('span', 'pv-level');
 const fullscreen = button('Fullscreen', toggleFullscreen, { className: 'pv-button pv-fullscreen' });
 const headerActions = el('div', 'pv-header-actions');
 headerActions.append(button('Atlas', openAtlas, { label: 'Open Dimension Atlas' }),
+  button('Giants', () => openJournal('Giant Index'), { label: 'Open Giant Index' }),
   button('Ranks', () => openJournal('Leaderboards'), { label: 'Open Leaderboards' }), fullscreen);
 header.append(brand, wallet, level, headerActions);
 
@@ -481,7 +483,8 @@ function updateWorld(farmingEvents) {
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
     overlayOpen: Boolean(screen || restartStage || restartDialog?.open || storyDialog?.open || landmarkDialog?.open || petStudioDialog?.open ||
       openingDialog?.open || hatchDialog?.open || labDialog?.open),
-    renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
+    renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open ||
+      screen === 'Journal' && journalView === 'Giant Index'),
     magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
       tier: generator.tier, rate: generator.speed, animate: prefs.workshop.crankAnimations } });
@@ -499,7 +502,7 @@ function refreshPanel({ resetScroll = false } = {}) {
   root.dataset.menuOpen = String(Boolean(screen));
   root.dataset.screen = screen?.toLowerCase() || '';
   root.dataset.journalView = screen === 'Journal' ? journalView.toLowerCase() : '';
-  play.inert = screen === 'Atlas';
+  play.inert = screen === 'Atlas' || screen === 'Journal' && journalView === 'Giant Index';
   panel.hidden = !screen;
   menuClose.hidden = !screen;
   for (const [index, node] of navControls.entries()) node.setAttribute('aria-pressed', String(navNames[index] === screen));
@@ -776,7 +779,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-3');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-4');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -840,6 +843,10 @@ function reportAction(event, action, { quiet, automatic }) {
     if (prefs.reveal.animations && !prefs.graphics.reducedMotion) world?.showBurst({ kind: 'hatch', variant: event.pet.variant });
     sound.play('fusion');
     showFeedback('Fused ' + describePet(event.pet) + (event.researchCrystals ? ` · +${event.researchCrystals} Crystal` : ''), { pet: event.pet });
+  } else if (event.type === 'giant-awakened') {
+    if (!prefs.graphics.reducedMotion) world?.showBurst({ kind: 'hatch', variant: event.pet.variant });
+    sound.play('rare');
+    showFeedback(speciesById.get(event.pet.speciesId).name + ' awakened as ' + variantById.get(event.pet.variant).name + '.', { pet: event.pet });
   } else if (event.type === 'expedition-travel') {
     arriveAtExpedition(event.areaId, event.position);
   } else if (event.type === 'landmark-surveyed') {
@@ -1423,6 +1430,7 @@ const journalSpecies = PETS.map(species => {
   return { species, egg, habitat, rarity, family, festival, search };
 });
 const journalSpeciesById = new Map(journalSpecies.map(entry => [entry.species.id, entry]));
+const giantCatalog = [...journalSpecies].sort((first, second) => first.species.name.localeCompare(second.species.name, 'en'));
 let filterRarity = '';
 let filterDiscovery = '';
 let collectionOrder = 'catalog';
@@ -1437,9 +1445,10 @@ function rarityBadge(card, species) {
   return el('span', 'pv-rarity-badge', rarity.label);
 }
 
-function inspectPet(species, variants, initialVariant, ownedPet = null, previewItem = null) {
+function inspectPet(species, variants, initialVariant, ownedPet = null, previewItem = null, { giantIndex = false, awakeningPet } = {}) {
   if (petStudioDialog?.open) return;
   const dialog = el('dialog', 'pv-dialog pv-pet-studio');
+  if (giantIndex) dialog.classList.add('pv-giant-studio');
   petStudioDialog = dialog;
   const trigger = document.activeElement;
   const title = el('h2', '', species.name);
@@ -1498,6 +1507,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
 
   const sidebar = el('div', 'pv-studio-spec');
   const dimensions = el('dl', 'pv-studio-stats');
+  const registration = el('p', 'pv-studio-source');
   let variant = initialVariant;
   let preview = previewItem;
   let comparisonId = '';
@@ -1506,12 +1516,14 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   const gearStatus = el('p', 'pv-summary');
   gearStatus.setAttribute('role', 'status');
   const wardrobe = el('div', 'pv-studio-wardrobe');
-  if (variants.length > 1) sidebar.append(select('Discovered appearance', variant,
+  if (variants.length > 1) sidebar.append(select(giantIndex ? 'Giant appearance' : 'Discovered appearance', variant,
     variants.map(item => [item, variantById.get(item).name]), value => { variant = value; setAppearance(); }));
+  if (giantIndex) sidebar.append(registration);
   sidebar.append(el('h3', '', ownedPet ? 'Your companion' : 'Species details'), dimensions);
   if (species.description) sidebar.append(el('p', 'pv-studio-source', species.description));
   if (entry.egg) sidebar.append(el('p', 'pv-studio-source', 'Hatches from ' + entry.egg.name));
   if (entry.festival) sidebar.append(el('p', 'pv-studio-source', `Collection · ${entry.festival.label}`));
+  if (awakeningPet) sidebar.append(button('Giant awakening', () => confirmGiantAwakening(awakeningPet.id, () => dialog.close()), { primary: true }));
 
   if (ownedPet) {
     const nameField = el('label', 'pv-field');
@@ -1570,6 +1582,8 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
     if (preview) gear = [...gear.filter(item => item.slot !== preview.slot), preview];
     const scale = studio?.setVariant(variant, stats, gear);
     title.textContent = selected?.nickname || species.name;
+    if (giantIndex) registration.textContent = progress.variantDiscoveries.includes(`${species.id}:${variant}`) ?
+      'Registered in your Giant Index' : 'Preview · This form is still unregistered';
     dimensions.replaceChildren();
     metric(dimensions, 'Variant', variantById.get(variant).name);
     const season = formatSeasonOrigin(specimen?.seasonOrigin);
@@ -1616,7 +1630,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
     studio?.dispose();
     if (petStudioDialog === dialog) petStudioDialog = undefined;
     dialog.remove();
-    world?.update({ renderSuspended: false });
+    updateWorld();
     if (!trigger?.isConnected) {
       const key = trigger?.dataset.focusKey;
       [...panel.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === key)?.focus({ preventScroll: true });
@@ -1628,10 +1642,10 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   world?.update({ renderSuspended: true });
   setAppearance();
   refreshWardrobe();
-  void import('./pet-studio.js?v=20261203-3').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261203-4').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
-    studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
+    studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, large: giantIndex, onUnavailable: unavailable });
     setAppearance();
     loading.hidden = true;
     for (const item of [...viewButtons.children, ...motionButtons.values(), ...lightingButtons.values()]) item.disabled = false;
@@ -1662,6 +1676,8 @@ function petEntry(pet, manage = false, bulkSelection = null) {
     const name = describePet(pet);
     card.append(row(button('Inspect', () => inspectPet(species, [pet.variant], pet.variant, pet),
       { label: 'Inspect ' + name, key: 'inspect-' + pet.id }),
+    ...(petForm(pet.variant).size !== 'giant' ? [button('Make Giant', () => confirmGiantAwakening(pet.id),
+      { label: 'Make ' + name + ' Giant', key: 'awaken-' + pet.id })] : []),
     ...(equipped && worldReady ? [button('Greet', () => {
       if (world?.greetPet?.(pet.id)) closeMenu();
       else showFeedback(name + ' is out of greeting range. Get closer and try again.');
@@ -2354,21 +2370,18 @@ function renderJournal() {
   }
   else if (journalView === 'Rebirth Cave') renderRebirth();
   else if (journalView === 'Leaderboards') renderRanks(scores);
-  else if (journalView === 'Giant Index' || journalView === 'Metallic Index') {
-    const giant = journalView === 'Giant Index';
-    const filter = giant ? giantIndexFilter : metalIndexTier;
+  else if (journalView === 'Giant Index') renderCompleteGiantIndex();
+  else if (journalView === 'Metallic Index') {
     const known = new Set(progress.variantDiscoveries);
-    const npcId = giant ? 'giant-pet-researcher' : 'metallic-specialist';
     panel.append(...renderVariantIndex(researchUi, {
-      progress, index: discoveryIndex(progress, speciesById), active: journalView, filter, speciesById, variantById,
-      giantPets: GIANT_PETS, variantsFor: id => VARIANTS.filter(form => known.has(id + ':' + form.id)),
+      progress, index: discoveryIndex(progress, speciesById), filter: metalIndexTier, speciesById, variantById,
+      variantsFor: id => VARIANTS.filter(form => known.has(id + ':' + form.id)),
       odds: hatchOdds(progress, EGGS[0].id).variants,
-      achievements: achievementStatus(progress).filter(item => (giant ? ['giant-index-five', 'giant-resonance-complete'] : ['metal-index-complete']).includes(item.id)),
-      onResearch: () => openResearch(giant ? 'Giant' : 'Metallic'), onTrack: () => openResearchNpc(npcId),
-      onVariant: () => openJournal(giant ? 'Metallic Index' : 'Giant Index'), onClaim: achievementId => void act({ type: 'claim', achievementId }),
+      achievements: achievementStatus(progress).filter(item => item.id === 'metal-index-complete'),
+      onResearch: () => openResearch('Metallic'), onTrack: () => openResearchNpc('metallic-specialist'),
+      onVariant: () => openJournal('Giant Index'), onClaim: achievementId => void act({ type: 'claim', achievementId }),
       onFilter(value) {
-        if (giant) giantIndexFilter = value;
-        else metalIndexTier = value;
+        metalIndexTier = value;
         refreshPanel();
       },
       onInspect(pet, variants) {
@@ -2395,6 +2408,42 @@ function renderJournal() {
     }));
   }
   else renderMilestones(scores);
+}
+
+function renderCompleteGiantIndex() {
+  const known = new Set(progress.variantDiscoveries);
+  const index = discoveryIndex(progress, speciesById);
+  const giants = new Map();
+  const awakenable = new Map();
+  for (const pet of progress.inventory) {
+    const group = petForm(pet.variant).size === 'giant' ? giants : awakenable;
+    if (!group.has(pet.speciesId)) group.set(pet.speciesId, pet);
+  }
+  const rewardEntries = achievementStatus(progress).filter(item => ['giant-index-five', 'giant-resonance-complete'].includes(item.id));
+  const intro = section('Giant Index', `${format(index.giants.size)} of ${format(PETS.length)} Giant species registered · ${index.exclusive.size}/${GIANT_PETS.length} Aetherwatch exclusives`);
+  intro.classList.add('pv-giant-index-intro');
+  intro.append(el('p', 'pv-summary', 'Choose any pet to see its Giant form in 3D. You can awaken an owned pet from your inventory.'),
+    row(button('Giant research', () => openResearch('Giant'), { primary: true }),
+      button('Find Dr. Lark', () => openResearchNpc('giant-pet-researcher')),
+      button('Metallic Index', () => openJournal('Metallic Index'), { label: 'Switch to Metallic Index' })),
+    statLine(`Resonance · +${percent.format(giantPulse(petForm('giant'), progress.upgrades))} damage on every fourth landed crystal hit.`));
+  const grid = renderGiantIndex(researchUi, {
+    catalog: giantCatalog, registered: index.giants, owned: giants, state: giantIndexState,
+    onPreview(pet) {
+      const owned = giants.get(pet.id);
+      const variants = ['giant', ...(known.has(`${pet.id}:giant-titanium`) ? ['giant-titanium'] : [])];
+      inspectPet(pet, variants, owned?.variant || 'giant', owned, null, { giantIndex: true, awakeningPet: awakenable.get(pet.id) });
+    }
+  });
+  const rewards = el('div', 'pv-cards');
+  for (const item of rewardEntries) {
+    const card = el('article', 'pv-card');
+    card.append(el('h3', '', item.name), statLine(`${item.current}/${item.target} · ${item.reward} Ascension`),
+      button(item.isClaimed ? 'Claimed' : 'Claim reward', () => void act({ type: 'claim', achievementId: item.id }),
+        { label: 'Claim ' + item.name, disabled: !item.isReady }));
+    rewards.append(card);
+  }
+  panel.append(intro, grid, disclosure('giant-index-rewards', 'Collection rewards', rewards));
 }
 
 function renderMilestones(scores) {
@@ -2695,7 +2744,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-3');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-4');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2748,7 +2797,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-3');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-4');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -2945,6 +2994,37 @@ function confirmRelease(pet) {
       void act({ type: 'release', petId: pet.id, confirm: true });
     }, { primary: true })));
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  root.append(dialog);
+  dialog.showModal();
+}
+
+function confirmGiantAwakening(petId, onSuccess = () => {}) {
+  if (root.querySelector('.pv-giant-awakening[open]')) return;
+  const plan = giantAwakeningPlan(progress, petId);
+  if (!plan.pet || !plan.result) return;
+  const species = speciesById.get(plan.pet.speciesId);
+  const dialog = el('dialog', 'pv-dialog pv-giant-awakening');
+  const title = el('h2', '', 'Awaken ' + describePet(plan.pet));
+  title.id = 'pv-giant-awakening-title';
+  dialog.setAttribute('aria-labelledby', title.id);
+  const cost = Object.entries(plan.cost).map(([currency, amount]) => `${format(amount)} ${currencyNames[currency]}`).join(' and ');
+  const note = el('p', 'pv-summary', plan.message);
+  note.setAttribute('role', 'status');
+  const confirm = button('Confirm awakening', async () => {
+    confirm.disabled = true;
+    const event = await act({ type: 'awaken-giant', petId, confirm: true });
+    if (event?.type === 'giant-awakened') {
+      dialog.close();
+      onSuccess();
+    } else {
+      confirm.disabled = false;
+      note.textContent = event?.message || 'Wait for the current action to finish and try again.';
+    }
+  }, { primary: true, disabled: !plan.available });
+  dialog.append(title, el('p', 'pv-summary', `${variantById.get(plan.pet.variant).name} → ${variantById.get(plan.result).name}`),
+    el('p', 'pv-summary', `${species.name} keeps its name, fitted gear and protection. Its current form remains in your collection record.`),
+    statLine(`Cost · ${cost}`), note, row(button('Cancel', () => dialog.close()), confirm));
+  dialog.addEventListener('close', () => { dialog.remove(); updateWorld(); }, { once: true });
   root.append(dialog);
   dialog.showModal();
 }
@@ -3445,7 +3525,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261203-3');
+    const { mountWorld } = await import('./world.js?v=20261203-4');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -3594,6 +3674,13 @@ window.addEventListener('pagehide', event => {
 if (!prefs.workshop.keepAssigned && farmSettings(solo).area) {
   commit(applyAction(solo, { type: 'farm-settings', settings: { area: null } }).progress);
 }
+if (!restartStage && location.hash === '#giant-index') {
+  screen = 'Journal';
+  journalView = 'Giant Index';
+}
+window.addEventListener('hashchange', () => {
+  if (!restartStage && location.hash === '#giant-index') openJournal('Giant Index');
+}, { signal });
 updateHeader();
 refreshPanel();
 void startWorld();

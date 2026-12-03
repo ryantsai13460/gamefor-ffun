@@ -5,7 +5,7 @@ import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_
 import { createExpeditionTerrain } from './expedition-art.js?v=20261203-3';
 import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261203-3';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
-import { REBIRTH_ALTAR } from './model.js?v=20261203-3';
+import { REBIRTH_ALTAR } from './model.js?v=20261203-4';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
 import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-3';
 import { createWinterScenery } from './winter-art.js?v=20261202-7';

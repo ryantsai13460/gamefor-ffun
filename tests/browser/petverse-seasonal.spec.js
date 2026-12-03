@@ -21,7 +21,7 @@ test('the festival museum rolls into a new UTC month and rewards a saved archive
       reveal: { animations: false }, audio: { enableAmbient: false, enableMusic: false }
     }));
   }, { save, preferencesKey, soloKey });
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const button = (name, scope = game) => scope.getByRole('button', { name, exact: true });
   const nav = game.getByRole('navigation', { name: 'Petverse menus' });
