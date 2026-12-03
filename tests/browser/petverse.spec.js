@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createProgress } from '../../assets/petverse/model.js';
 
-const gameRoute = '/#play/petverse-online?start=1';
+const gameRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const canvas = frame => frame.locator('canvas[aria-label="Petverse 3D Meadow"]');
 

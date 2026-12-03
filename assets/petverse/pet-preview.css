@@ -38,6 +38,25 @@
 
 .pv-pet-studio[open] { display: flex; flex-direction: column; }
 
+.pv-pet-studio.pv-giant-studio { width: min(82rem, calc(100% - 18px)); }
+.pv-giant-studio .pv-studio-layout { grid-template-columns: minmax(0, 1fr) minmax(11rem, 24%); }
+.pv-giant-studio .pv-studio-stage {
+  height: clamp(330px, 65dvh, 780px);
+  border-color: #5b6b88;
+  background: radial-gradient(ellipse at 38% 31%, #6a879e 0%, #3b5066 43%, #172a39 85%);
+}
+.pv-giant-studio .pv-studio-stage[data-lighting="neutral"] {
+  background: radial-gradient(ellipse at 47% 35%, #9b9f90, #475962 85%);
+}
+.pv-giant-studio .pv-studio-stage[data-lighting="moonlight"] {
+  background: radial-gradient(ellipse at 47% 35%, #636b9a, #243051 85%);
+}
+
+@container petverse (max-width: 650px) {
+  .pv-giant-studio .pv-studio-layout { grid-template-columns: minmax(0, 1fr); }
+  .pv-giant-studio .pv-studio-stage { height: clamp(210px, 49dvh, 460px); }
+}
+
 .pv-pet-studio::backdrop {
   background: #0d272ad1;
 }

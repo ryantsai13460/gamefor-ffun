@@ -23,7 +23,7 @@ test('the Mechanical lab buys a real damage upgrade and persists the rank', asyn
     return game.locator('.pv-card').filter({ has: game.getByRole('heading', { name: 'Mechanical research · Drive train' }) });
   };
 
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const card = await openResearch();
   await expect(card).toContainText('Current bonus +0%');
   await expect(card).toContainText('Next rank +12%');

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ACHIEVEMENTS, EGGS, REBIRTH_ALTAR, createProgress, rebirthPlan } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
-const gameRoute = '/#play/petverse-online?start=1';
+const gameRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const control = (frame, name) => frame.getByRole('button', { name, exact: true });
 const canvas = frame => frame.locator('canvas[aria-label="Petverse 3D Meadow"]');

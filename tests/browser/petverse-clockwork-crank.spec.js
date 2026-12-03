@@ -47,7 +47,7 @@ test('the physical crank operates paired pumps, moves the grip, and reflects the
       quality: 'low', particles: 'off', cameraDistance: .09, resolution: .10, antiAliasing: false
     } }));
   }, { preferencesKey, soloKey, progress });
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const frame = page.frameLocator('iframe[title="Petverse Online"]');
   const world = frame.locator('.pv-world canvas');
   const read = () => world.evaluate(() => window.readCrankMechanism());

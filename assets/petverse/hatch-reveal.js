@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-3';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-4';
 import { petForm } from './pet-forms.js?v=20261203-2';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
 
@@ -242,7 +242,7 @@ function makeSlot(kit, egg, entry, style, effects) {
   room.add(creature);
   const base = creature.scale.clone();
   if (creature.userData.aura) creature.userData.aura.visible = false;
-  const box = new THREE.Box3().setFromObject(creature);
+  const box = petModelBounds(creature);
   const bounds = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   creature.visible = false;

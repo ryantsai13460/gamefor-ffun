@@ -43,7 +43,7 @@ test('the Armory previews and crafts real gear and restores a saved wardrobe aft
       }` });
   });
 
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const menus = game.getByRole('navigation', { name: 'Petverse menus' });
   await expect(canvas(game)).toBeVisible({ timeout: 30_000 });

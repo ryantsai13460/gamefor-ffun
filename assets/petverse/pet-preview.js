@@ -58,7 +58,7 @@ export function createPetPreviews() {
   async function makeStudio() {
     const [THREE, models] = await Promise.all([
       import('./vendor/three/three.module.min.js'),
-      import('./models.js?v=20261203-3')
+      import('./models.js?v=20261203-4')
     ]);
     if (stopped) return null;
     const canvas = document.createElement('canvas');
@@ -90,7 +90,7 @@ export function createPetPreviews() {
         const pet = models.createPet(species, variant, kit);
         scene.add(pet);
         try {
-          bounds.setFromObject(pet).getCenter(center);
+          models.petModelBounds(pet, bounds).getCenter(center);
           // Fit both a slender upright pet and a broad-winged pet into the
           // same portrait using their real projected extents.
           const depth = Math.max(1, bounds.getSize(dimensions).length() / 6);

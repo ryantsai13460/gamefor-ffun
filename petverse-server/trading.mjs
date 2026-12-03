@@ -50,6 +50,9 @@ export function createTrading({ players, send, exchange, announceProgress, publi
   }
 
   return {
+    hasOffered(player, petId) {
+      return byPlayer.get(player.id)?.offers.get(player.id).includes(petId) === true;
+    },
     handle(player, command, now) {
       const { step, tradeId, requestId } = command;
       const reject = (code, message) => refuse(player, code, message, requestId);

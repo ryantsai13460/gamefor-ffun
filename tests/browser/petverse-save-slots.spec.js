@@ -24,7 +24,7 @@ test('a new adventure keeps the migrated save, tutorial, and confirmed delete is
     localStorage.setItem(preferencesKey, JSON.stringify({ guide: { mode: 'free', step: 3, waypoints: false },
       graphics: { quality: 'low', particles: 'off', reducedMotion: true } }));
   }, { legacy, soloKey, saveSlotsKey, preferencesKey });
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const getSaved = () => game.locator('#petverse').evaluate((_, key) => JSON.parse(localStorage.getItem(key)), saveSlotsKey);
   await expect(game.locator('[data-currency="sunbeams"] strong')).toHaveText('424', { timeout: 25_000 });

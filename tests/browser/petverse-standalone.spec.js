@@ -1,0 +1,97 @@
+import { expect, test } from '@playwright/test';
+import { createProgress } from '../../assets/petverse/model.js';
+import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
+
+const dedicatedPage = /\/assets\/petverse\/index\.html(?:\?[^#]*)?$/;
+const embeddedRoute = '/#play/petverse-online?view=embedded&start=1';
+const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
+const gold = scope => scope.locator('[data-currency="sunbeams"] strong');
+const world = scope => scope.getByLabel('Petverse 3D Meadow', { exact: true });
+
+test.use({ launchOptions: {
+  executablePath: process.env.ARCADE_CHROMIUM || undefined,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+} });
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://**/*', route => route.abort());
+});
+
+async function seedAdventure(page, embeddedOnly = false) {
+  const progress = createProgress();
+  progress.wallet.sunbeams = 537;
+  progress.farming.enabled = false;
+  await page.addInitScript(({ preferencesKey, soloKey, progress, embeddedOnly }) => {
+    if (!location.pathname.endsWith('/petverse/index.html') || (embeddedOnly && window.parent === window)) return;
+    if (localStorage.getItem(soloKey)) return;
+    localStorage.setItem(soloKey, JSON.stringify(progress));
+    localStorage.setItem(preferencesKey, JSON.stringify({
+      guide: { mode: 'free' },
+      graphics: { quality: 'low', shadows: false, particles: 'off', reducedMotion: true }
+    }));
+  }, { preferencesKey, soloKey, progress, embeddedOnly });
+}
+
+test('the Arcade shortcut opens the dedicated Petverse player with working fullscreen and Back', async ({ page }) => {
+  await seedAdventure(page);
+  await page.goto('/#home');
+  await page.getByRole('link', { name: 'Petverse Online', exact: true }).click();
+  await expect(page).toHaveURL(dedicatedPage);
+  await expect(world(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Back to arcade games' })).toBeVisible();
+  await expect(page.locator('#petverse')).toHaveCSS('height', '900px');
+  await expect(page.locator('#petverse')).toHaveCSS('width', '1440px');
+
+  await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+  await expect(page.locator('#petverse:fullscreen')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
+  await expect(page.locator('#petverse:fullscreen')).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#home$/);
+  await expect(page.getByRole('link', { name: 'Petverse Online', exact: true })).toBeVisible();
+});
+
+test('the explicit embedded player and dedicated page share the same adventure save', async ({ page }) => {
+  await seedAdventure(page, true);
+  await page.goto(embeddedRoute);
+  const frame = gameFrame(page);
+  await expect(world(frame)).toBeVisible({ timeout: 30_000 });
+  await expect(gold(frame)).toHaveText('537');
+  await expect(frame.getByRole('link', { name: 'Back to arcade games' })).toHaveCount(0);
+  const embeddedSave = await frame.locator('#petverse').evaluate((_, key) => localStorage.getItem(key), soloKey);
+  await page.getByRole('link', { name: 'Open Petverse full screen' }).click();
+  await expect(page).toHaveURL(dedicatedPage);
+  await expect(gold(page)).toHaveText('537');
+  expect(await page.evaluate(key => localStorage.getItem(key), soloKey)).toBe(embeddedSave);
+  await page.getByRole('link', { name: 'Back to arcade games' }).click();
+  await expect(page).toHaveURL(/#games$/);
+  await expect(page.getByRole('heading', { name: 'All Games', exact: true })).toBeVisible();
+});
+
+test('Proxy Gemini still opens Petverse in its viewer when explicitly requested', async ({ page }) => {
+  await seedAdventure(page, true);
+  await page.goto('/#browse?address=arcade%3Apetverse-online');
+  await expect(page.locator('.proxy-frame[title="Petverse Online"]')).toBeVisible();
+  await expect(world(gameFrame(page))).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/#browse\?address=arcade%3Apetverse-online$/);
+  expect(page.context().pages()).toHaveLength(1);
+});
+
+test.describe('on a narrow phone', () => {
+  test.use({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+
+  test('an existing auto-start share link opens the whole mobile viewport', async ({ page }) => {
+    await seedAdventure(page);
+    await page.goto('/#play/petverse-online?start=1');
+    await expect(page).toHaveURL(dedicatedPage);
+    await expect(world(page)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#petverse')).toHaveCSS('width', '360px');
+    await expect(page.locator('#petverse')).toHaveCSS('height', '780px');
+    const arcade = page.getByRole('link', { name: 'Back to arcade games' });
+    await expect(arcade).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+});

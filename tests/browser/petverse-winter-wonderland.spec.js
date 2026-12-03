@@ -36,7 +36,7 @@ test('the arcade travels into Winter Wonderland and finishes its quest using wal
       audio: { enableMusic: false, enableAmbient: false } }));
   }, { save, soloKey, preferencesKey });
 
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const named = name => game.getByRole('button', { name, exact: true });
   const canvas = game.locator('.pv-world canvas');

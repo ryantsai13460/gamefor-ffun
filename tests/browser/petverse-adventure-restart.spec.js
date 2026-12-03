@@ -8,7 +8,7 @@ import { saveSlotsKey } from '../../assets/petverse/save-slots.js';
 test.use({ launchOptions: { executablePath: process.env.ARCADE_CHROMIUM || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } });
 
-const route = '/#play/petverse-online?start=1';
+const route = '/#play/petverse-online?start=1&view=embedded';
 const arcadeKey = 'ffun-original-games-v1';
 const roomKey = 'gamefor-ffun-petverse-accounts-v1';
 const action = (scope, name) => scope.getByRole('button', { name, exact: true });

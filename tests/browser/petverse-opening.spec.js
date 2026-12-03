@@ -29,7 +29,7 @@ test('the opening plays real 3D scenes and returns focus without changing the ad
       }
     };
   }, preferencesKey);
-  await page.goto('/#play/petverse-online?start=1');
+  await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const welcome = action(game, 'Watch opening');
   await expect(welcome).toBeVisible({ timeout: 35_000 });

@@ -6,7 +6,7 @@ import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { SPECIAL_RESEARCH_SITES } from '../../assets/petverse/special-biomes.js';
 import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from '../../assets/petverse/realm16.js';
 
-const playRoute = '/#play/petverse-online?start=1';
+const playRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const gameCanvas = frame => frame.locator('.pv-world canvas');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
