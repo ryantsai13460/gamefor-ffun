@@ -152,7 +152,7 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   const low = await surface(frame).evaluate(canvas => ({
     pixels: canvas.width, distance: Number(canvas.dataset.drawDistance), shadows: Number(canvas.dataset.shadowResolution)
   }));
-  await frame.getByRole('checkbox', { name: 'Ambient occlusion', exact: true }).uncheck();
+  await frame.getByRole('checkbox', { name: /^Ambient occlusion/ }).uncheck();
   await frame.getByLabel('Graphics quality', { exact: true }).selectOption('ultra');
   await frame.getByLabel('Render resolution', { exact: true }).fill('40');
   await expect.poll(() => surface(frame).evaluate(canvas => canvas.width)).toBeGreaterThan(low.pixels);

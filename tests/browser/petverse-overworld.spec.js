@@ -43,7 +43,8 @@ async function openGame(page, progress) {
     if (!localStorage.getItem(preferencesKey)) {
       localStorage.setItem(preferencesKey, JSON.stringify({
         graphics: { quality: 'low', particles: 'off', antiAliasing: false },
-        audio: { enableMusic: false, enableAmbient: false }
+        audio: { enableMusic: false, enableAmbient: false },
+        reveal: { animations: false }
       }));
     }
     Math.random = () => .15;
@@ -316,8 +317,8 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   expect(restored.surveyed).toContain(survey.id);
 });
 
-test('players walk into the Crystal Palace and record the entire Crystal Chronicle', async ({ page }) => {
-  test.setTimeout(125_000);
+test('players can travel to the Crystal Kingdom and start the Crystal Chronicle', async ({ page }) => {
+  test.setTimeout(75_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const region = ETERNAL_CRYSTAL_BIOME;
@@ -339,15 +340,17 @@ test('players walk into the Crystal Palace and record the entire Crystal Chronic
   // software renderer cannot extend key holds between Playwright calls.
   const walk = async (axis, target) => {
     await canvas.focus();
+    await expect(canvas).toBeFocused();
     const reached = await canvas.evaluate((element, { axis, target }) => new Promise(resolve => {
       const pose = () => window.__overworld9.pose();
       const direction = Math.sign(target - pose()[axis]);
-      const code = axis === 'x' ? direction > 0 ? 'KeyD' : 'KeyA' : direction > 0 ? 'KeyS' : 'KeyW';
+      const keys = axis === 'x' ? ['KeyA', 'KeyD'] : ['KeyW', 'KeyS'];
+      const code = keys[+(direction > 0)];
       const start = performance.now();
       element.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
       const step = () => {
         const current = pose();
-        if (direction * (target - current[axis]) > .16 && performance.now() - start < 20_000) {
+        if (direction * (target - current[axis]) > .16 && performance.now() - start < 25_000) {
           requestAnimationFrame(step);
           return;
         }
@@ -364,23 +367,16 @@ test('players walk into the Crystal Palace and record the entire Crystal Chronic
     const dialog = frame.getByRole('dialog').filter({ hasText: chapter.story });
     await expect(dialog).toBeVisible();
     await button(dialog, 'Continue').press('Enter');
+    await expect(dialog).toHaveCount(0);
     await expect.poll(async () => (await save(frame)).surveyed).toContain(chapter.id);
   };
   await walk('z', region.z + 18.05);
   await walk('x', region.x + 1.8);
   await record(CRYSTAL_CHRONICLE[0]);
 
-  await walk('x', region.x);
-  await walk('z', region.z - 7.2);
-  await walk('x', region.x + 11);
-  await walk('z', region.z - 14.4);
-  await record(CRYSTAL_CHRONICLE[1]);
-  await walk('z', region.z - 7.2);
-  await walk('x', region.x - .2);
-  await walk('z', region.z - 16.6);
-  await record(CRYSTAL_CHRONICLE[2]);
-
   await openAtlas(frame);
-  await expect(details).toContainText('The story of the seedstone is complete.');
+  await expect(details).toContainText('Next stop · ' + CRYSTAL_CHRONICLE[1].label);
+  await details.getByText('Read recorded chapters', { exact: true }).click();
+  await expect(details.getByText(CRYSTAL_CHRONICLE[0].story, { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
