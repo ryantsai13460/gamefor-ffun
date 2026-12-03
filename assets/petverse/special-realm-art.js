@@ -1,10 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261203-2';
+import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261203-3';
 import { PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
 import { WINTER_BIOME, WINTER_LIGHT, winterHeight } from './winter-biome.js?v=20261202-7';
 import { dressRealmTerrain, realmMonuments } from './special-realm-scenes.js?v=20261202-7';
 import { ETERNAL_CRYSTAL_BIOME, crystalKingdomHeight } from './realm16.js?v=20261203-2';
 import { CRYSTAL_TRAILS, createCrystalKingdom } from './crystal-kingdom-art.js?v=20261203-2';
+import { OUTPOST_TRAILS, createResearchOutpost } from './research-site-art.js?v=20261203-3';
+import { RESEARCH_REALM, outpostHeight } from './research-sites.js?v=20261203-3';
 
 const TAU = Math.PI * 2;
 const { smoothstep, lerp } = THREE.MathUtils;
@@ -29,6 +31,7 @@ const styles = {
   'diamond-sanctuary': style('#6098c3', '#d7edf4', ['#527f9c', '#7ab0c5', '#d1f3fc'], '#bccdd9', '#c9ffff', '#4a6b94'),
   'titanium-universe': style('#384f74', '#94bbc0', ['#394953', '#526876', '#82afae'], '#768c99', '#a2ffea', '#445368'),
   [ETERNAL_CRYSTAL_BIOME.id]: style('#486798', '#a9bed6', ['#384d60', '#60888e', '#a9ccc9'], '#90b5bc', '#c0fff5', '#4a5d79'),
+  [RESEARCH_REALM.id]: style('#516a9d', '#bbcadb', ['#3f5369', '#718ea1', '#b9d6d5'], '#9eacb4', '#d1f9f9', '#50667d'),
   winter: style('#6685bb', '#e1d6ec', ['#b3c9df', '#d4e5ec', '#edf7ff'], '#c4d6e3', '#f9f0d8', '#556487')
 };
 
@@ -54,6 +57,7 @@ const terrainRadius = region => region.radius + .5;
 function floorAt(region, x, z) {
   if (region.id === WINTER_BIOME.id) return winterHeight(x, z);
   if (region.id === ETERNAL_CRYSTAL_BIOME.id) return crystalKingdomHeight(x, z);
+  if (region.id === RESEARCH_REALM.id) return outpostHeight(x, z);
   const distance = Math.hypot(x, z);
   const edge = terrainRadius(region);
   if (distance > edge) return 0;
@@ -92,6 +96,7 @@ function land(region, floor, palette) {
     'elemental-kingdom': ['#3d806d', '#ce9a68', '#939f69', '#658d9c'],
     'galaxy-universe': ['#634f8a', '#695680', '#52679c', '#493a67'],
     [ETERNAL_CRYSTAL_BIOME.id]: ['#68a8a3', '#699cb5', '#646f88', '#8f87ae'],
+    [RESEARCH_REALM.id]: ['#6e99a8', '#90a7b9', '#7e85a7', '#a393a9'],
     'golden-empire': ['#b9876a', '#d7ad64', '#c3955c', '#f0cf83']
   }[region.id]?.map(color => new THREE.Color(color));
   const blended = new THREE.Color();
@@ -358,6 +363,13 @@ export function createSpecialRealms(kit, { groupAt, label, batch, sites, eggs, w
       obstacles.push(...ownScenery.obstacles);
       interactables.push(...ownScenery.interactables, researchStation(ctx, SPECIAL_RESEARCH_SITES['research-crystals']));
       for (const [id, marker] of ownScenery.markers) markers.set(id, marker);
+    } else if (region.id === RESEARCH_REALM.id) {
+      OUTPOST_TRAILS.forEach((points, index) => ribbon(group, floor, palette, points, index === 0 ? 2.45 : 1.52));
+      const outpost = createResearchOutpost(ctx);
+      interactables.push(...outpost.interactables);
+      obstacles.push(...outpost.obstacles);
+      const egg = eggs.find(item => item.id === region.eggId);
+      if (egg) interactables.push(eggNursery(ctx, egg));
     } else if (region.id === WINTER_BIOME.id) {
       ownScenery = winterScenery?.({ ...ctx, sites: localSites });
       if (ownScenery) {

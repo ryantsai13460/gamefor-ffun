@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { dressMetalCoat } from './metallic-finish.js?v=20261203-3';
 
 const profiles = Object.freeze({
   twigpup: ['fur', .031],
@@ -150,62 +151,22 @@ function speciesMaps(kit, spec, finish) {
   return [map, bump];
 }
 
-function finishMap(kit, style) {
-  const key = 'worked-metal:' + style;
-  if (kit.textures.has(key)) return kit.textures.get(key);
-  const width = 128;
-  const height = 64;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const u = x / width, v = y / height;
-    const scratch = .5 + .5 * Math.cos(u * tau * 43 + Math.cos(v * tau * 8) * .22);
-    const line = v * 5 + .17 * Math.cos(u * tau * 3);
-    const scroll = Math.sin(line * tau + .6 * Math.sin(u * tau * 8));
-    const etched = unit((Math.abs(scroll) - .933) * 15);
-    const facets = Math.abs(Math.sin(tau * (4 * u + 6 * v)));
-    const value = style === 'engraved' ? .74 + scratch * .05 - etched * .35 :
-      style === 'mineral' ? .64 + facets * .22 - etched * .16 :
-        style === 'energy' ? etched * unit((Math.cos(u * tau * 5) - .08) * 4) * .64 :
-        .79 + scratch * .16 - (style === 'titanium' ? etched * .15 : 0);
-    pixels.set([value * 255, value * 255, value * 255, 255], (y * width + x) * 4);
-  }
-  const map = texture(pixels, width, height);
-  kit.textures.set(key, map);
-  return map;
-}
-
 export function creatureSurface(kit, spec, variant, base) {
   if (spec.family || spec.seasonMonth || !spec.id) return base;
   const native = profileByShape.get(spec.shape) || 'skin';
   const [finish, scale] = profiles[spec.id] || [native, reliefScale[native]];
   const key = `surface:${spec.id}:${variant}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
-  const chrome = variant === 'chrome' || variant === 'shiny-chrome';
-  const titanium = variant === 'titanium' || variant === 'giant-titanium';
-  const gold = variant === 'gold';
-  const mineral = variant === 'diamond' || variant === 'obsidian';
-  const metallic = chrome || gold || titanium || variant === 'metallic';
   const [map, bump] = speciesMaps(kit, spec, finish);
-  const material = mineral ? new THREE.MeshPhysicalMaterial({
-    color: base.color, envMap: base.envMap, envMapIntensity: variant === 'diamond' ? 1.43 : 1.14,
-    metalness: variant === 'diamond' ? .31 : .41, roughness: variant === 'diamond' ? .18 : .24,
-    clearcoat: .68, clearcoatRoughness: .16, iridescence: variant === 'diamond' ? .50 : .17,
-    iridescenceThicknessRange: [180, 385], iridescenceIOR: 1.45,
-    transparent: variant === 'diamond', opacity: variant === 'diamond' ? .93 : 1, forceSinglePass: true,
-    emissive: variant === 'diamond' ? '#54acdf' : '#7e3ca8', emissiveIntensity: variant === 'diamond' ? .065 : .10
-  }) : base.clone();
+  const metal = Boolean(base.envMap);
+  const envMap = variant === 'diamond' ? kit.steel('#def7ff', true, true).envMap : base.envMap;
+  const material = metal ? new THREE.MeshPhysicalMaterial({ color: base.color, envMap, map }) : base.clone();
   material.name = `Petverse ${spec.id} ${finish} coat`;
-  material.map = map;
-  material.bumpMap = chrome ? finishMap(kit, 'polished') : gold ? finishMap(kit, 'engraved') :
-    titanium ? finishMap(kit, 'titanium') : mineral ? finishMap(kit, 'mineral') : bump;
-  material.bumpScale = chrome ? .004 : gold ? .022 : mineral ? .024 : titanium ? .028 : metallic ? .017 : scale;
-  if (titanium) {
-    material.roughness = .27;
-    material.emissive.set('#45e4d3');
-    material.emissiveMap = finishMap(kit, 'energy');
-    material.emissiveIntensity = .43;
-  }
-  if (!metallic && !mineral) {
+  if (metal) dressMetalCoat(kit, material, variant, finish);
+  else {
+    material.map = map;
+    material.bumpMap = bump;
+    material.bumpScale = scale;
     material.roughness = finish === 'fur' ? .83 : finish === 'feathers' ? .69 : finish === 'skin' ? .49 : .61;
   }
   kit.materials.set(key, material);

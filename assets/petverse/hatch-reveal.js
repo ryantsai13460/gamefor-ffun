@@ -1,14 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-2';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261203-3';
+import { petForm } from './pet-forms.js?v=20261203-2';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
 
 const TAU = Math.PI * 2;
-const crackAt = .70;
-const splitAt = 1.55;
-const emergeAt = 1.80;
-const openedAt = 2.40;
-const endAt = 4.85;
 const smooth = THREE.MathUtils.smoothstep;
+const standardTiming = { crackAt: .70, splitAt: 1.55, emergeAt: 1.80, openedAt: 2.40, endAt: 4.85 };
+const giantTiming = { crackAt: .80, splitAt: 1.90, emergeAt: 2.32, openedAt: 3.14, endAt: 6.10 };
 
 const styles = {
   forest: { room: '#12332f', shadow: '#254839', spark: '#caf0a4', segments: 6, effect: 'leaf' },
@@ -35,6 +33,17 @@ export function eggRevealStyle(egg, charged = false) {
   if (/frost|glacier|crystal|amber|sunstone|shard/i.test(name)) return 'crystal';
   if (/moon|astral|cosmic|nova|night|dream/i.test(name)) return 'celestial';
   return 'forest';
+}
+
+function featuredHatchIndex(entries) {
+  let first = -1;
+  for (const [index, { pet }] of entries.entries()) {
+    const form = petForm(pet.variant);
+    if (form.size !== 'giant') continue;
+    if (form.material === 'titanium') return index;
+    if (first < 0) first = index;
+  }
+  return first;
 }
 
 const jagged = [0, .06, -.045, .024, -.058, .053, -.010, .044, -.052, .04, 0];
@@ -111,11 +120,87 @@ function makeMotes(kit, scene, style, color, rare) {
   });
 }
 
+function makeGiantStage(kit, room, glow, effects) {
+  const dais = new THREE.Group();
+  room.add(dais);
+  const stone = kit.paint('#27303d', 0, .27, 'polished');
+  const trim = kit.paint(glow, .29, .57, 'polished');
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(glow) }, mist: { value: room.background } },
+    vertexShader: `
+      varying vec2 point;
+      void main() {
+        point = uv;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform vec3 mist;
+      varying vec2 point;
+      void main() {
+        vec2 center = (point - vec2(.49, .53)) * vec2(1.08, 1.26);
+        float light = exp(-dot(center, center) * 5.9);
+        float horizon = exp(-pow(abs(point.y - .23) * 5.3, 1.55));
+        float ray = exp(-pow(abs(center.x + center.y * .46) * 5.5, 1.7));
+        vec3 value = mix(mist * .18, mist * 1.09, light + horizon * .15);
+        value += color * (light * .037 + horizon * .035 + ray * light * .045);
+        gl_FragColor = vec4(value, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    depthWrite: false, depthTest: false
+  }));
+  backdrop.frustumCulled = false;
+  backdrop.renderOrder = -1;
+  room.add(backdrop);
+  // Wide tiers and small crystal fixtures give the player a fixed scale reference as the camera pulls back.
+  kit.mesh(dais, 'beam', stone, 0, -.57, 0, 2.90, .34, 2.9);
+  kit.mesh(dais, 'beam', stone, 0, -.84, 0, 3.67, .19, 3.67);
+  kit.mesh(dais, 'ring', trim, 0, -.38, 0, 2.88, 2.88, .21, [Math.PI / 2, 0, 0]);
+  kit.mesh(dais, 'ring', trim, 0, -.71, 0, 3.61, 3.61, .18, [Math.PI / 2, 0, 0]);
+  for (let index = 0; index < 8; index++) {
+    const angle = index / 8 * TAU + Math.PI / 8;
+    const x = Math.cos(angle) * 2.30;
+    const z = Math.sin(angle) * 2.30;
+    kit.mesh(dais, 'facet', stone, x, -.18, z, .19, .52, .19, [0, angle, 0]);
+    kit.mesh(dais, 'gem', trim, x, .19, z, .107, .25, .107, [.18, angle, -.15]);
+  }
+  const lanterns = new THREE.Group();
+  room.add(lanterns);
+  const surround = kit.paint('#414853', 0, .33, 'polished');
+  for (let index = 0; index < 5; index++) {
+    const angle = Math.PI * (1.13 + index * .19);
+    const x = Math.cos(angle) * 6.1;
+    const z = Math.sin(angle) * 6.1;
+    const height = 1.10 + (2 - Math.abs(index - 2)) * .46;
+    kit.mesh(lanterns, 'facet', surround, x, height * .34 - .73, z, .33, height, .34, [0, angle, .11 * (index - 2)]);
+    kit.mesh(lanterns, 'gem', trim, x, height - .56, z, .15, .37 + height * .15, .14, [0, angle, .11 * (index - 2)]);
+  }
+  const halo = kit.mesh(room, 'ring', trim, 0, 2.3, -4.1, 2.5, 2.5, .18);
+  halo.visible = false;
+  const crest = new THREE.Group();
+  halo.add(crest);
+  for (let index = 0; index < 6; index++) {
+    const angle = index / 6 * TAU;
+    kit.mesh(crest, 'gem', trim, Math.cos(angle) * 1.06, Math.sin(angle) * 1.06, 0, .048, .10, .12, [0, 0, angle]);
+  }
+  let wave, waveMaterial;
+  if (effects) {
+    waveMaterial = new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0, depthWrite: false });
+    wave = kit.mesh(room, 'ring', waveMaterial, 0, -.02, 0, .35, .35, .12, [Math.PI / 2, 0, 0]);
+    wave.visible = false;
+  }
+  return { halo, crest, wave, waveMaterial, backdrop };
+}
+
 function makeSlot(kit, egg, entry, style, effects) {
   const { pet, species } = entry;
+  const giant = petForm(pet.variant).size === 'giant';
   const room = new THREE.Scene();
   room.background = new THREE.Color(style.room);
-  room.fog = new THREE.FogExp2(style.room, .036);
+  room.fog = new THREE.FogExp2(style.room, giant ? .022 : .036);
   const glow = variantLights[pet.variant] || style.spark;
   const key = new THREE.DirectionalLight('#fffadb', 2.3);
   const rim = new THREE.DirectionalLight(glow, 2.4);
@@ -124,6 +209,7 @@ function makeSlot(kit, egg, entry, style, effects) {
   room.add(key, rim, new THREE.HemisphereLight('#edfaf4', '#857777', 2.0));
   const basePaint = kit.paint(style.shadow, 0, .28, 'polished');
   const trace = kit.paint(glow, .28, .32, 'polished');
+  const chamber = giant ? makeGiantStage(kit, room, glow, effects) : null;
   kit.mesh(room, 'beam', basePaint, 0, -.17, 0, 1.52, .31, 1.52);
   kit.mesh(room, 'beam', basePaint, 0, -.34, 0, 1.82, .10, 1.82);
   kit.mesh(room, 'ring', trace, 0, -.027, 0, 1.54, 1.54, .31, [Math.PI / 2, 0, 0]);
@@ -133,6 +219,7 @@ function makeSlot(kit, egg, entry, style, effects) {
     kit.mesh(room, 'gem', trace, Math.cos(angle) * 1.49, -.12, Math.sin(angle) * 1.49, .043, .035, .057, [0, angle, 0]);
   }
   const shell = new THREE.Group();
+  shell.scale.setScalar(giant ? 1.29 : 1);
   shell.position.y = .05;
   room.add(shell);
   const panelMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide,
@@ -153,18 +240,22 @@ function makeSlot(kit, egg, entry, style, effects) {
   room.add(light);
   const creature = createPet(species, pet.variant, kit);
   room.add(creature);
-  const base = creature.scale.x;
-  creature.visible = false;
+  const base = creature.scale.clone();
   if (creature.userData.aura) creature.userData.aura.visible = false;
-  const bounds = new THREE.Box3().setFromObject(creature).getSize(new THREE.Vector3());
+  const box = new THREE.Box3().setFromObject(creature);
+  const bounds = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  creature.visible = false;
   const rare = Object.hasOwn(variantLights, pet.variant);
   const motes = effects ? makeMotes(kit, room, style, glow, rare) : [];
   const camera = new THREE.PerspectiveCamera(35, 1, .05, 90);
-  return { room, shell, camera, pieces, seams, seamMaterial, panelMaterial, light, creature, base, bounds, motes, rare };
+  return { room, shell, camera, pieces, seams, seamMaterial, panelMaterial, light, creature, base, bounds, center,
+    motes, rare, giant, chamber, rim, species };
 }
 
 function animateSlot(slot, style, time, aspect, index, reduced) {
-  const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, light, motes, rare } = slot;
+  const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, center, light, motes, rare, giant, chamber, rim, species } = slot;
+  const { crackAt, splitAt, emergeAt, openedAt, endAt } = giant ? giantTiming : standardTiming;
   const opening = smooth(time, splitAt, openedAt);
   const cracks = reduced ? 0 : smooth(time, crackAt, splitAt);
   const rise = smooth(time, emergeAt, openedAt + .42);
@@ -186,25 +277,46 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
     seams[i].geometry.setDrawRange(i % 2 ? 9 - count : 0, count);
     seams[i].visible = cracks > .03 && opening < .22;
   }
-  light.intensity = 14 * cracks * (1 - Math.pow(opening, 1.8));
+  light.intensity = (giant ? 19 : 14) * cracks * (1 - Math.pow(opening, 1.8));
   const reveal = time >= emergeAt || reduced;
+  const flying = Boolean(creature.userData.featuredRig?.flight) || /phoenix|bird|moth|butterfly|dragon|griffin|wyvern/.test(species.shape);
   creature.visible = reveal;
   const reaction = reduced ? 0 : Math.sin(Math.PI * smooth(time, emergeAt, openedAt + .69));
+  const landing = giant && !reduced ? smooth(time, emergeAt, openedAt + .18) : 1;
+  const settle = (1 - landing) * reaction;
   if (reveal) {
-    creature.scale.setScalar(base * (.32 + .68 * rise));
-    creature.position.y = (-.25 + .25 * rise) + reaction * .30;
-    creature.rotation.y = .48 - .33 * rise + reaction * .22 + (reduced ? 0 : .10 * Math.sin(time * 1.4 + index));
-    animateCompanion(creature, time, { reducedMotion: reduced, celebration: reaction, state: reaction > .15 ? 'celebrating' : 'idle' });
+    creature.scale.copy(base).multiplyScalar(reduced ? 1 : (giant ? .57 + .43 * rise : .32 + .68 * rise));
+    creature.position.y = reduced ? 0 : giant ? settle * (flying ? .63 : .21) : (-.25 + .25 * rise) + reaction * .30;
+    creature.rotation.y = reduced ? .20 : (giant ? .72 - .94 * landing : .48 - .33 * rise) + reaction * .18 + .055 * Math.sin(time * 1.4 + index);
+    animateCompanion(creature, time, { reducedMotion: reduced, celebration: reaction, state: reaction > .15 ? 'celebrating' : 'idle',
+      greeting: giant ? reaction * .37 : 0, activity: giant && flying ? settle * .44 : 0 });
   }
-  const sparkle = reduced ? 0 : smooth(time, splitAt, openedAt) * (1 - smooth(time, 3.50, endAt));
+  if (chamber) {
+    const { halo, crest, wave, waveMaterial } = chamber;
+    const illuminate = reduced ? 1 : smooth(time, emergeAt, openedAt + .28);
+    const radius = Math.max(1.5, Math.max(bounds.y * .54, bounds.x * .43));
+    halo.visible = reveal;
+    halo.scale.set(radius, radius, .18);
+    halo.position.set(center.x, Math.max(1.80, center.y), center.z - Math.max(3.5, bounds.z * .62));
+    crest.rotation.z = reduced ? 0 : time * .19;
+    rim.intensity = 2.4 + illuminate * 1.48 + settle * 1.25;
+    if (wave) {
+      const spread = smooth(time, openedAt - .10, openedAt + 1.08);
+      const width = .75 + 4.4 * spread;
+      wave.visible = !reduced && spread > 0 && spread < 1;
+      wave.scale.set(width, width, .10 + spread * .19);
+      waveMaterial.opacity = (1 - spread) * .56;
+    }
+  }
+  const sparkle = reduced ? 0 : smooth(time, splitAt, openedAt) * (1 - smooth(time, openedAt + 1.10, endAt));
   const float = style.effect === 'bubble' || style.effect === 'star' ? .85 : .24;
   for (let i = 0; i < motes.length; i += 1) {
     const mote = motes[i];
     mote.visible = sparkle > .045;
     if (!mote.visible) continue;
     const turn = i * 2.399963 + (time - splitAt) * (style.effect === 'leaf' ? .75 : .29);
-    const radius = (.73 + (i % 6) * .23) * (.80 + opening * .43) + (time - splitAt) * .09;
-    const height = .26 + i % 5 * .37 + float * (time - splitAt) + Math.sin(time * 3.2 + i) * .15;
+    const radius = ((.73 + (i % 6) * .23) * (.80 + opening * .43) + (time - splitAt) * .09) * (giant ? 1.68 : 1);
+    const height = (.26 + i % 5 * .37 + float * (time - splitAt) + Math.sin(time * 3.2 + i) * .15) * (giant ? 1.24 : 1);
     const size = (.041 + i % 3 * .023) * sparkle;
     mote.position.set(Math.cos(turn) * radius, height, Math.sin(turn) * radius);
     mote.rotation.set(time + index, turn, time * 1.2 + i);
@@ -213,19 +325,23 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
   const targetWidth = Math.max(bounds.x, bounds.z * .66, 1.7);
   const targetHeight = Math.max(bounds.y, 1.45);
   const cameraAge = reduced ? 1 : smooth(time, splitAt + .03, openedAt + .52);
-  const orbit = time * .12 * (1 - cameraAge) + (rare ? .17 : .09) - cameraAge * .1;
-  const extent = Math.max(targetHeight * 1.43, targetWidth * 1.12 / Math.max(.36, aspect), 3.18);
+  const orbit = giant ? THREE.MathUtils.lerp(.21, -.29, cameraAge) : time * .12 * (1 - cameraAge) + (rare ? .17 : .09) - cameraAge * .1;
+  const width = giant ? Math.max(bounds.x * .85 + bounds.z * .49, targetWidth) : targetWidth;
+  const extent = Math.max(targetHeight * (giant ? 1.58 : 1.43), width * 1.12 / Math.max(.31, aspect), 3.18);
   const field = (Math.PI / 180) * camera.fov * .5;
-  const startWidth = Math.max(3.03, 2.26 / Math.max(.36, aspect));
+  const startWidth = Math.max(giant ? 3.63 : 3.03, (giant ? 2.83 : 2.26) / Math.max(.31, aspect));
   const length = THREE.MathUtils.lerp(startWidth, extent, cameraAge) / (2 * Math.tan(field));
-  const height = THREE.MathUtils.lerp(1.09, targetHeight * .46, cameraAge);
-  camera.position.set(Math.sin(orbit) * length, height + length * .16, Math.cos(orbit) * length);
-  camera.lookAt(0, height, 0);
+  const height = THREE.MathUtils.lerp(giant ? 1.34 : 1.09, Math.max(.64, center.y * (giant ? .91 : .92)), cameraAge);
+  const x = center.x * cameraAge, z = center.z * cameraAge;
+  const elevation = giant ? THREE.MathUtils.lerp(.16, .095, cameraAge) : .16;
+  camera.position.set(x + Math.sin(orbit) * length, height + length * elevation, z + Math.cos(orbit) * length);
+  camera.lookAt(x, height, z);
   camera.aspect = aspect;
+  camera.far = Math.max(90, length * 2.2);
   camera.updateProjectionMatrix();
 }
 
-function createStage(canvas, egg, entries, style, { effects, graphics, reducedMotion, onPhase, onFinish }) {
+function createStage(canvas, egg, entries, style, { effects, graphics, reducedMotion, featured, onPhase, onFocus, onFinish }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: graphics.antiAliasing !== false, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -243,6 +359,8 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   let width = 0, height = 0;
   let phase;
   let at = 0;
+  let focus = reducedMotion && featured >= 0 ? featured : -1;
+  const timing = featured >= 0 ? giantTiming : standardTiming;
 
   function paint() {
     if (stopped) return;
@@ -254,23 +372,37 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
       renderer.setSize(w, h, false);
       [width, height] = [w, h];
     }
-    const gap = slots.length > 1 ? 2 : 0;
-    for (const [index, slot] of slots.entries()) {
-      const x = Math.floor(index * width / slots.length);
-      const cell = Math.floor((index + 1) * width / slots.length) - x;
-      animateSlot(slot, style, at, cell / height, index, reducedMotion);
-      renderer.setViewport(x, 0, cell - (index < slots.length - 1 ? gap : 0), height);
+    const shown = focus >= 0 ? 1 : slots.length;
+    const gap = shown > 1 ? 2 : 0;
+    for (let cellIndex = 0; cellIndex < shown; cellIndex++) {
+      const slotIndex = focus >= 0 ? focus : cellIndex;
+      const slot = slots[slotIndex];
+      const x = Math.floor(cellIndex * width / shown);
+      const cell = Math.floor((cellIndex + 1) * width / shown) - x;
+      animateSlot(slot, style, at, cell / height, slotIndex, reducedMotion);
+      renderer.setViewport(x, 0, cell - (cellIndex < shown - 1 ? gap : 0), height);
       renderer.setScissor(x, 0, cell, height);
       renderer.render(slot.room, slot.camera);
     }
   }
 
+  function setFocus(index) {
+    focus = index;
+    onFocus(index);
+    paint();
+  }
+
   function draw(now) {
     if (stopped) return;
-    at = reducedMotion ? openedAt + .7 : at + Math.min(.15, lastFrame === undefined ? 0 : (now - lastFrame) / 1000);
+    const { crackAt, splitAt, emergeAt, openedAt, endAt } = timing;
+    at = reducedMotion ? endAt : at + Math.min(.15, lastFrame === undefined ? 0 : (now - lastFrame) / 1000);
     lastFrame = now;
-    const next = at >= openedAt ? 'revealed' : at >= splitAt ? 'opening' : at >= crackAt ? 'cracking' : 'shell';
-    if (next !== phase) { phase = next; onPhase(phase); }
+    const next = at >= openedAt ? 'revealed' : featured >= 0 && at >= emergeAt ? 'emerging' : at >= splitAt ? 'opening' : at >= crackAt ? 'cracking' : 'shell';
+    if (next !== phase) {
+      phase = next;
+      if (featured >= 0 && (phase === 'emerging' || (phase === 'revealed' && reducedMotion))) setFocus(featured);
+      onPhase(phase);
+    }
     if (now - last >= 30 || reducedMotion) { paint(); last = now; }
     if (reducedMotion) return;
     if (at < endAt) frame = requestAnimationFrame(draw);
@@ -279,7 +411,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   const observer = new ResizeObserver(paint);
   observer.observe(canvas);
   frame = requestAnimationFrame(draw);
-  return () => {
+  function dispose() {
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
@@ -288,19 +420,30 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
       for (const mesh of [...slot.pieces, ...slot.seams]) mesh.geometry.dispose();
       slot.seamMaterial.dispose();
       slot.panelMaterial.dispose();
+      if (slot.chamber) {
+        slot.chamber.waveMaterial?.dispose();
+        slot.chamber.backdrop.geometry.dispose();
+        slot.chamber.backdrop.material.dispose();
+      }
     }
     kit.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
-  };
+  }
+  return { dispose, setFocus };
 }
 
 export function openHatchReveal(root, { el, button, egg, entries, effects, graphics = {}, reducedMotion, charged, onSound, onClose }) {
   const family = eggRevealStyle(egg, charged);
   const style = styles[family];
+  const featured = featuredHatchIndex(entries);
   const dialog = el('dialog', 'pv-hatch-cinematic');
   dialog.setAttribute('aria-labelledby', 'pv-hatch-cinematic-title');
   dialog.dataset.eggFamily = family;
+  if (featured >= 0) {
+    dialog.dataset.hatchSize = 'giant';
+    dialog.style.setProperty('--pv-hatch-spotlight', variantLights[entries[featured].pet.variant] || style.spark);
+  }
   dialog.style.setProperty('--pv-hatch-accent', style.spark);
   dialog.style.setProperty('--pv-hatch-room', style.room);
   const title = el('h2', '', egg.name);
@@ -314,13 +457,23 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   const results = el('ul', 'pv-hatch-cinematic-results');
   results.style.setProperty('--pv-hatch-count', entries.length);
   results.hidden = true;
-  for (const { pet, species, variant, rarity, discovered } of entries) {
+  let renderStage;
+  const selectors = [];
+  for (const [index, { pet, species, variant, rarity, discovered }] of entries.entries()) {
     const item = el('li');
     item.dataset.speciesId = species.id;
     item.dataset.variant = pet.variant;
     item.style.setProperty('--pv-hatch-variant', variantLights[pet.variant] || style.spark);
     item.append(el('h3', '', species.name), el('p', '', `${rarity} · ${variant}`));
     if (discovered) item.append(el('span', 'pv-hatch-new', 'New discovery'));
+    if (featured >= 0 && entries.length > 1) {
+      const select = button('Show in 3D', () => renderStage?.setFocus(index));
+      select.setAttribute('aria-label', `Show ${species.name} (${variant}), result ${index + 1}`);
+      select.setAttribute('aria-pressed', 'false');
+      select.hidden = true;
+      selectors.push(select);
+      item.append(select);
+    }
     results.append(item);
   }
   const dismiss = button('Skip hatch animation', () => dialog.close(), { primary: true });
@@ -331,9 +484,8 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   dialog.showModal();
   dismiss.focus({ preventScroll: true });
 
-  let dispose;
   let played = false;
-  let closeWhenFinished = true;
+  let closeWhenFinished = featured < 0;
   // Keep results if the player starts moving focus within the dialog.
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Tab') closeWhenFinished = false;
@@ -342,18 +494,26 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     dialog.dataset.phase = phase;
     if (phase === 'cracking') status.textContent = 'Hairline cracks spread across the shell…';
     if (phase === 'opening') status.textContent = 'The shell is opening…';
+    if (phase === 'emerging') status.textContent = 'A giant companion is emerging…';
     if (phase === 'revealed') {
-      status.textContent = entries.length === 1 ? 'One companion hatched.' : `${entries.length} companions hatched.`;
+      status.textContent = featured >= 0 && entries.length === 1 ? `${entries[featured].species.name} hatched in its ${entries[featured].variant} form.`
+        : entries.length === 1 ? 'One companion hatched.' : `${entries.length} companions hatched.`;
       dismiss.textContent = 'Return to Petverse';
       results.hidden = false;
+      if (renderStage) for (const select of selectors) select.hidden = false;
       if (!played) { played = true; onSound?.(); }
     }
+  }
+  function setFocus(index) {
+    stage.dataset.focus = String(index + 1);
+    for (const [slot, select] of selectors.entries()) select.setAttribute('aria-pressed', String(slot === index));
   }
   const finish = () => dialog.close();
   function fallback() {
     canvas.removeEventListener('webglcontextlost', fallback);
-    dispose?.();
-    dispose = null;
+    renderStage?.dispose();
+    renderStage = null;
+    for (const select of selectors) select.hidden = true;
     delete stage.dataset.renderer;
     stage.hidden = true;
     setPhase('revealed');
@@ -362,14 +522,14 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   dialog.addEventListener('close', () => {
     window.removeEventListener('pagehide', finish);
     canvas.removeEventListener('webglcontextlost', fallback);
-    dispose?.();
+    renderStage?.dispose();
     if (!played) onSound?.();
     dialog.remove();
     onClose?.();
   }, { once: true });
   try {
-    dispose = createStage(canvas, egg, entries, style, {
-      effects, graphics, reducedMotion, onPhase: setPhase,
+    renderStage = createStage(canvas, egg, entries, style, {
+      effects, graphics, reducedMotion, featured, onPhase: setPhase, onFocus: setFocus,
       onFinish() { if (closeWhenFinished) finish(); }
     });
     stage.dataset.renderer = 'webgl';

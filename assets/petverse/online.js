@@ -1,4 +1,4 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261203-2";
+import { WORLD_EXTENT } from "./biomes.js?v=20261203-3";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -14,7 +14,7 @@ const roomSteps = new Set(["regenerate", "close"]);
 const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
 const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
-  "survey-landmark", "story-talk", "seasonVisit", "armoryCraft"]);
+  "survey-landmark", "story-talk", "seasonVisit", "armoryCraft", "research-hub"]);
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
@@ -204,6 +204,7 @@ function readFarmEvent(item) {
       !farmId(item.crystalId) || !farmId(item.areaId) || !farmId(item.familyId) || !specialTier(item.specialTier)) return null;
   const { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ownerId, attackerId, petId, damage, gold } = item;
   return { id, type, crystalId, areaId, familyId, x, z, specialTier: tier,
+    ...(type === 'damage' && item.ability === 'giant-pulse' ? { ability: item.ability } : {}),
     ...(farmId(ownerId) ? { ownerId } : {}), ...(farmId(petId) ? { petId } : {}),
     ...(farmId(attackerId) ? { attackerId } : {}),
     ...(farmPoints(damage) ? { damage } : {}), ...(farmPoints(gold) ? { gold } : {}) };

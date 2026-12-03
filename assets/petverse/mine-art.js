@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261203-2';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261203-3';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
@@ -467,15 +467,17 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       if (!view || Math.hypot(event.x - traveler.x, event.z - traveler.z) > 26 ||
           !['damage', 'break'].includes(event.type)) continue;
       const breaking = event.type === 'break';
-      view.hit = breaking ? 0 : .20;
+      const pulse = event.ability === 'giant-pulse';
+      view.hit = breaking ? 0 : pulse ? .34 : .20;
       const amount = graphics.particles === 'low' ? 6 : graphics.particles === 'high' ? 17 : 11;
-      const density = graphics.reducedMotion || graphics.particles === 'off' ? 0 : breaking ? amount : Math.ceil(amount / 4);
+      const density = graphics.reducedMotion || graphics.particles === 'off' ? 0 : breaking || pulse ? amount : Math.ceil(amount / 4);
       const attacker = poses.get(event.ownerId)?.get(event.petId);
       const angleOfHit = attacker ? Math.atan2(attacker.z - event.z, attacker.x - event.x) : event.id * 2.17;
       if (density) {
         if (ripples.length >= maximumRings) ripples.shift();
         ripples.push({ x: event.x, z: event.z, y: view.group.position.y + .15, age: 0,
-          radius: view.look.radius, life: breaking ? .46 : .24, breaking, color: view.look.light });
+          radius: view.look.radius * (pulse ? 1.46 : 1), life: breaking || pulse ? .46 : .24,
+          breaking: breaking || pulse, color: pulse ? '#dec1ff' : view.look.light });
       }
       for (let index = 0; index < density; index++) {
         if (bursts.length >= maximumShards) bursts.shift();
@@ -498,14 +500,17 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       if (recent) {
         recent.damage = recent.elapsed < .22 ? recent.damage + event.damage : event.damage;
         recent.elapsed = 0;
-        recent.label.textContent = '−' + statusAmounts.format(recent.damage);
+        if (pulse) recent.label.dataset.giantPulse = '';
+        else delete recent.label.dataset.giantPulse;
+        recent.label.textContent = (pulse ? 'Resonance · −' : '−') + statusAmounts.format(recent.damage);
         continue;
       }
       if (numbers.length >= 14) numbers.shift().label.remove();
       const label = document.createElement('span');
       label.dataset.crystalDamage = event.crystalId;
+      if (pulse) label.dataset.giantPulse = '';
       label.setAttribute('aria-hidden', 'true');
-      label.textContent = '−' + statusAmounts.format(event.damage);
+      label.textContent = (pulse ? 'Resonance · −' : '−') + statusAmounts.format(event.damage);
       label.style.cssText = 'position:absolute;z-index:2;transform:translate(-50%,-100%);pointer-events:none;white-space:nowrap;color:#fff4bc;text-shadow:0 2px 3px #502913,0 0 4px #502913;font:850 1.05rem system-ui;font-variant-numeric:tabular-nums';
       host.append(label);
       numbers.push({ label, crystalId: event.crystalId, damage: event.damage, elapsed: 0,

@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { dressMetalCoat, metalFinish } from './metallic-finish.js?v=20261203-3';
 
 const tau = 2 * Math.PI;
 const families = {
@@ -102,16 +103,17 @@ function sampledMap(kit, pattern, channel) {
   return texture;
 }
 
-function coat(kit, color, pattern, materialVariant) {
+function coat(kit, color, pattern, materialVariant, topology) {
   const chrome = ['chrome', 'shiny-chrome'].includes(materialVariant);
   const alloy = pattern === 'alloy' || ['metallic', 'gold', 'titanium', 'giant-titanium'].includes(materialVariant);
   const gem = materialVariant === 'diamond';
   const glass = materialVariant === 'obsidian';
   const prism = pattern === 'prism' || gem;
   const nebulous = pattern === 'nebula';
-  const key = `family-coat:${color.getHexString()}:${pattern}:${materialVariant}`;
+  const key = `family-coat:${color.getHexString()}:${pattern}:${materialVariant}:${topology}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
-  const mirror = kit.steel('#f2f7ff', true, chrome);
+  const mirror = kit.steel('#f2f7ff', true, chrome || gem);
+  const starlight = nebulous && !['gold', 'diamond', 'obsidian', 'titanium'].includes(metalFinish(materialVariant));
   const material = new THREE.MeshPhysicalMaterial({
     color, roughness: chrome ? .061 : glass ? .22 : alloy ? .32 : prism ? .26 : pattern === 'peppermint' ? .30 : .56,
     metalness: chrome ? .99 : glass ? .27 : alloy ? .72 : prism ? .38 : .05,
@@ -124,12 +126,13 @@ function coat(kit, color, pattern, materialVariant) {
     bumpScale: chrome ? .003 : alloy ? .015 : .029,
     emissive: nebulous ? '#f2deff' : color,
     emissiveIntensity: nebulous ? .60 : .04,
-    emissiveMap: nebulous ? sampledMap(kit, pattern, 'emission') : null,
+    emissiveMap: starlight ? sampledMap(kit, pattern, 'emission') : null,
     transparent: pattern === 'mist' && materialVariant === 'normal', forceSinglePass: true,
     opacity: pattern === 'mist' && materialVariant === 'normal' ? .94 : 1
   });
   material.name = `Petverse ${pattern} ${materialVariant} coat`;
-  if (nebulous) animateStarlight(material);
+  dressMetalCoat(kit, material, materialVariant, topology);
+  if (starlight) animateStarlight(material);
   kit.materials.set(key, material);
   return material;
 }
@@ -160,8 +163,12 @@ export function specialPalette(spec, variant, kit, base) {
   const copper = kit.steel(alloyColor, true, variant === 'chrome' || variant === 'shiny-chrome');
   const under = kit.paint(color.clone().lerp(accent, .49), 0, .07, 'soft');
   const dark = kit.paint(color.clone().multiplyScalar(.27), 0, .34, 'polished');
+  const shape = spec.shape || '';
+  const topology = /dragon|serpent|hydra|wyvern|leviathan/.test(shape) ? 'scales' :
+    /phoenix|bird|griffin|dove|parrot/.test(shape) ? 'feathers' :
+      /fox|hare|wolf|cat|deer|kirin|pup|lynx/.test(shape) ? 'fur' : feature;
   return {
-    family, theme, shell: coat(kit, color, feature, variant), under, dark, copper,
+    family, theme, shell: coat(kit, color, feature, variant, topology), under, dark, copper,
     trim: kit.paint(accent, .10, .14, 'polished'), light: kit.paint(accent, .49, .10, 'polished'),
     shade: kit.paint(color.clone().multiplyScalar(.60), .05, .08, 'soft'),
     accent, hue: color

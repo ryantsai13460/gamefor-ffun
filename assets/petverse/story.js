@@ -1,4 +1,4 @@
-import { canEnterBiome, OVERWORLD_BIOMES } from './biomes.js?v=20261203-2';
+import { canEnterBiome, OVERWORLD_BIOMES } from './biomes.js?v=20261203-3';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
 
 const [blossom] = OVERWORLD_BIOMES;

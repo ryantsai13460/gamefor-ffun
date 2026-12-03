@@ -13,12 +13,22 @@
 
 .pv-hatch-cinematic::backdrop { background: #13212ad1; }
 .pv-hatch-cinematic h2 { margin: 0 0 .62rem; font-size: clamp(1.2rem, 3vw, 1.7rem); }
+.pv-hatch-cinematic[data-hatch-size="giant"] {
+  width: min(1050px, calc(100% - 1.1rem));
+  border-color: color-mix(in srgb, var(--pv-hatch-spotlight), #1a2429 64%);
+  background: linear-gradient(155deg, #233237, #111d23 61%);
+}
+.pv-hatch-cinematic[data-hatch-size="giant"]::backdrop { background: #101a22e5; }
 .pv-hatch-stage {
   overflow: hidden;
   height: clamp(160px, 43vh, 405px);
   background: var(--pv-hatch-room);
   border-radius: .64rem;
   border: 1px solid color-mix(in srgb, var(--pv-hatch-accent), var(--pv-hatch-room) 74%);
+}
+.pv-hatch-cinematic[data-hatch-size="giant"] .pv-hatch-stage {
+  height: clamp(200px, 52dvh, 520px);
+  border-color: color-mix(in srgb, var(--pv-hatch-spotlight), var(--pv-hatch-room) 72%);
 }
 .pv-hatch-stage > canvas { display: block; width: 100%; height: 100%; }
 .pv-hatch-stage[hidden], .pv-hatch-cinematic-results[hidden] { display: none; }
@@ -41,11 +51,28 @@
 }
 .pv-hatch-cinematic-results h3 { margin: 0; font-size: clamp(.75rem, 2.2vw, 1.1rem); overflow-wrap: anywhere; }
 .pv-hatch-cinematic-results p { margin: .19rem 0 0; font-size: clamp(.65rem, 2vw, .82rem); color: var(--pv-hatch-variant); }
+.pv-hatch-cinematic-results > li[data-variant="giant"],
+.pv-hatch-cinematic-results > li[data-variant="giant-titanium"] {
+  border-color: color-mix(in srgb, var(--pv-hatch-variant), #243a3e 46%);
+  background: linear-gradient(142deg, color-mix(in srgb, var(--pv-hatch-variant), #20363b 89%), #20363b);
+}
+.pv-hatch-cinematic-results button {
+  min-height: 34px;
+  margin-top: .36rem;
+  padding: .22rem .46rem;
+  color: #e5f0e8;
+  font-size: .73rem;
+}
+.pv-hatch-cinematic-results button[aria-pressed="true"] {
+  border-color: var(--pv-hatch-variant);
+  color: var(--pv-hatch-variant);
+}
 .pv-hatch-new { font-size: .69rem; color: #ffe7ad; }
 .pv-hatch-cinematic-actions { display: flex; justify-content: flex-end; }
 .pv-hatch-cinematic-actions button { min-height: 42px; }
 
 @media (max-width: 480px) {
   .pv-hatch-stage { height: min(35vh, 250px); }
+  .pv-hatch-cinematic[data-hatch-size="giant"] .pv-hatch-stage { height: min(42dvh, 320px); }
   .pv-hatch-cinematic-results > li { padding: .36rem .16rem; }
 }

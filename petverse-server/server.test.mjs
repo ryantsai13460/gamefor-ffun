@@ -15,6 +15,7 @@ import { collectionMetrics, EGGS, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, rebirthP
 import { createOnlineClient } from '../assets/petverse/online.js';
 import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
 import { ARMORY_BLACKSMITH } from '../assets/petverse/armory.js';
+import { RESEARCH_NPCS } from '../assets/petverse/research-sites.js';
 import { createPetverseServer } from './server.mjs';
 import { createInviteLimiter } from './rooms.mjs';
 import { openStore } from './store.mjs';
@@ -98,6 +99,36 @@ async function joinPair(origin) {
 
 const farmEvent = predicate => message => message.type === 'farm' && message.farm.events.some(predicate);
 const stateEvent = name => message => message.type === 'player-state' && message.event.type === name;
+
+test('research shops use server position and only charge once for a persistent rank', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-research-room-'));
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath: join(directory, 'profiles.sqlite') });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = await server.listen();
+  const player = await connect(origin);
+  const welcome = await player.receive(type('welcome'));
+  const npc = RESEARCH_NPCS.find(site => site.id === 'upgrade-merchant');
+  const packet = { type: 'research-hub', npcId: npc.id, id: 'magnet-tuning', step: 'buy' };
+  const distant = await player.action('research-distant', { ...packet, position: npc, gold: 1000, now: 0 });
+  assert.equal(distant.event.code, 'research-hub-distance');
+  await walk(player, SPAWN, npc, .95);
+  const met = await player.action('research-introduction', { type: 'research-hub', npcId: npc.id, step: 'talk' });
+  assert.equal(met.event.type, 'research-hub-talked');
+  const purchase = await player.action('research-purchase', packet);
+  assert.equal(purchase.event.type, 'research-hub-purchased');
+  assert.equal(purchase.progress.upgrades.magnetSpeed, 1);
+  assert.equal(purchase.progress.wallet.sunbeams, welcome.progress.wallet.sunbeams - 26);
+  const duplicate = await player.action('research-purchase', packet);
+  assert.equal(duplicate.replayed, true);
+  assert.equal(duplicate.progress.wallet.sunbeams, purchase.progress.wallet.sunbeams);
+  assert.equal((await player.action('research-buy-again', packet)).event.code, 'research-hub-offer');
+  await player.close();
+  const resumed = await connect(origin, { token: welcome.token });
+  const saved = await resumed.receive(type('welcome'));
+  assert.ok(saved.progress.researchHub.introduced.includes(npc.id));
+  assert.ok(saved.progress.researchHub.purchased.includes(packet.id));
+  assert.equal(saved.progress.upgrades.magnetSpeed, 1);
+});
 
 test('private festival rewards use server time, ignore forged progress and replay safely', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-season-'));
@@ -197,9 +228,11 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   assert.ok(egg);
   const desiredSpecies = egg.pool[0].speciesId;
   const owned = PETS.concat(PETS.slice(0, 850 - PETS.length));
-  const variantCount = PETS.length * VARIANTS.length;
-  const inventory = owned.map(({ id: speciesId }, index) => ({
-    id: 'pet-' + (index + 1), speciesId, variant: 'normal', obtainedAt: 1780000000000, favorite: false, locked: false
+  const variantDiscoveries = PETS.flatMap(pet => VARIANTS.filter(form => !pet.giantExclusive || form.size === 'giant')
+    .map(form => pet.id + ':' + form.id));
+  const variantCount = variantDiscoveries.length;
+  const inventory = owned.map(({ id: speciesId, giantExclusive }, index) => ({
+    id: 'pet-' + (index + 1), speciesId, variant: giantExclusive ? 'giant' : 'normal', obtainedAt: 1780000000000, favorite: false, locked: false
   }));
   const progress = restoreProgress({
     ...first.progress, xp: 504, rebirths: 2, wallet: { ...first.progress.wallet, sunbeams: 500 },
@@ -208,7 +241,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
     settings: { ...first.progress.settings, autoCollectGold: true },
     equipped: [inventory.find(pet => pet.speciesId === desiredSpecies).id],
     inventory, discovered: PETS.map(pet => pet.id),
-    variantDiscoveries: PETS.flatMap(pet => VARIANTS.map(variant => pet.id + ':' + variant.id))
+    variantDiscoveries
   });
   assert.equal(progress.discovered.length, PETS.length);
   assert.equal(progress.variantDiscoveries.length, variantCount);

@@ -21,6 +21,14 @@ const styles = Object.freeze({
 const rush = name => name === 'swoop' || name === 'leap';
 const stopped = Object.freeze({ lift: 0, pitch: 0, lean: 0, strength: 0 });
 const limit = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
+const position = new THREE.Vector3();
+const direction = new THREE.Vector3();
+const up = new THREE.Vector3(0, 1, 0);
+
+export function companionAttackStyle(spec) {
+  const kind = spec.family === 'mechanical' ? 'beam' : profileByShape.get(spec.shape) || 'leap';
+  return { kind, ...styles[kind] };
+}
 
 // strikeAge starts when farming records a hit. Lead with the impact and recover gradually.
 export function strikeMotion(age, duration = .43) {
@@ -31,10 +39,10 @@ export function strikeMotion(age, duration = .43) {
 }
 
 export function companionAttackProfile(spec, variant) {
-  const kind = spec.family === 'mechanical' ? 'beam' : profileByShape.get(spec.shape) || 'leap';
+  const style = companionAttackStyle(spec);
+  const { kind } = style;
   const titanium = variant === 'titanium' || variant === 'giant-titanium';
   const heavy = titanium || variant === 'giant';
-  const style = styles[kind];
   return {
     kind, heavy, style,
     duration: heavy ? style.duration + .10 : style.duration,
@@ -51,9 +59,10 @@ export function companionStrikePose(pet, age, reducedMotion = false) {
   const pulse = strikeMotion(age, duration);
   const impact = Math.pow(pulse, heavy ? .7 : 1.30);
   const weight = heavy ? .73 : 1;
+  const tilt = rush(kind) ? -.5 + 1.5 * THREE.MathUtils.smoothstep(progress, .20, .49) : 1;
   return {
     lift: style.lift * (rush(kind) ? pulse : impact) * weight,
-    pitch: style.pitch * impact * (rush(kind) && progress < .35 ? -.5 : 1) * weight,
+    pitch: style.pitch * impact * tilt * weight,
     lean: style.lean * impact * weight,
     strength: impact
   };
@@ -119,6 +128,17 @@ function buildEffect(pet, kit, profile) {
   return { group, shards, ring, lance };
 }
 
+function attackOrigin(pet, group, kind) {
+  const rig = pet.userData.featuredRig;
+  const source = kind === 'beam' ? rig?.cores?.[0]?.core || rig?.core
+    : rig?.jaw || rig?.heads?.find(head => head.jaw)?.jaw || rig?.head || rig?.heads?.[0]?.head;
+  if (!source?.isObject3D) return position.set(0, .92, .41);
+  source.getWorldPosition(position);
+  group.worldToLocal(position);
+  position.z += kind === 'breath' ? .11 : .06;
+  return position;
+}
+
 export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion }) {
   const profile = pet.userData.attackProfile;
   const pulse = companionStrikePose(pet, strikeAge, reducedMotion);
@@ -136,13 +156,13 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
   const amount = Math.pow(pulse.strength, .76) * (heavy ? .93 : 1);
   group.visible = true;
   group.rotation.y = Number.isFinite(strikeHeading) ? strikeHeading - pet.rotation.y : 0;
+  const origin = kind === 'beam' || kind === 'breath' ? attackOrigin(pet, group, kind) : null;
   if (lance) {
-    const origin = new THREE.Vector3(0, .92, .41);
-    const tip = new THREE.Vector3(0, .34, Math.max(reach, .65));
-    const direction = tip.clone().sub(origin);
+    direction.set(0, .34, Math.max(reach, origin.z + .27)).sub(origin);
+    const length = direction.length();
     lance.position.copy(origin).addScaledVector(direction, .5);
-    lance.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.clone().normalize());
-    lance.scale.set(.026 * amount, direction.length() * (.8 + .2 * amount), .026 * amount);
+    lance.quaternion.setFromUnitVectors(up, direction.normalize());
+    lance.scale.set(.026 * amount, length * (.8 + .2 * amount), .026 * amount);
   }
 
   for (const [index, part] of shards.entries()) {
@@ -150,7 +170,8 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
     const time = limit(progress * 1.22 - index * .075, 0, 1);
     if (kind === 'breath') {
       const trail = Math.sin(index * 2.39) * time;
-      part.position.set(trail * .23, .93 - time * .31 + side * .06, .40 + (reach - .40) * time);
+      part.position.set(origin.x * (1 - time) + trail * .23, THREE.MathUtils.lerp(origin.y, .32, time) + side * .06,
+        THREE.MathUtils.lerp(origin.z, Math.max(reach, origin.z + .31), time));
       part.rotation.set(time * 4, index * .9, index);
       part.scale.set(.065 * amount, .074 * amount, (.24 + time * .10) * amount);
     } else if (kind === 'swipe' || kind === 'swoop') {

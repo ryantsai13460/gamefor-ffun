@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { strikeMotion } from './companion-strikes.js?v=20261203-2';
-import { beam, createRemasterRig, eye, gaitFrame, joint, jointedPaw, leaf, loft, posePaw } from './remaster-rig.js?v=20261203-2';
+import { strikeMotion } from './companion-strikes.js?v=20261203-3';
+import { beam, createRemasterRig, eye, gaitFrame, joint, jointedPaw, leaf, loft, posePaw } from './remaster-rig.js?v=20261203-3';
 
 const sides = [-1, 1];
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
@@ -515,9 +515,10 @@ export function animateRemasterFlight(rig, time, phase = 0, {
   const heavy = rig.heavy ? .77 : 1;
   const dragon = rig.kind === 'dragon';
   const moth = rig.kind === 'moth';
+  const attack = rig.attack;
   const rest = state === 'rest' || state === 'resting';
   const breathing = reducedMotion ? 0 : Math.sin(time * 2.16 + phase);
-  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, rig.heavy ? .53 : .43);
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, attack.duration + (rig.heavy ? .10 : 0));
   const turnRate = reducedMotion ? 0 : clamp(turn, -3, 3);
   const lean = turnRate * .075;
   const step = gaitFrame(rig, { time, activity: move, travel, pace, turn: turnRate, dt, state, scale, reducedMotion });
@@ -536,8 +537,8 @@ export function animateRemasterFlight(rig, time, phase = 0, {
   const height = dragon ? .35 + cycle * .027 : (rig.profile.lift * (.66 + .34 * move) + cycle * .048 * (1 - glide * .5));
   rig.body.position.y = lerp(grounded, height, airborne) + strike * (dragon ? .018 : .18) + cheer * .084;
   rig.body.scale.y = 1 + breathing * .009;
-  rig.body.rotation.x = reducedMotion ? 0 : lerp(-.16 * strike, .13 * move - .24 * strike + .045 * breathing, airborne) - cheer * .088;
-  rig.body.rotation.z = lean * (.72 + airborne * .28) + cycle * .019 * airborne;
+  rig.body.rotation.x = lerp(0, .13 * move + .045 * breathing, airborne) - strike * Math.abs(attack.pitch) - cheer * .088;
+  rig.body.rotation.z = lean * (.72 + airborne * .28) + cycle * .019 * airborne + strike * attack.lean * .68;
   rig.head.rotation.y = reducedMotion ? 0 : -lean * .55 + Math.sin(time * 1.46 + phase) * (1 - move) * .105;
   rig.head.rotation.x = reducedMotion ? 0 : dragon ? -.27 * strike + .042 * breathing - .10 * greet - .07 * cheer :
     -rig.body.rotation.x * .66 + .045 * breathing - .14 * greet - .074 * cheer;
@@ -557,7 +558,7 @@ export function animateRemasterFlight(rig, time, phase = 0, {
     wrist.rotation.y = side * (dragon ? .24 : .13 + beat * .25);
     wrist.rotation.x = reducedMotion ? 0 : cycle * .11 + strike * .19;
   }
-  const pawPose = { rig, activity: motion, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: airborne };
+  const pawPose = { rig, activity: motion, strike: 0, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: airborne };
   for (const leg of rig.feet || []) {
     if (!dragon) {
       leg.hip.rotation.x = reducedMotion ? .31 : lerp(.035, .39 + .28 * move + .087 * breathing, airborne) - strike * .63;

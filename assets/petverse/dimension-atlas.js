@@ -1,5 +1,6 @@
-import { SPECIAL_BIOMES } from './biomes.js?v=20261203-2';
+import { SPECIAL_BIOMES } from './biomes.js?v=20261203-3';
 import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
+import { RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
 
 const area = (id, name) => Object.freeze({ id, name });
 const dimension = (id, name, names) => Object.freeze({
@@ -49,6 +50,7 @@ const realmColors = {
   'diamond-sanctuary': ['#91b8cc', '#607d9e', '#d5f5f7', '#3f6781'],
   'titanium-universe': ['#819eaa', '#596f7d', '#a9e2cf', '#415e68'],
   [ETERNAL_CRYSTAL_BIOME.id]: ['#709eac', '#537491', '#c5e5e6', '#3c5d7a'],
+  [RESEARCH_REALM.id]: ['#8fabbc', '#617590', '#d6ebeb', '#4e6a86'],
   'winter-wonderland': ['#aebbd1', '#637ba0', '#e8f5ff', '#557192']
 };
 
@@ -99,6 +101,27 @@ function foliage(context, x, y, size, color) {
 }
 
 function decorate(context, id, terrain) {
+  if (id === RESEARCH_REALM.id) {
+    context.strokeStyle = terrain.ink;
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(0, 119);
+    context.lineTo(0, -93);
+    context.moveTo(-100, -34);
+    context.quadraticCurveTo(-46, 46, 0, 4);
+    context.quadraticCurveTo(59, 39, 112, -43);
+    context.stroke();
+    for (const [x, y, size] of [[-102, -35, 17], [0, -95, 26], [107, -42, 19]]) {
+      context.fillStyle = terrain.light;
+      context.strokeStyle = terrain.ink;
+      context.beginPath();
+      context.ellipse(x, y, size, size * .57, -.1, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      mountain(context, x, y - 3, size * .66, terrain);
+    }
+    return;
+  }
   if (id === ETERNAL_CRYSTAL_BIOME.id) {
     context.save();
     context.strokeStyle = terrain.light;
@@ -373,6 +396,26 @@ function renderRegion({ el, button }, model, region, data) {
       }
     }
     detail.append(districts, chronicle);
+  }
+  if (region.id === 'meadow' || region.id === RESEARCH_REALM.id) {
+    const destinations = el('details', 'pv-atlas-discoveries');
+    const places = el('ul');
+    const stations = RESEARCH_NPCS.filter(site => site.areaId === region.id);
+    if (region.id === 'meadow') {
+      for (const [key, district] of Object.entries(RESEARCH_DISTRICTS)) {
+        const item = el('li');
+        item.append(el('strong', '', district.label),
+          el('p', 'pv-atlas-copy', stations.filter(station => station.district === key).map(station => station.label).join(' · ')),
+          el('p', 'pv-atlas-copy', district.heading));
+        places.append(item);
+      }
+    } else {
+      const station = stations[0];
+      places.append(el('li', '', station.label + ' · West of the central trail.'),
+        el('li', '', 'Giant nursery · East of the central trail.'), el('li', '', 'Observatory · Follow the trail north.'));
+    }
+    destinations.append(el('summary', '', 'Find research and merchants'), places);
+    detail.append(destinations);
   }
 
   if (!data.unlocked) detail.append(el('p', 'pv-atlas-lock', 'Unlocks at ' + data.requirement));

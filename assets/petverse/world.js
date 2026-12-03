@@ -1,17 +1,17 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261203-2';
-import { BIOME_LIGHT } from './expedition-art.js?v=20261203-2';
+import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261203-3';
+import { BIOME_LIGHT } from './expedition-art.js?v=20261203-3';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-2';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261203-2';
-import { createMeadow } from './meadow.js?v=20261203-2';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-2';
-import { STORY_POSTS } from './story.js?v=20261203-2';
+import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-3';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261203-3';
+import { createMeadow } from './meadow.js?v=20261203-3';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-3';
+import { STORY_POSTS } from './story.js?v=20261203-3';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261203-2';
+import { createMineView } from './mine-art.js?v=20261203-3';
 import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261202-7';
-import { canFarmArea } from './farming.js?v=20261203-2';
+import { canFarmArea } from './farming.js?v=20261203-3';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261203-2';
 import { PLAYER_SLOW_SPEED, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261203-2';
@@ -22,6 +22,7 @@ import { petForm } from './pet-forms.js?v=20261202-7';
 import { controlAction } from './control-bindings.js?v=20261203-2';
 import { readController } from './controller-input.js?v=20261203-2';
 import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261203-2';
+import { followStep } from './companion-path.js?v=20261203-3';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
 const armorById = new Map(ARMORY_ITEMS.map(item => [item.id, item]));
@@ -585,7 +586,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function syncPeers(peers) {
-    const records = peers.slice(0, 24).filter(peer => typeof peer.id === 'string' && Number.isFinite(peer.x) && Number.isFinite(peer.z));
+    const records = peers.slice(0, 32).filter(peer => typeof peer.id === 'string' && Number.isFinite(peer.x) && Number.isFinite(peer.z) &&
+      nearbyPetModel(peer, otherPlayers.has(peer.id)));
     const ids = new Set(records.map(peer => peer.id));
     for (const [id, entry] of otherPlayers) if (!ids.has(id)) {
       releaseCharacter(entry);
@@ -627,12 +629,19 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     return graphics.showPeerPets && (material !== 'titanium' || graphics.showPeerTitanium) && (size !== 'giant' || graphics.showPeerGiants);
   }
 
+  function nearbyPetModel(position, instantiated) {
+    const distance = Math.min(95, Number(canvas.dataset.drawDistance) || 66);
+    const range = distance + (instantiated ? 13 : 5);
+    return (position.x - traveler.position.x) ** 2 + (position.z - traveler.position.z) ** 2 < range ** 2;
+  }
+
   function syncFarmParty() {
     const visible = new Map();
     if (graphics.showPeerPets) for (const [ownerId, pets] of mine.poses) {
       if (ownerId === farmOwnerId) continue;
       for (const pose of pets.values()) {
-        if (peerVariantEnabled(pose.variant)) visible.set(`${ownerId}:${pose.id}`, pose);
+        const key = `${ownerId}:${pose.id}`;
+        if (peerVariantEnabled(pose.variant) && nearbyPetModel(pose, farmParty.has(key))) visible.set(key, pose);
       }
     }
     for (const [key, entry] of farmParty) {
@@ -962,12 +971,15 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       [-side, distance + 1], [side * .68, -distance * .72], [0, distance + 2.65]]) {
       const x = clamp(anchor.x - sin * back + cos * lateral, -WORLD_LIMIT + margin, WORLD_LIMIT - margin);
       const z = clamp(anchor.z - cos * back - sin * lateral, -WORLD_LIMIT + margin, WORLD_LIMIT - margin);
-      entry.target.set(x, 0, z);
       if (Math.hypot(x - anchor.x, z - anchor.z) < Math.min(2.4, entry.scale * .93) || !walkable(x, z, margin)) continue;
-      if (!occupied?.some(other => Math.hypot(other.target.x - x, other.target.z - z) < .58 * (entry.scale + other.scale))) return;
+      if (!occupied?.some(other => Math.hypot(other.target.x - x, other.target.z - z) < .58 * (entry.scale + other.scale))) {
+        entry.target.set(x, 0, z);
+        return;
+      }
       fallback ||= { x, z };
     }
     if (fallback) entry.target.set(fallback.x, 0, fallback.z);
+    else entry.target.copy(entry.group.position);
   }
 
   function petCrossesCamera(group, scale) {
@@ -1030,6 +1042,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       if (entry.inFarm) {
         entry.inFarm = false;
         entry.greetAt = time;
+        entry.group.visible = entry.shadow.visible = true;
+        if (!nearbyPetModel(entry.group.position, false)) entry.entering = true;
       }
       const task = harvestTask?.id === id && harvestTask.ends > now ? harvestTask.node : undefined;
       placeCompanion(entry, traveler.position, heading, regular, giant, dt, time, snap, task, occupied);
@@ -1041,7 +1055,14 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function placeMiningCompanion(entry, pose, dt, time) {
     entry.target.set(pose.x, 0, pose.z);
-    animatePet(entry, traveler.position, pose.heading || 0, dt, time, false, pose.state === 'attack', pose);
+    const visible = nearbyPetModel(pose, entry.group.visible);
+    const reappearing = visible && !entry.group.visible;
+    entry.group.visible = entry.shadow.visible = visible;
+    if (visible) animatePet(entry, traveler.position, pose.heading || 0, dt, time, reappearing, pose.state === 'attack', pose);
+    else {
+      entry.label.hidden = true;
+      entry.group.position.copy(entry.target);
+    }
     entry.entering = false;
   }
 
@@ -1070,8 +1091,15 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const atX = group.position.x + dx * step;
     const atZ = group.position.z + dz * step;
     const margin = entry.scale * .30;
-    if (snap || pose || walkable(atX, group.position.z, margin)) group.position.x = atX;
-    if (snap || pose || walkable(group.position.x, atZ, margin)) group.position.z = atZ;
+    if (snap || pose) {
+      group.position.x = atX;
+      group.position.z = atZ;
+    } else if (distance > .02 && step > 0) {
+      const detour = followStep(group.position, entry.target, distance * step, entry.detour || 0, (x, z) => walkable(x, z, margin));
+      group.position.x = detour.x;
+      group.position.z = detour.z;
+      entry.detour = detour.side;
+    }
     const gapX = group.position.x - leader.x;
     const gapZ = group.position.z - leader.z;
     const gap = Math.hypot(gapX, gapZ);
@@ -1109,7 +1137,6 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + (articulatedRoot ? 0 : celebration * .085);
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
     if (huge) fadeCompanion(entry, petCrossesCamera(group, renderScale), dt);
-    group.visible = !pose || gap < 50;
     shadow.visible = group.visible && (entry.opacity ?? 1) > .65 && !renderer.shadowMap.enabled;
     if (snap) group.rotation.y = heading;
     else {

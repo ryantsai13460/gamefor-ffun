@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS } from './biomes.js?v=20261203-2';
+import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS } from './biomes.js?v=20261203-3';
 
 const TAU = Math.PI * 2;
 

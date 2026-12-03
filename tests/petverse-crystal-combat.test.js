@@ -3,8 +3,9 @@ import test from 'node:test';
 import {
   CRYSTAL_FAMILIES, CRYSTAL_SITES, FARM_OBSTACLES, createFarmingWorld, crystalAtId, crystalRespawnOdds
 } from '../assets/petverse/farming.js';
+import { RESEARCH_REALM } from '../assets/petverse/research-sites.js';
 import { isExpeditionLand } from '../assets/petverse/biomes.js';
-import { applyAction, createProgress, petCombatStats } from '../assets/petverse/model.js';
+import { applyAction, awardCrystalBreak, collectEligibleDrops, createProgress, petCombatStats } from '../assets/petverse/model.js';
 
 const origin = { x: 0, z: 11 };
 const startingCrystal = 'sunstep-1';
@@ -162,5 +163,148 @@ test('the shared break identifies both the winning contributor and the actual fi
   assert.equal(justThisCrystal[2].attackerId, finishing.id);
   assert.equal(justThisCrystal[2].petId, finishing.progress.equipped[0]);
   assert.deepEqual(paid.map(entry => entry.ownerId), [leading.id]);
-  assert.equal(paid[0].reward.petId, undefined);
+  assert.equal(paid[0].reward.petId, leading.progress.equipped[0]);
+});
+
+test('Giant pulses trigger every fourth landed strike and pay a shatter only once', () => {
+  const stats = () => ({ damage: 35, attackRate: 2, moveSpeed: 8, giantPulse: .5 });
+  for (const variant of ['giant', 'giant-titanium', 'normal']) {
+    const world = createFarmingWorld({ stats, random: () => 1 });
+    const quester = player();
+    quester.progress.inventory[0].variant = variant;
+    const attempts = [];
+    const hits = [];
+    for (let now = 0; now < 4500; now += 50) {
+      const events = world.advance([quester], now, (_, reward) => {
+        if (reward.crystalId !== startingCrystal) return;
+        attempts.push(reward);
+        return attempts.length > 1;
+      });
+      hits.push(...events.filter(event => event.crystalId === startingCrystal));
+    }
+    const damage = hits.filter(event => event.type === 'damage');
+    assert.deepEqual(damage.slice(0, 3).map(hit => hit.damage), [35, 35, 35]);
+    assert.equal(damage[3].damage, variant === 'normal' ? 35 : 44);
+    assert.equal(damage[3].ability, variant === 'normal' ? undefined : 'giant-pulse');
+    assert.equal(damage.reduce((sum, hit) => sum + hit.damage, 0), startFamily.maxHealth);
+    assert.equal(hits.filter(event => event.type === 'break').length, 1);
+    assert.equal(attempts.length, 2);
+    assert.ok(attempts.every(reward => reward.gold === startFamily.gold));
+  }
+});
+
+test('Obsidian damage applies at the 40% fracture threshold on an actual hit', () => {
+  const owner = player();
+  const world = createFarmingWorld({ stats: () => ({ damage: 30, attackRate: 2, moveSpeed: 8, fractureForce: .3 }),
+    random: () => 1 });
+  const events = step(world, [owner], 2600).filter(event => event.crystalId === startingCrystal && event.type === 'damage');
+  assert.deepEqual(events.map(event => event.damage), [30, 30, 30, 39, 21]);
+});
+
+test('Diamond and Titanium target conditional formations rather than every crystal', () => {
+  for (const [familyId, expected] of [['sun-glass', 50], ['cinder-geode', 60], ['titan-silicate', 75]]) {
+    const site = CRYSTAL_SITES.find(crystal => crystal.familyId === familyId);
+    const owner = player({ x: site.x, z: site.z + 2 });
+    owner.progress.xp = 2000;
+    owner.progress.rebirths = 5;
+    const world = createFarmingWorld({ random: () => 1, stats: () => ({ damage: 50, attackRate: 1, moveSpeed: 8,
+      crystalForce: .2, alloyForce: .3 }) });
+    const first = step(world, [owner], 3000).find(event => event.type === 'damage');
+    assert.equal(first.crystalId, site.id, familyId);
+    assert.equal(first.damage, expected, familyId);
+  }
+});
+
+test('pets choose an open crystal flank when scenery blocks the nearest approach', () => {
+  const start = { x: -.1, z: 12.8 };
+  const obstruction = { x: .39, z: 13.04, radius: .08 };
+  const stats = () => ({ damage: 30, attackRate: 2, moveSpeed: 5 });
+  const unobstructed = step(createFarmingWorld({ stats, obstacles: [] }), [player(start)], 1000)
+    .find(event => event.type === 'damage');
+  const world = createFarmingWorld({ stats, obstacles: [obstruction] });
+  const owner = player(start);
+  let hit;
+  for (let now = 0; now <= 1000 && !hit; now += 50) {
+    hit = world.advance([owner], now, () => true).find(event => event.type === 'damage');
+    const pet = world.snapshot().pets[0];
+    assert.ok(pet);
+    assert.ok(Math.hypot(pet.x - obstruction.x, pet.z - obstruction.z) >= obstruction.radius + .30 - .01);
+    if (!hit) continue;
+    assert.equal(hit.crystalId, startingCrystal);
+    assert.ok(pet.z < start.z - .5);
+    assert.ok(now - unobstructed.time <= 100);
+  }
+  assert.ok(hit);
+});
+
+test('Aetherwatch deposits take a real Giant team through combat and remote Gold collection', () => {
+  const owner = player();
+  owner.progress.xp = 1080;
+  owner.progress.rebirths = 3;
+  owner.progress.upgrades.remoteMagnet = 1;
+  owner.progress.inventory[0].speciesId = 'horizon-kite';
+  owner.progress.inventory[0].variant = 'giant';
+  owner.progress.farming.area = RESEARCH_REALM.id;
+  const world = createFarmingWorld({ stats: petCombatStats, random: () => 1 });
+  const deposits = world.snapshot().crystals.filter(crystal => crystal.areaId === RESEARCH_REALM.id);
+  assert.equal(deposits.length, 4);
+  const initialGold = owner.progress.wallet.sunbeams;
+  const events = [];
+  for (let now = 0; now <= 32_000 && !events.some(event => event.ability === 'giant-pulse'); now += 50) {
+    events.push(...world.advance([owner], now, (_, reward) => {
+      const result = awardCrystalBreak(owner.progress, reward, { now });
+      if (result.event.type === 'error') return false;
+      owner.progress = result.progress;
+      return true;
+    }));
+    owner.progress = collectEligibleDrops(owner.progress, { now, position: owner.position, autoOnly: true }).progress;
+  }
+  assert.ok(events.some(event => event.type === 'break' && event.areaId === RESEARCH_REALM.id));
+  assert.ok(events.some(event => event.ability === 'giant-pulse' && event.areaId === RESEARCH_REALM.id));
+  assert.ok(owner.progress.wallet.sunbeams > initialGold);
+});
+
+test('a newcomer may finish an injured crystal when its current pet is still on a long cooldown', () => {
+  const world = createFarmingWorld({ random: () => 1, stats: pet => ({
+    damage: 109, attackRate: pet.id === 'pet-2' ? 1.8 : .2, moveSpeed: 6
+  }) });
+  const owner = player();
+  let now = 0;
+  let first;
+  for (; now < 3000 && !first; now += 50) {
+    first = world.advance([owner], now, () => true).find(event => event.type === 'damage');
+  }
+  assert.equal(first.crystalId, startingCrystal);
+  const readyPet = { ...owner.progress.inventory[0], id: 'pet-2' };
+  owner.progress.inventory.push(readyPet);
+  owner.progress.equipped.push(readyPet.id);
+  let finish;
+  for (const deadline = now + 2000; now < deadline && !finish; now += 50) {
+    finish = world.advance([owner], now, () => true).find(event => event.type === 'break');
+  }
+  assert.equal(finish.crystalId, startingCrystal);
+  assert.equal(finish.petId, readyPet.id);
+});
+
+test('Gold Vein follows the earning owner’s strongest contributor even when a teammate lands the final hit', () => {
+  const owner = player({ x: 2.1, z: 11.57 });
+  const lead = owner.progress.inventory[0];
+  lead.variant = 'gold';
+  const finisher = { ...lead, id: 'pet-2', variant: 'normal' };
+  owner.progress.inventory.push(finisher);
+  owner.progress.equipped.push(finisher.id);
+  const world = createFarmingWorld({ random: () => 1, stats: pet => ({
+    damage: pet.id === lead.id ? 95 : 65, attackRate: 1, moveSpeed: 8
+  }) });
+  const events = step(world, [owner], 950, (_, reward) => {
+    const payout = awardCrystalBreak(owner.progress, reward);
+    assert.equal(payout.event.type, 'crystal-break');
+    owner.progress = payout.progress;
+    return true;
+  });
+  const shatter = events.find(event => event.type === 'break' && event.crystalId === startingCrystal);
+  assert.equal(shatter.petId, finisher.id);
+  const paid = owner.progress.drops.find(drop => drop.crystalId === startingCrystal);
+  assert.equal(paid.sunbeams, Math.round(startFamily.gold * 1.12));
+  assert.equal(paid.count, 1);
 });
