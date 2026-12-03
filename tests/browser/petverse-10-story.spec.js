@@ -92,7 +92,7 @@ test('Guided Mode observes native movement and camera controls and restores its 
   await objective(game, 'Take your first steps');
   await canvas(game).focus();
   await holdUntil(page, ['KeyA'], () => objective(game, 'Try sprinting'));
-  await holdUntil(page, ['KeyR', 'KeyD'], () => objective(game, 'Jump'));
+  await holdUntil(page, ['Control', 'ArrowRight'], () => objective(game, 'Jump'));
   await page.keyboard.press('Space');
   await objective(game, 'Look around');
 

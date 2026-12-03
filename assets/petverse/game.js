@@ -1,31 +1,35 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261202-7';
-import { createOnlineClient } from './online.js?v=20261202-7';
-import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, shiftLockKeys,
-  sprintKeys, writeStorage } from './preferences.js?v=20261202-7';
-import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-7';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-2';
+import { createOnlineClient } from './online.js?v=20261203-2';
+import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, writeStorage } from './preferences.js?v=20261203-2';
+import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
+import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-2';
 import { createSound } from './sound.js?v=20261202-7';
-import { createPetPreviews } from './pet-preview.js?v=20261203-1';
+import { createPetPreviews } from './pet-preview.js?v=20261203-2';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
-import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261202-7';
+import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261203-2';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
-  farmSettings, farmingAreaAt } from './farming.js?v=20261202-7';
+  farmSettings, farmingAreaAt } from './farming.js?v=20261203-2';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261202-7';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
-  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261202-7';
-import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261202-7';
-import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261202-7';
+  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261203-2';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261203-2';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261203-2';
 import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
 import { petForm } from './pet-forms.js?v=20261202-7';
 import { researchBonus } from './family-research.js?v=20261202-7';
-import { renderSeasonMuseum } from './seasonal-ui.js?v=20261202-7';
-import { seasonKey } from './seasonal.js?v=20261202-7';
+import { renderSeasonMuseum } from './seasonal-ui.js?v=20261203-2';
+import { seasonKey } from './seasonal.js?v=20261203-2';
 import { WINTER_QUEST_SITES } from './winter-biome.js?v=20261202-7';
-import { SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261202-7';
+import { SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
+import { ARMORY_BLACKSMITH, ARMORY_COLLECTIONS, ARMORY_ITEMS, ARMORY_PRESET_SLOTS, armoryUpgradeLock, canWear,
+  craftStatus, createArmory, equipmentBonuses, gearForPet, nearBlacksmith } from './armory.js?v=20261203-2';
+import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuck, crystalResearchPreview,
+  restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -33,6 +37,7 @@ const { signal } = scope;
 const sound = createSound();
 const petPreviews = createPetPreviews();
 let petStudioDialog;
+let landmarkDialog;
 const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
 const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const eggsById = new Map(EGGS.map(egg => [egg.id, egg]));
@@ -67,6 +72,8 @@ const stopLabels = {
   'new-discovery': 'New species discovered', 'new-variant': 'New variant discovered', 'inventory-full': 'Inventory full',
   'insufficient-sunbeams': 'More Gold needed', 'egg-out-of-range': 'Return to the regional egg station'
 };
+let armoryCollection = ARMORY_COLLECTIONS[0].id;
+let smithWaypoint = false;
 
 let prefs = readPreferences();
 const saveSlots = openSaveSlots({
@@ -139,6 +146,7 @@ let farming = null;
 let soloFarm;
 let farmingTimer;
 let previousFarmTick;
+let crystalBuffElapsed = 0;
 let farmChoice = '';
 let crankActive = false;
 let crankPending = false;
@@ -252,14 +260,15 @@ const terrain = el('div', 'pv-world');
 const portalTransition = el('div', 'pv-atlas-transition');
 portalTransition.setAttribute('aria-hidden', 'true');
 const worldLabel = el('p', 'pv-world-label', 'Sunstep Meadow');
-const worldHelp = el('p', 'pv-world-help', 'WASD to move · Drag to orbit · E to crank · F to interact');
+const worldHelp = el('p', 'pv-world-help');
 const worldNotice = el('p', 'pv-world-message', 'Loading the 3D meadow…');
 worldNotice.setAttribute('role', 'status');
 const touch = el('div', 'pv-touch');
 touch.setAttribute('aria-label', 'Movement controls');
-const controls = { left: '←', forward: '↑', back: '↓', right: '→' };
+const controls = { left: '←', forward: '↑', back: '↓', right: '→', sprint: 'Run' };
 for (const [direction, glyph] of Object.entries(controls)) {
-  const control = button(glyph, () => {}, { className: 'pv-touch-direction', label: 'Move ' + direction, pressed: false });
+  const control = button(glyph, () => {}, { className: direction === 'sprint' ? 'pv-button pv-touch-sprint' : 'pv-touch-direction',
+    label: direction === 'sprint' ? 'Hold to sprint' : 'Move ' + direction, pressed: false });
   const set = active => {
     world?.setInput(direction, active);
     control.setAttribute('aria-pressed', String(active));
@@ -281,7 +290,8 @@ for (const [direction, glyph] of Object.entries(controls)) {
   });
   touch.append(control);
 }
-touch.append(button('Jump', () => world?.jump(), { className: 'pv-button pv-jump' }));
+touch.append(button('Jump', () => world?.jump(), { className: 'pv-button pv-jump' }),
+  button('Shoulder', () => world?.switchShoulder(), { className: 'pv-button pv-touch-shoulder', label: 'Switch camera shoulder' }));
 const interact = button('Interact', () => world?.interact(), { className: 'pv-button pv-primary pv-interact', disabled: true });
 const talkNpc = button('Talk', () => world?.talk(), { className: 'pv-button pv-primary pv-npc-talk' });
 talkNpc.hidden = true;
@@ -387,6 +397,7 @@ function updateActivity() {
   if (prefs.workshop.showPetActivity) data.push(fields.working + ' active');
   if (prefs.workshop.showIncome) data.push(fields.goldPerSecond + ' Gold/s');
   farmHudMetrics.textContent = data.join(' · ');
+  farmHud.hidden = !prefs.graphics.showHudDetails;
   crankHud.hidden = !crankActive;
   if (nearby?.type === 'generator') setProximity(nearby);
   crankTitle.textContent = generator.machine;
@@ -402,6 +413,14 @@ function updateActivity() {
     farmingControls.crystals.textContent = format(progress.stats.crystalsDestroyed);
     farmingControls.income.textContent = fields.goldPerSecond;
     farmingControls.assign.disabled = !here || !canFarmArea(progress, here.id);
+    const buffs = progress.crystalBuffs;
+    const activeBuff = CRYSTAL_BUFFS.find(buff => buff.id === buffs.active);
+    farmingControls.buffStatus.textContent = activeBuff ? `${activeBuff.name} · ${format(Math.ceil(buffs.remainingMs / 1000))} s left` : 'No Crystal Buff active';
+    for (const [id, state] of farmingControls.buffs) {
+      const charges = crystalBuffReady(progress, id);
+      state.charges.textContent = `${format(charges)} ${charges === 1 ? 'charge' : 'charges'} available`;
+      state.activate.disabled = Boolean(activeBuff) || !charges;
+    }
   }
   if (generatorControls) {
     const near = canOperateGenerator(world?.getPosition());
@@ -435,12 +454,19 @@ function updateHeader() {
 
 function updateWorld(farmingEvents) {
   root.dataset.reducedMotion = String(prefs.graphics.reducedMotion);
+  root.dataset.hudDetails = String(prefs.graphics.showHudDetails);
+  root.style.setProperty('--pv-hud-scale', .8 + (prefs.graphics.hudSize ?? .5) * .4);
+  const interactKey = keyLabel(prefs.controls.interactKey);
+  worldHelp.textContent = `Drag to orbit · ${interactKey} to interact · ${keyLabel(prefs.controls.fullscreenKey)} for fullscreen`;
+  talkKey.textContent = interactKey;
+  talkNpc.title = 'Press ' + interactKey + ' to speak';
+  talkNpc.setAttribute('aria-keyshortcuts', interactKey);
   updateLockControl();
   updateStoryHud();
   const visibleProgress = self ? { ...progress, nodeReadyAt: { ...progress.nodeReadyAt, ...roomResources } } : progress;
   const generator = generatorPlan(progress);
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
-    overlayOpen: Boolean(screen || restartStage || restartDialog?.open || storyDialog?.open || petStudioDialog?.open ||
+    overlayOpen: Boolean(screen || restartStage || restartDialog?.open || storyDialog?.open || landmarkDialog?.open || petStudioDialog?.open ||
       openingDialog?.open || hatchDialog?.open || labDialog?.open),
     renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open),
     magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
@@ -471,6 +497,7 @@ function refreshPanel({ resetScroll = false } = {}) {
   if (screen === 'Hatch') renderHatch();
   if (screen === 'Pets') renderPets();
   if (screen === 'Farming') renderFarming();
+  if (screen === 'Armory') renderArmory();
   if (screen === 'Generator') renderGenerator();
   if (screen === 'Upgrades') renderUpgrades();
   if (screen === 'Journal') renderJournal();
@@ -509,7 +536,7 @@ function updateLockControl(state = pointerLockState) {
   shiftLock.disabled = !prefs.controls.shiftLockEnabled || !state.available || Boolean(state.pending);
   shiftLock.setAttribute('aria-pressed', String(Boolean(state.active)));
   root.dataset.shiftLocked = String(Boolean(state.active));
-  crosshair.hidden = !state.active;
+  crosshair.hidden = !state.active || !prefs.controls.crosshairEnabled;
   shiftLock.title = state.active ? 'Press Escape to release the pointer' :
     state.reason || 'Lock the pointer for mouse-look and strafing';
   lockStatus.textContent = state.active ? 'Esc to release' : state.reason || '';
@@ -533,7 +560,9 @@ function questAccessKey(quests = questJournal(progress)) {
 }
 
 function activeWaypoint() {
-  if (!guidePreferences().waypoints || screen || storyDialog?.open) return null;
+  if (screen || storyDialog?.open) return null;
+  if (smithWaypoint) return ARMORY_BLACKSMITH;
+  if (!guidePreferences().waypoints) return null;
   const step = activeGuideStep();
   const quest = trackedQuest();
   const goal = quest?.objectives.find(objective => !objective.complete);
@@ -645,8 +674,14 @@ function openStoryDialogue(post) {
   void contract.onAnswer();
 }
 
+function compatibleOnlineProgress(next) {
+  if (next.armory && next.crystalBuffs && next.favoriteFarmAreas) return next;
+  return { ...next, armory: next.armory ?? createArmory(), crystalBuffs: next.crystalBuffs ?? restoreCrystalBuffs(),
+    favoriteFarmAreas: next.favoriteFarmAreas ?? [] };
+}
+
 function commit(next, farmingEvents, { alreadySaved = false } = {}) {
-  progress = next;
+  progress = self ? compatibleOnlineProgress(next) : next;
   if (!self) {
     solo = next;
     storageAvailable = alreadySaved || saveSlots.saveProgress(solo);
@@ -700,7 +735,7 @@ async function executeAction(action, { quiet = false, automatic = false } = {}) 
 function describePet(pet) {
   const species = speciesById.get(pet.speciesId);
   const variant = variantById.get(pet.variant);
-  return [variant?.id !== 'normal' ? variant?.name : '', species?.name].filter(Boolean).join(' ');
+  return pet.nickname || [variant?.id !== 'normal' ? variant?.name : '', species?.name].filter(Boolean).join(' ');
 }
 
 async function revealHatch(result, { cue, animate = true } = {}) {
@@ -726,7 +761,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-1');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-2');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -795,6 +830,27 @@ function reportAction(event, action, { quiet, automatic }) {
   } else if (event.type === 'landmark-surveyed') {
     sound.play('gather');
     showFeedback('Surveyed ' + event.name + ' · +' + format(event.crystals) + ' Crystals');
+    if (event.story) {
+      const dialog = el('dialog', 'pv-dialog');
+      landmarkDialog = dialog;
+      const close = button('Continue', () => dialog.close(), { primary: true });
+      dialog.append(el('h2', '', event.name), el('p', 'pv-summary', event.story), close);
+      dialog.addEventListener('close', () => {
+        landmarkDialog = undefined;
+        dialog.remove();
+        updateWorld();
+        terrain.querySelector('canvas')?.focus({ preventScroll: true });
+      }, { once: true });
+      root.append(dialog);
+      dialog.showModal();
+      updateWorld();
+    }
+  } else if (event.type === 'crystal-buff-activated') {
+    showFeedback(event.name + ' activated.');
+  } else if (event.type === 'pets-protected') {
+    showFeedback(`${event.count} ${event.count === 1 ? 'pet protected' : 'pets protected'}.`);
+  } else if (event.type.startsWith('armory-')) {
+    showFeedback(event.message);
   } else if (event.type === 'upgrade') {
     sound.play('upgrade');
     showFeedback((UPGRADES.find(upgrade => upgrade.id === action.id)?.name || 'Upgrade') + ' purchased.');
@@ -971,7 +1027,7 @@ function renderAtlas() {
 
   panel.append(renderDimensionAtlas({ el, button }, {
     dimension: atlasDimension, region: atlasRegion, location: biomesById.get(current)?.label || 'Sunstep Meadow',
-    fullscreen: document.fullscreenElement === root, error: atlasError, ready: worldReady, regions, format,
+    fullscreen: document.fullscreenElement === root, error: atlasError, ready: worldReady, regions, format, surveyed: progress.surveyed,
     toggleFullscreen: toggleAtlasFullscreen, close: closeMenu,
     selectDimension(id) {
       atlasDimension = id;
@@ -1353,7 +1409,7 @@ function rarityBadge(card, species) {
   return el('span', 'pv-rarity-badge', rarity.label);
 }
 
-function inspectPet(species, variants, initialVariant, ownedPet = null) {
+function inspectPet(species, variants, initialVariant, ownedPet = null, previewItem = null) {
   if (petStudioDialog?.open) return;
   const dialog = el('dialog', 'pv-dialog pv-pet-studio');
   petStudioDialog = dialog;
@@ -1415,6 +1471,13 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   const sidebar = el('div', 'pv-studio-spec');
   const dimensions = el('dl', 'pv-studio-stats');
   let variant = initialVariant;
+  let preview = previewItem;
+  let comparisonId = '';
+  const slotNames = { head: 'Head', chest: 'Body', legs: 'Legs', wings: 'Wings', tail: 'Tail', halo: 'Crown or halo', equipment: 'Equipment' };
+  const currentPet = () => progress.inventory.find(pet => pet.id === ownedPet?.id);
+  const gearStatus = el('p', 'pv-summary');
+  gearStatus.setAttribute('role', 'status');
+  const wardrobe = el('div', 'pv-studio-wardrobe');
   if (variants.length > 1) sidebar.append(select('Discovered appearance', variant,
     variants.map(item => [item, variantById.get(item).name]), value => { variant = value; setAppearance(); }));
   sidebar.append(el('h3', '', ownedPet ? 'Your companion' : 'Species details'), dimensions);
@@ -1422,10 +1485,63 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   if (entry.egg) sidebar.append(el('p', 'pv-studio-source', 'Hatches from ' + entry.egg.name));
   if (entry.festival) sidebar.append(el('p', 'pv-studio-source', `Collection · ${entry.festival.label}`));
 
+  if (ownedPet) {
+    const nameField = el('label', 'pv-field');
+    const nickname = el('input');
+    nickname.maxLength = 24;
+    nickname.value = ownedPet.nickname || '';
+    nameField.append(el('span', '', 'Pet nickname'), nickname);
+    sidebar.append(nameField, button('Save nickname', async () => {
+      const result = await act({ type: 'rename-pet', petId: ownedPet.id, nickname: nickname.value });
+      gearStatus.textContent = result?.message || (result ? 'Nickname saved.' : 'Wait for the current action to finish.');
+      setAppearance();
+    }));
+    const compatible = ARMORY_ITEMS.filter(item => canWear(item, species, ownedPet));
+    sidebar.append(select('Preview armor or equipment', preview?.id || '', [['', 'Show fitted items'], ...compatible.map(item =>
+      [item.id, item.name + (progress.armory.unlocked.includes(item.id) ? '' : ' (recipe)')])], id => {
+      preview = compatible.find(item => item.id === id);
+      setAppearance();
+      refreshWardrobe();
+    }), wardrobe, gearStatus);
+    const others = progress.inventory.filter(pet => pet.id !== ownedPet.id);
+    if (others.length) sidebar.append(select('Compare with another pet', '', [['', 'Choose a companion'], ...others.map(pet =>
+      [pet.id, describePet(pet) + ' · ' + pet.id])], value => { comparisonId = value; setAppearance(); }));
+  }
+
+  async function fitItem(action) {
+    const result = await act(action);
+    gearStatus.textContent = result?.message || 'Wait for the current action to finish.';
+    setAppearance();
+    refreshWardrobe();
+  }
+
+  function refreshWardrobe() {
+    const pet = currentPet();
+    if (!pet) return;
+    const fitted = gearForPet(progress, pet);
+    wardrobe.replaceChildren(el('h3', '', 'Fitted gear'));
+    if (!fitted.length) wardrobe.append(el('p', 'pv-summary', 'No fitted items.'));
+    for (const item of fitted) wardrobe.append(row(el('span', '', `${slotNames[item.slot]} · ${item.name}`),
+      button('Remove', () => fitItem({ type: 'armoryRemove', petId: pet.id, slot: item.slot }), { label: 'Remove ' + item.name })));
+    if (!preview) return;
+    const owned = progress.armory.unlocked.includes(preview.id);
+    const inUse = preview.kind === 'equipment' && Object.entries(progress.armory.loadouts)
+      .some(([id, loadout]) => id !== pet.id && loadout.equipment === preview.id);
+    wardrobe.append(el('p', 'pv-summary', (preview.kind === 'cosmetic' ? 'Cosmetic · ' : 'Equipment · ') + preview.description),
+      owned ? button('Equip ' + preview.name, () => fitItem({ type: 'armoryEquip', petId: pet.id, itemId: preview.id }),
+        { primary: true, disabled: inUse || fitted.some(item => item.id === preview.id) }) :
+        button('View recipe', () => { armoryCollection = preview.collection; dialog.close(); openScreen('Armory'); }));
+    if (inUse) wardrobe.append(el('p', 'pv-summary', 'Remove this equipment from its current companion to move it here.'));
+  }
+
   function setAppearance() {
-    const specimen = ownedPet?.variant === variant ? ownedPet : null;
+    const selected = currentPet();
+    const specimen = selected?.variant === variant ? selected : null;
     const stats = petCombatStats(specimen || { speciesId: species.id, variant }, specimen ? progress : undefined);
-    const scale = studio?.setVariant(variant, stats);
+    let gear = gearForPet(progress, specimen);
+    if (preview) gear = [...gear.filter(item => item.slot !== preview.slot), preview];
+    const scale = studio?.setVariant(variant, stats, gear);
+    title.textContent = selected?.nickname || species.name;
     dimensions.replaceChildren();
     metric(dimensions, 'Variant', variantById.get(variant).name);
     const season = formatSeasonOrigin(specimen?.seasonOrigin);
@@ -1437,6 +1553,15 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
     metric(dimensions, 'Attack rate', format(stats.attackRate) + ' hits/s');
     metric(dimensions, 'Travel speed', format(stats.moveSpeed) + ' m/s');
     metric(dimensions, 'Attack reach', format(stats.attackRange) + ' m');
+    if (specimen) {
+      const equippedGear = equipmentBonuses(progress, specimen);
+      if (equippedGear.gold) metric(dimensions, 'Gold from earned breaks', '+' + percent.format(equippedGear.gold));
+    }
+    const comparison = progress.inventory.find(pet => pet.id === comparisonId);
+    if (comparison) {
+      const other = petCombatStats(comparison, progress);
+      metric(dimensions, describePet(comparison), `${format(other.damage)} / hit · ${format(other.attackRate)} hits/s`);
+    }
   }
 
   function unavailable() {
@@ -1469,7 +1594,8 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   window.frameElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
   world?.update({ renderSuspended: true });
   setAppearance();
-  void import('./pet-studio.js?v=20261203-1').then(({ mountPetStudio }) => {
+  refreshWardrobe();
+  void import('./pet-studio.js?v=20261203-2').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
@@ -1479,7 +1605,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   }).catch(unavailable);
 }
 
-function petEntry(pet, manage = false) {
+function petEntry(pet, manage = false, bulkSelection = null) {
   const species = speciesById.get(pet.speciesId);
   const card = el('article', 'pv-card pv-pet-card');
   const badge = rarityBadge(card, species);
@@ -1493,6 +1619,12 @@ function petEntry(pet, manage = false) {
     el('p', 'pv-summary', `${stats.damage} damage · ${stats.attackRate} hits/s · ${stats.moveSpeed} m/s · ${stats.attackRange} m reach`));
   head.append(petPortrait(species, pet.variant), copy);
   card.append(head);
+  if (bulkSelection) card.append(checkbox('Select ' + describePet(pet), bulkSelection.ids.has(pet.id), enabled => {
+    if (enabled && bulkSelection.ids.size >= 64) return bulkSelection.update();
+    if (enabled) bulkSelection.ids.add(pet.id);
+    else bulkSelection.ids.delete(pet.id);
+    bulkSelection.update(false);
+  }, pet.locked ? 'Protected' : undefined));
   if (manage) {
     const name = describePet(pet);
     card.append(row(button('Inspect', () => inspectPet(species, [pet.variant], pet.variant, pet),
@@ -1638,7 +1770,7 @@ function renderPets() {
     petView = view;
     if (view === 'Collection') noteGuideAction('collection');
     refreshPanel();
-  }, { pressed: petView === view }))));
+  }, { pressed: petView === view })), button('Pet Armory', () => openScreen('Armory'))));
   if (petView === 'Fusion') {
     renderFusion(area);
     panel.append(area);
@@ -1687,6 +1819,23 @@ function renderPets() {
   const pages = el('nav', 'pv-pet-pagination');
   pages.setAttribute('aria-label', 'Pet journal pages');
   pages.append(previous, pageStatus, next);
+  let selecting = false;
+  const selected = new Set();
+  const selectionStatus = statLine('');
+  const protect = button('Protect selected', () => void act({ type: 'protect-pets', petIds: [...selected] }), { disabled: true });
+  const beginSelection = button('Select multiple', () => {
+    selecting = !selecting;
+    if (!selecting) selected.clear();
+    beginSelection.textContent = selecting ? 'Cancel selection' : 'Select multiple';
+    selectionStatus.hidden = protect.hidden = !selecting;
+    refreshCards();
+  });
+  selectionStatus.hidden = protect.hidden = true;
+  const bulkSelection = { ids: selected, update(refresh = true) {
+    selectionStatus.textContent = `${selected.size}/64 selected`;
+    protect.disabled = !selected.size;
+    if (refresh) refreshCards();
+  } };
   if (inventory) {
     filters.append(select('Variant', filterVariant, [['', 'All variants'], ...VARIANTS.map(item => [item.id, item.name])], value => {
       filterVariant = value;
@@ -1696,7 +1845,7 @@ function renderPets() {
         changePreference('inventory', 'sort', value);
         filterChanged();
       }));
-    area.append(equippedTeam(facts));
+    area.append(equippedTeam(facts), row(beginSelection, protect, selectionStatus));
   } else {
     area.append(renderGalleryHeader({ groups: galleryGroups, gallery, events: SEASONAL_EVENTS, selectedMonth: selectedSeasonMonth,
       counts: galleryCount(PETS, gallery, selectedSeasonMonth, discovered, variantDiscoveries),
@@ -1759,7 +1908,8 @@ function renderPets() {
     pageStatus.textContent = 'Page ' + current + ' of ' + limit;
     previous.disabled = current === 1;
     next.disabled = current === limit;
-    cards.replaceChildren(...page.map(entry => inventory ? petEntry(entry.pet, true) :
+    bulkSelection.update(false);
+    cards.replaceChildren(...page.map(entry => inventory ? petEntry(entry.pet, true, selecting ? bulkSelection : null) :
       collectionEntry(entry, gallery, discovered, variantDiscoveries, ownedBySpecies.get(entry.species.id) || [])));
   }
   refreshCards();
@@ -1770,7 +1920,8 @@ function matchingOwnedPets(matches) {
   const matching = [];
   for (const pet of progress.inventory) {
     const entry = journalSpeciesById.get(pet.speciesId);
-    if (entry && matches(entry) && (!filterVariant || pet.variant === filterVariant)) {
+    const availableEntry = pet.nickname && entry ? { ...entry, search: `${entry.search} ${pet.nickname.toLowerCase()}` } : entry;
+    if (availableEntry && matches(availableEntry) && (!filterVariant || pet.variant === filterVariant)) {
       const power = sort === 'power' ? petCombatStats(pet, progress).farmingPower : 0;
       matching.push({ ...entry, pet, power });
     }
@@ -1850,28 +2001,97 @@ function renderFarming() {
   const crystals = metric(stats, 'Crystals Destroyed');
   const incomeValue = metric(stats, 'Gold Per Second');
   const unlocked = FARM_AREAS.filter(item => canFarmArea(progress, item.id));
+  const favorites = new Set(progress.favoriteFarmAreas);
+  const ordered = [...unlocked].sort((first, second) => Number(favorites.has(second.id)) - Number(favorites.has(first.id)));
   const assign = button('Assign Pets Here', () => void act({ type: 'assign-farm-here' }), { primary: true });
   farmChoice = unlocked.some(item => item.id === farmChoice) ? farmChoice : settings.area || unlocked[0].id;
+  const favoriteButton = button(favorites.has(farmChoice) ? 'Remove favorite' : 'Favorite field', () =>
+    void act({ type: 'favorite-farm-field', id: farmChoice }));
   area.append(summary, stats, row(assign,
     button('Recall All Pets', () => updateFarmSettings({ area: null, enabled: false })),
     button('Follow Player', () => updateFarmSettings({ area: null, enabled: true }))),
-  select('Change farming area', farmChoice, unlocked.map(item => [item.id, item.label]), id => { farmChoice = id; }),
-  button('Assign selected area', () => updateFarmSettings({ area: farmChoice, enabled: true })),
+  select('Change farming area', farmChoice, ordered.map(item => [item.id, (favorites.has(item.id) ? '★ ' : '') + item.label]), id => {
+    farmChoice = id;
+    refreshPanel();
+  }),
+  row(button('Assign selected area', () => updateFarmSettings({ area: farmChoice, enabled: true })), favoriteButton),
   checkbox('Automatic Crystal Targeting', settings.enabled, enabled => updateFarmSettings({ enabled })),
   checkbox('Prioritize Special Crystals', settings.preferSpecial, preferSpecial => updateFarmSettings({ preferSpecial })),
   select('Target priority', settings.policy, FARM_PRIORITIES.map(item => [item.id, item.label]), policy => updateFarmSettings({ policy })));
-  const odds = crystalRespawnOdds(progress.upgrades.specialCrystalLuck, canSpawnExotic(progress));
+  const field = FARM_AREAS.find(item => item.id === farmChoice);
+  const luck = crystalResearchLuck(progress);
+  const odds = crystalRespawnOdds(progress.upgrades.specialCrystalLuck, canSpawnExotic(progress),
+    field?.id === 'chromatic-paradise' ? progress.upgrades.chromaticCrystalLuck : 0, luck);
   area.append(disclosure('respawn-odds', 'Crystal respawn chances', el('p', 'pv-summary',
     'When your team earns the break · ' + percent.format(odds.gleam) + ' Gleam · ' +
-    (odds.exotic ? percent.format(odds.exotic) + ' Exotic' : 'Exotic unlocks at Level 4 or after a rebirth') + '.')));
+    (odds.exotic ? percent.format(odds.exotic) + ' Exotic' : 'Exotic unlocks at Level 4 or after a rebirth') + '.' +
+    (luck.metallic ? ' Eligible Quartz and Chromatic sites in advanced fields have a ' + percent.format(luck.metallic) + ' Chrome formation chance.' : ''))));
   const locked = FARM_AREAS.filter(item => !canFarmArea(progress, item.id));
   if (locked.length) area.append(...locked.map(field => statLine(field.label + ' unlocks at Level ' + field.level +
     (field.rebirths ? ' after ' + field.rebirths + ' rebirth' : ''))));
   area.append(el('p', 'pv-summary', magnetStats(progress).remote ? 'Remote magnet collects drops from your assigned field.' :
     'Buy Remote Magnet to collect Gold while your team works in a different field.'),
-  button('Magnet upgrades', () => { upgradeView = 'Farming'; openScreen('Upgrades'); }));
-  farmingControls = { summary, active, crystals, income: incomeValue, assign };
-  panel.append(area);
+  row(button('Magnet upgrades', () => { upgradeView = 'Farming'; openScreen('Upgrades'); }),
+    button('Crystal Research', () => { upgradeView = 'Research'; researchView = 'Crystals'; openScreen('Upgrades'); })));
+  const buffSection = section('Crystal Buffs', 'Earn charges through farming and exploration. Activate one buff at a time.');
+  const buffStatus = statLine('');
+  const buffs = new Map();
+  const cards = el('div', 'pv-cards');
+  for (const buff of CRYSTAL_BUFFS) {
+    const card = el('article', 'pv-card');
+    const charges = statLine('');
+    const activate = button('Activate', () => void act({ type: 'activate-crystal-buff', id: buff.id }),
+      { label: 'Activate ' + buff.name, disabled: true });
+    card.append(el('h3', '', buff.name), el('p', 'pv-summary', buff.description), statLine(buff.metric), charges, activate);
+    buffs.set(buff.id, { charges, activate });
+    cards.append(card);
+  }
+  buffSection.append(buffStatus, cards);
+  farmingControls = { summary, active, crystals, income: incomeValue, assign, buffStatus, buffs };
+  panel.append(area, buffSection);
+}
+
+function renderArmory() {
+  const position = world?.getPosition();
+  const facts = progression(progress);
+  const visit = nearBlacksmith(position);
+  const area = section('Pet Armory', visit ? 'You’re at the Sunstep Blacksmith.' : 'Visit the Sunstep Blacksmith in the meadow to craft your selections.');
+  const selected = progress.inventory.find(pet => pet.id === progress.equipped[0]) || progress.inventory[0];
+  area.append(row(button('Customize companion', () => selected && inspectPet(speciesById.get(selected.speciesId), [selected.variant], selected.variant, selected)),
+    button('Armory research', () => { upgradeView = 'Research'; researchView = 'Armory'; openScreen('Upgrades'); }),
+    ...(!visit && (visibleBiome || 'meadow') === 'meadow' ? [button('Mark the Blacksmith', () => { smithWaypoint = true; closeMenu(); })] : [])),
+  select('Armory collection', armoryCollection, ARMORY_COLLECTIONS.map(item => [item.id, item.label]), value => {
+    armoryCollection = value;
+    refreshPanel();
+  }));
+  const cards = el('div', 'pv-cards');
+  for (const item of ARMORY_ITEMS.filter(item => item.collection === armoryCollection)) {
+    const card = el('article', 'pv-card');
+    const plan = craftStatus(progress, item, { level: facts.level, position, speciesById });
+    const sample = [...(selected ? [selected] : []), ...progress.inventory].find(pet => canWear(item, speciesById.get(pet.speciesId), pet));
+    const cost = Object.entries(item.cost).map(([key, value]) => `${format(value)} ${currencyNames[key]}`).join(' · ');
+    const bonusLabels = { damage: 'damage', rate: 'attack rate', speed: 'travel speed', gold: 'Gold from earned breaks' };
+    card.append(el('h3', '', item.name), statLine(item.kind === 'equipment' ? 'Stat equipment' : 'Cosmetic'),
+      el('p', 'pv-summary', item.description), statLine(cost), statLine(plan.message));
+    if (item.bonuses) card.append(statLine(Object.entries(item.bonuses).map(([id, value]) => `+${percent.format(value)} ${bonusLabels[id]}`).join(' · ')));
+    card.append(row(button('Preview', () => inspectPet(speciesById.get(sample.speciesId), [sample.variant], sample.variant, sample, item),
+      { label: 'Preview ' + item.name, disabled: !sample }), button('Craft', () => void act({ type: 'armoryCraft', itemId: item.id }),
+      { label: 'Craft ' + item.name, disabled: !plan.available, primary: true })));
+    cards.append(card);
+  }
+  area.append(cards);
+  const presets = section('Wardrobe presets', 'Save up to three gear layouts. Applying one replaces your currently fitted cosmetics and equipment.');
+  for (const slot of ARMORY_PRESET_SLOTS) {
+    const preset = progress.armory.presets[slot];
+    const size = preset ? Object.keys(preset.loadouts).length : 0;
+    const save = () => void act({ type: 'armorySavePreset', slot });
+    const clear = () => void act({ type: 'armoryDeletePreset', slot });
+    presets.append(el('h3', '', 'Preset ' + slot), statLine(preset ? `${size} ${size === 1 ? 'companion' : 'companions'} with fitted gear` : 'Empty slot'),
+      row(button(preset ? 'Replace' : 'Save current gear', save, { label: 'Save wardrobe preset ' + slot }),
+        button('Apply', () => void act({ type: 'armoryApplyPreset', slot }), { label: 'Apply wardrobe preset ' + slot, disabled: !preset }),
+        button('Clear', clear, { label: 'Clear wardrobe preset ' + slot, disabled: !preset })));
+  }
+  panel.append(area, presets);
 }
 
 function metric(list, label, value = '') {
@@ -1949,19 +2169,40 @@ function renderUpgrades() {
       const next = magnetStats({ ...progress, upgrades: { ...progress.upgrades, [upgrade.id]: rank + 1 } });
       card.append(el('p', 'pv-summary', 'Next rank gives ' + precise(next[stat[0]]) + stat[1] + '.'));
     }
+    if (upgrade.id === 'variantLuck') {
+      const current = hatchOdds(progress, EGGS[0].id).variants;
+      const next = cost === undefined ? null : hatchOdds({ ...progress, upgrades: { ...progress.upgrades, variantLuck: rank + 1 } }, EGGS[0].id).variants;
+      const odds = (list, id) => percent.format(list.find(item => item.id === id).weight / list.reduce((sum, item) => sum + item.weight, 0));
+      const values = el('dl', 'pv-workshop-stats');
+      for (const id of ['shiny', 'metallic', 'chrome', 'titanium', 'giant']) {
+        const chance = odds(current, id);
+        metric(values, variantById.get(id).name, next ? `${chance} → ${odds(next, id)}` : chance);
+      }
+      card.append(values);
+    }
+    const combatMeasures = { petDamage: ['damage', ' damage per hit'], attackRate: ['attackRate', ' hits/s'], petSpeed: ['moveSpeed', ' m/s'] };
+    const measure = combatMeasures[upgrade.id];
+    const first = measure && progress.inventory.find(pet => progress.equipped.includes(pet.id));
+    if (first && cost !== undefined) {
+      const current = petCombatStats(first, progress)[measure[0]];
+      const next = petCombatStats(first, { ...progress, upgrades: { ...progress.upgrades, [upgrade.id]: rank + 1 } })[measure[0]];
+      card.append(statLine(`${describePet(first)} · ${format(current)} → ${format(next)}${measure[1]} (+${percent.format((next - current) / current)})`));
+    }
     if (generatorIds.has(upgrade.id) && cost !== undefined) {
       const next = generatorPlan({ ...progress, upgrades: { ...progress.upgrades, [upgrade.id]: rank + 1 } });
       card.append(statLine(`Next rank · ${next.speed} energy/s · ${next.capacity / 1000} stored · ${next.threshold / 1000} per charge`));
     }
     const discoveryCount = upgrade.family ? researchDiscoveries(progress, upgrade.family) : 0;
     if (upgrade.group) {
-      card.append(statLine('Current bonus ' + researchBonus(upgrade, rank)));
-      if (cost !== undefined) card.append(statLine('Next rank ' + researchBonus(upgrade, rank + 1)));
+      const display = value => upgrade.research === 'crystal' ? crystalResearchPreview(upgrade.id, value) : researchBonus(upgrade, value);
+      card.append(statLine('Current bonus ' + display(rank)));
+      if (cost !== undefined) card.append(statLine('Next rank ' + display(rank + 1)));
     }
     if (cost !== undefined) card.append(statLine(format(cost) + ' ' + currencyNames[upgrade.currency]));
     if (cost === undefined) card.append(statLine('Fully upgraded'));
     else if (facts.level < upgrade.level) card.append(statLine('Unlocks at Level ' + upgrade.level));
     else if (upgrade.rebirths > facts.rebirths) card.append(statLine('Unlocks after rebirth'));
+    else if (armoryUpgradeLock(progress, upgrade)) card.append(statLine(armoryUpgradeLock(progress, upgrade)));
     else if (upgrade.family && discoveryCount < upgrade.discoveries) {
       card.append(statLine('Discover ' + upgrade.discoveries + ' ' + upgrade.group.toLowerCase() +
         ' companions (' + discoveryCount + '/' + upgrade.discoveries + ')'));
@@ -2214,15 +2455,37 @@ function renderSettings() {
     })) group.append(choice('audio', id, label));
   } else if (settingsGroup === 'Controls') {
     group.append(choice('controls', 'shiftLockEnabled', 'Shift Lock', 'Toggle in the game to use mouse-look and strafe. Press Escape to release the pointer.'),
-      select('Shift Lock key', prefs.controls.shiftLockKey, shiftLockKeys, value => changePreference('controls', 'shiftLockKey', value)),
+      select('Shift Lock activation', prefs.controls.shiftLockMode, [['toggle', 'Press to toggle'], ['hold', 'Hold the key']],
+        value => changePreference('controls', 'shiftLockMode', value)),
       choice('controls', 'sprintEnabled', 'Sprint', 'Move faster while sprint is active.'),
-      select('Sprint key', prefs.controls.sprintKey, sprintKeys, value => changePreference('controls', 'sprintKey', value)),
       select('Sprint activation', prefs.controls.sprintMode, [['hold', 'Hold the key'], ['toggle', 'Press to toggle']],
         value => changePreference('controls', 'sprintMode', value)),
+      choice('controls', 'crosshairEnabled', 'Show Shift Lock crosshair'),
+      choice('controls', 'controllerEnabled', 'Enable game controller'),
+      choice('graphics', 'firstPerson', 'First-person camera'),
       slider('Camera distance', 'cameraDistance', 'graphics'), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'),
       slider('Camera field of view', 'cameraFov', 'graphics', value => Math.round(cameraFovDegrees(value / 100)) + '°'),
       slider('Shift Lock shoulder offset', 'cameraShoulder', 'graphics', value => value === 50 ? 'Centered' :
         `${Math.abs(value - 50) * 2}% ${value < 50 ? 'left' : 'right'}`));
+    const bindings = el('div', 'pv-cards pv-binding-grid');
+    const bindingWarning = el('p', 'pv-summary');
+    bindingWarning.setAttribute('role', 'status');
+    for (const { id, label } of controlBindings) {
+      const field = select(label + ' key', prefs.controls[id], bindingChoices, value => {
+        const problem = bindingConflict(prefs.controls, id, value);
+        bindingWarning.textContent = problem;
+        if (problem) field.querySelector('select').value = prefs.controls[id];
+        else changePreference('controls', id, value);
+      });
+      bindings.append(field);
+    }
+    group.append(el('h4', '', 'Keyboard bindings'), bindingWarning, bindings, statLine('Escape · Settings or close menu. Mouse wheel · Zoom.'),
+      button('Reset Controls', () => {
+        prefs.controls = defaultPreferences().controls;
+        if (!writeStorage(preferencesKey, prefs)) showFeedback('This browser could not save the new controls.', { error: true });
+        updateWorld();
+        refreshPanel();
+      }), statLine('Controller · left stick or D-pad to move, right stick to look, A jump, X interact, Y inventory, LB map, RB shoulder, LT slow walk, left-stick press sprint, View quick travel, Menu settings.'));
   } else if (settingsGroup === 'Graphics') {
     const qualityOptions = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']];
     group.append(select('Graphics quality', prefs.graphics.quality, qualityOptions,
@@ -2235,6 +2498,8 @@ function renderSettings() {
       value => changePreference('graphics', 'particles', value)), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'),
     choice('graphics', 'ambientOcclusion', 'Ambient occlusion', 'Adds contact shadows on High and Ultra.'),
     choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the sky in suitable materials on High and Ultra.'),
+    choice('graphics', 'chromeSparkles', 'Chrome sparkles'), slider('HUD size', 'hudSize', 'graphics', value => Math.round(80 + value * .4) + '%'),
+    choice('graphics', 'showHudDetails', 'Show farming HUD'),
     choice('graphics', 'compactGiants', 'Compact Giant and Titanium pets', 'Makes oversized pets smaller on this screen while keeping their stats and farming positions.'));
     for (const [id, label] of Object.entries({
       shadows: 'Dynamic shadows', antiAliasing: 'Anti-aliasing', bloom: 'Bloom',
@@ -2304,7 +2569,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-1');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-2');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2357,7 +2622,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-1');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-2');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -2839,6 +3104,11 @@ function tickFarming() {
   if (crankActive && !canOperateGenerator(world.getPosition())) void setCranking(false);
   const position = world.getPosition();
   let next = crankActive ? advanceGenerator(progress, elapsed) : progress;
+  crystalBuffElapsed = progress.crystalBuffs.active ? crystalBuffElapsed + elapsed : 0;
+  if (progress.crystalBuffs.active && crystalBuffElapsed >= Math.min(1000, progress.crystalBuffs.remainingMs)) {
+    next = advanceCrystalBuff(next, crystalBuffElapsed);
+    crystalBuffElapsed = 0;
+  }
   const events = soloFarm.advance([{ id: 'solo', position, progress: next }], now, (_, reward) => {
     const awarded = awardCrystalBreak(next, reward, { now });
     if (awarded.event.type === 'error') return false;
@@ -2950,7 +3220,8 @@ async function joinOnline(newGuest = false) {
     farming = joined.farm;
     crankActive = joined.generator?.active === true;
     world?.setPosition(joined.self);
-    progress = joined.progress;
+    progress = compatibleOnlineProgress(joined.progress);
+    online.setBuffPresence(!document.hidden);
     income = [];
     lastReveal = undefined;
     auto = undefined;
@@ -3024,7 +3295,7 @@ function leaveOnline() {
 function setProximity(target) {
   nearby = target;
   interact.textContent = target?.type === 'gather' ? 'Gather ' + target.label : target?.type === 'generator' ?
-    (crankActive ? 'Press E to Stop Generator' : 'Press E to Operate Generator') : target?.label || 'Interact';
+    (`Press ${keyLabel(prefs.controls.interactKey)} to ${crankActive ? 'Stop' : 'Operate'} Generator`) : target?.label || 'Interact';
   interact.disabled = !target;
 }
 
@@ -3046,7 +3317,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261203-1');
+    const { mountWorld } = await import('./world.js?v=20261203-2');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),
@@ -3057,6 +3328,7 @@ async function startWorld() {
       },
       onInteract(id) {
         if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
+        else if (id === ARMORY_BLACKSMITH.id) { smithWaypoint = false; openScreen('Armory'); }
         else if (Object.hasOwn(WINTER_QUEST_SITES, id)) void act({ type: 'seasonVisit', siteId: id });
         else if (Object.hasOwn(SPECIAL_RESEARCH_SITES, id)) {
           researchView = SPECIAL_RESEARCH_SITES[id].group;
@@ -3081,6 +3353,23 @@ async function startWorld() {
             else eggView = 'classic';
           }
           openScreen('Hatch');
+        }
+      },
+      onShoulderChange: value => changePreference('graphics', 'cameraShoulder', value),
+      onShortcut(action) {
+        if (action === 'inventory') { petView = 'Inventory'; openScreen('Pets'); }
+        else if (action === 'encyclopedia') { petView = 'Collection'; openScreen('Pets'); }
+        else if (action === 'map') openAtlas();
+        else if (action === 'journal') openJournal('Quests');
+        else if (action === 'recallPets') void updateFarmSettings({ area: null, enabled: false });
+        else if (action === 'quickTravel') openScreen('Explore');
+        else if (action === 'customizePet') {
+          const pet = progress.inventory.find(item => item.id === progress.equipped[0]) || progress.inventory[0];
+          if (pet) inspectPet(speciesById.get(pet.speciesId), [pet.variant], pet.variant, pet);
+        } else if (action === 'fullscreen') void toggleFullscreen();
+        else if (action === 'escape') {
+          if (screen) closeMenu();
+          else if (!document.fullscreenElement) openScreen('Settings');
         }
       },
       onMove(position) {
@@ -3129,19 +3418,9 @@ root.addEventListener('pointerdown', event => {
 root.addEventListener('keydown', event => {
   if (event.target.matches('input, textarea, select, [contenteditable]') || event.ctrlKey || event.metaKey) return;
   root.dataset.inputMode = 'keyboard';
-  if (event.code === 'KeyI' && !event.repeat && event.target.matches('.pv-world canvas')) {
+  if (event.code === 'Escape' && screen && !root.querySelector('dialog[open]') && !document.fullscreenElement) {
     event.preventDefault();
-    if (screen === 'Pets') closeMenu();
-    else openScreen('Pets');
-  }
-  if (event.code === 'KeyM' && !event.repeat && event.target.matches('.pv-world canvas')) {
-    event.preventDefault();
-    openAtlas();
-  } else if (event.code === 'KeyJ' && !event.repeat && event.target.matches('.pv-world canvas')) {
-    event.preventDefault();
-    openJournal('Quests');
-  } else if (event.code === 'Escape' && screen === 'Atlas' && !document.fullscreenElement) {
-    event.preventDefault();
+    event.stopPropagation();
     closeMenu();
   }
 }, { capture: true, signal });
@@ -3161,6 +3440,7 @@ farmingTimer = setInterval(tickFarming, 200);
 
 document.addEventListener('visibilitychange', () => {
   previousFarmTick = Date.now();
+  online.setBuffPresence(!document.hidden);
   if (document.hidden) void setCranking(false);
 }, { signal });
 

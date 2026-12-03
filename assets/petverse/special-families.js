@@ -1,4 +1,4 @@
-import { PERMANENT_BIOMES } from './special-biomes.js?v=20261202-7';
+import { PERMANENT_BIOMES } from './special-biomes.js?v=20261203-2';
 
 const freezeRecords = records => Object.freeze(records.map(Object.freeze));
 

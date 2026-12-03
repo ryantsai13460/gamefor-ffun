@@ -1,8 +1,10 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { beam, createRemasterRig, eye, joint, leaf, loft } from './remaster-rig.js?v=20261203-1';
+import { strikeMotion } from './companion-strikes.js?v=20261203-2';
+import { beam, createRemasterRig, eye, gaitFrame, joint, jointedPaw, leaf, loft, posePaw } from './remaster-rig.js?v=20261203-2';
 
 const sides = [-1, 1];
-const { clamp, damp } = THREE.MathUtils;
+const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
+const tau = Math.PI * 2;
 
 // Ratios for breast, cranium, bill, wing sweep, tail and wingbeat. All birds
 // share the shoulder/wrist solution but use different flight silhouettes.
@@ -353,7 +355,8 @@ function dragonLeg(kit, body, shell, dark, under, side, front, spread, height, z
     beam(kit, paw, 'Individual talon', under, [toe * .057, -.01, .116], [toe * .061, -.044, .204 - Math.abs(toe) * .02],
       toe === 0 ? .035 : .027);
   }
-  return { hip, knee, paw, side, front };
+  const end = front ? 1 : -1;
+  return { ...jointedPaw(hip, knee, paw, { side, end, stride: .55 }), paw, front };
 }
 
 const dragonLineages = {
@@ -502,65 +505,76 @@ export const flightRemasterModels = Object.freeze({
 });
 
 export function animateRemasterFlight(rig, time, phase = 0, {
-  activity = 0, strikeAge = Infinity, celebration = 0, greeting = 0,
-  turn, travel, scale = 1, ground, state, reducedMotion = false, dt = 1 / 60
+  activity = 0, working = false, strikeAge = Infinity, celebration = 0, greeting = 0,
+  turn = 0, travel, pace, scale = 1, ground, state, reducedMotion = false, dt
 } = {}) {
-  const pace = reducedMotion ? 0 : clamp(activity, 0, 1);
-  const cheer = reducedMotion ? 0 : celebration;
-  const greet = reducedMotion ? 0 : greeting;
-  const ease = clamp(dt, .004, .1);
+  const move = reducedMotion ? 0 : clamp(activity, 0, 1);
+  const cheer = reducedMotion ? 0 : clamp(celebration, 0, 1);
+  const greet = reducedMotion ? 0 : clamp(greeting, 0, 1);
+  const ease = clamp(dt ?? 1 / 60, 0, .1);
   const heavy = rig.heavy ? .77 : 1;
   const dragon = rig.kind === 'dragon';
   const moth = rig.kind === 'moth';
+  const rest = state === 'rest' || state === 'resting';
   const breathing = reducedMotion ? 0 : Math.sin(time * 2.16 + phase);
-  const legCycle = Number.isFinite(travel) ? 5.2 * travel / scale : time * (3.9 + 6.1 * pace);
-  const strike = !reducedMotion && strikeAge >= 0 && strikeAge < .43 ? Math.sin(Math.PI * strikeAge / .43) : 0;
-  const lean = !reducedMotion && Number.isFinite(turn) ? clamp(turn * .075, -.24, .24) : 0;
-  const cycle = !reducedMotion ? Math.sin(time * (rig.profile.rate + pace * 2.6) * heavy + phase) : 0;
-  const flight = rig.profile.lift * (.66 + .34 * pace);
-  const rest = !reducedMotion && dragon && ['rest', 'resting'].includes(state) ? -.023 : 0;
-  rig.body.position.y = flight + rest + cycle * (dragon ? 0 : .048) + strike * (dragon ? .018 : .18);
+  const strike = reducedMotion ? 0 : strikeMotion(strikeAge, rig.heavy ? .53 : .43);
+  const turnRate = reducedMotion ? 0 : clamp(turn, -3, 3);
+  const lean = turnRate * .075;
+  const step = gaitFrame(rig, { time, activity: move, travel, pace, turn: turnRate, dt, state, scale, reducedMotion });
+  const motion = Math.max(smoothstep(move, .02, .47), Math.abs(turnRate) * .075);
+  const rate = (rig.profile.rate + move * 2.6) * heavy;
+  const clock = rig.wingClock = reducedMotion ? phase : ((dt === undefined || rig.wingClock === undefined
+    ? time * rate + phase : rig.wingClock + rate * ease) % tau);
+  const cycle = reducedMotion ? 0 : Math.sin(clock);
+  const speed = pace ?? move * 5;
+  let target = rest && !moth ? 0 : 1;
+  if (dragon) target = working || rest || reducedMotion ? 0 : Math.max(smoothstep(speed, 3.7, 5.3), cheer * .56, strike * .13);
+  const previousFlight = rig.airAmount ?? Number(!dragon);
+  const airborne = rig.airAmount = reducedMotion ? target : damp(previousFlight, target, target > previousFlight ? 5.8 : 7.2, ease);
+  const glide = moth ? 0 : smoothstep(speed, 2.4, 4.7) * airborne;
+  const grounded = dragon ? (rest ? -.052 : -.057 * motion) : 0;
+  const height = dragon ? .35 + cycle * .027 : (rig.profile.lift * (.66 + .34 * move) + cycle * .048 * (1 - glide * .5));
+  rig.body.position.y = lerp(grounded, height, airborne) + strike * (dragon ? .018 : .18) + cheer * .084;
   rig.body.scale.y = 1 + breathing * .009;
-  rig.body.rotation.x = reducedMotion ? 0 : dragon ? -.16 * strike : .13 * pace - .24 * strike + .045 * breathing;
-  rig.body.rotation.z = lean + (reducedMotion ? 0 : cycle * .019);
-  rig.head.rotation.y = reducedMotion ? 0 : -lean * .55 + Math.sin(time * 1.46 + phase) * (1 - pace) * .105;
+  rig.body.rotation.x = reducedMotion ? 0 : lerp(-.16 * strike, .13 * move - .24 * strike + .045 * breathing, airborne) - cheer * .088;
+  rig.body.rotation.z = lean * (.72 + airborne * .28) + cycle * .019 * airborne;
+  rig.head.rotation.y = reducedMotion ? 0 : -lean * .55 + Math.sin(time * 1.46 + phase) * (1 - move) * .105;
   rig.head.rotation.x = reducedMotion ? 0 : dragon ? -.27 * strike + .042 * breathing - .10 * greet - .07 * cheer :
     -rig.body.rotation.x * .66 + .045 * breathing - .14 * greet - .074 * cheer;
   if (rig.jaw) rig.jaw.rotation.x = strike * (dragon ? .40 : .14) + .09 * greet;
   if (rig.tail) {
-    rig.tail.rotation.x = reducedMotion ? 0 : .047 * breathing - .17 * strike + .10 * pace;
+    rig.tail.rotation.x = reducedMotion ? 0 : .047 * breathing - .17 * strike + .10 * move;
     rig.tail.rotation.z = reducedMotion ? 0 : -.82 * lean + .038 * cycle;
   }
-  const fly = !dragon || strike > 0 || cheer > 0;
   for (const { shoulder, wrist, side } of rig.flightWings) {
-    const drive = (moth ? .60 : dragon ? .33 : .42) * heavy * (.63 + pace * .37);
-    const beat = cycle * drive * (fly ? 1 : .23);
-    const rise = dragon ? .29 : moth ? .23 : .089;
-    const folded = dragon ? .57 : moth ? .075 : .11 * (1 - pace);
+    const drive = (moth ? .60 : dragon ? .37 : .42) * heavy * (1 - glide * .69);
+    const beat = cycle * drive * (.17 + airborne * .83);
+    const rise = dragon ? lerp(.29, .18, airborne) : moth ? .23 : .089 + (1 - airborne) * .13;
+    const folded = dragon ? lerp(.57, .16, airborne) : moth ? .075 : .11 * (1 - move) + (1 - airborne) * .38;
     shoulder.rotation.z = side * (rise + beat + strike * .21 + cheer * .21);
-    shoulder.rotation.y = side * (folded - .38 * (dragon ? strike : pace) + lean * .38);
+    shoulder.rotation.y = side * (folded - .31 * (dragon ? strike : move)) + lean * .38;
     wrist.rotation.z = side * (-.14 - beat * .54 - strike * .16);
     wrist.rotation.y = side * (dragon ? .24 : .13 + beat * .25);
     wrist.rotation.x = reducedMotion ? 0 : cycle * .11 + strike * .19;
   }
+  const pawPose = { rig, activity: motion, strike, rest, ground, bodyPitch: rig.body.rotation.x, bodyLift: grounded, blend: airborne };
   for (const leg of rig.feet || []) {
     if (!dragon) {
-      leg.hip.rotation.x = reducedMotion ? .31 : .39 + .28 * pace + .087 * breathing - strike * .63;
-      leg.ankle.rotation.x = reducedMotion ? -.25 : -.22 - .28 * pace + strike * .37;
+      leg.hip.rotation.x = reducedMotion ? .31 : lerp(.035, .39 + .28 * move + .087 * breathing, airborne) - strike * .63;
+      leg.ankle.rotation.x = reducedMotion ? -.25 : lerp(-.01, -.22 - .28 * move, airborne) + strike * .37;
       continue;
     }
-    const step = legCycle + (leg.side === (leg.front ? 1 : -1) ? Math.PI : 0);
-    const stride = reducedMotion ? 0 : Math.cos(step) * pace * .50 * heavy;
-    const swing = reducedMotion ? 0 : Math.max(0, Math.sin(step)) * pace * .78 * heavy;
-    const rush = leg.front ? strike : 0;
-    const slope = ground && !reducedMotion ? clamp(ground(leg.hip.position.x, leg.hip.position.z + stride * .09), -.11, .13) : 0;
-    leg.hip.rotation.x = reducedMotion ? 0 : damp(leg.hip.rotation.x, stride - rush * .32, 16, ease);
-    leg.knee.rotation.x = reducedMotion ? 0 : damp(leg.knee.rotation.x, swing * (leg.front ? -.66 : .87) + rush * .17 + slope, 16, ease);
-    leg.paw.rotation.x = -.59 * leg.hip.rotation.x - .53 * leg.knee.rotation.x;
+    if (reducedMotion) {
+      leg.hip.rotation.x = 0;
+      leg.knee.rotation.x = 0;
+      leg.paw.rotation.x = 0;
+    } else {
+      posePaw(leg, step, pawPose);
+    }
   }
   for (const { node, offset, rest } of rig.tailJoints || []) {
     node.rotation.x = reducedMotion ? rest : rest + .041 * breathing + strike * .11;
-    node.rotation.y = reducedMotion ? 0 : Math.sin(time * 3.2 + phase - offset) * (.09 + .13 * pace) + lean * .45;
+    node.rotation.y = reducedMotion ? 0 : Math.sin(time * 3.2 + phase - offset) * (.09 + .13 * move + .12 * greet) + lean * .45;
   }
   for (const { stem, side } of rig.antennae || []) {
     stem.rotation.z = side * (.09 * breathing + .16 * greet - .14 * strike);

@@ -1,18 +1,20 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=20261123-4';
 import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_SURVEYS,
-  TRAVEL_BIOMES } from './biomes.js?v=20261202-7';
-import { createExpeditionTerrain } from './expedition-art.js?v=20261202-7';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-7';
+  TRAVEL_BIOMES } from './biomes.js?v=20261203-2';
+import { createExpeditionTerrain } from './expedition-art.js?v=20261203-2';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261203-2';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
-import { REBIRTH_ALTAR } from './model.js?v=20261202-7';
+import { REBIRTH_ALTAR } from './model.js?v=20261203-2';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
-import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261202-7';
+import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-2';
 import { createWinterScenery } from './winter-art.js?v=20261202-7';
-import { STORY_POSTS } from './story.js?v=20261202-7';
+import { STORY_POSTS } from './story.js?v=20261203-2';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
 import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
 import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
+import { createBlacksmith } from './blacksmith-art.js?v=20261203-2';
+import { BLACKSMITH_BUILDING } from './realm16.js?v=20261203-2';
 
 const TAU = Math.PI * 2;
 
@@ -93,6 +95,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     { x: -14, z: 21.15, radius: 4.75 },
     { x: -22, z: -18, radius: 7.7 },
     { x: 8.8, z: 12.99, radius: 2.7 },
+    { ...BLACKSMITH_BUILDING, radius: 5.35 },
     { x: 17.75, z: -25.1, radius: 3.3 },
     ...storyPosts.map(point => ({ ...point, radius: 1 })),
     { ...hub, radius: 3.8 },
@@ -243,6 +246,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   path([[-22, -13.3], [-19.4, -12.8], [-13, -13], [-8, -10], [0, -9], [6, -11], [13, -17], [21, -17]], 2.35, '#ccba91', .04);
   path([[1.0, 11.24], [3.75, 12.3], [6.14, 13.62], [8.8, 14.6]], 1.94, '#d9bf9c', .042);
   path([[-1.8, 18], [-6.45, 21.8], [-10.5, 24.2], [GENERATOR_SITE.x, GENERATOR_SITE.z]], 1.9, '#d0ba92', .042);
+  path([[-1.05, 14.65], [-4.7, 16.5], [-7.81, 17.2], [-10, 16.84], [-10, 15.48]], 1.5, '#d0ba92', .047);
 
   const portal = groupAt(hub.x, 0, hub.z);
   portal.name = 'Atlas Plaza';
@@ -402,6 +406,9 @@ export function createMeadow(scene, kit, nodes, eggs) {
   batchPlantedMeshes(workshop);
   obstacles.push({ x: -12.2, z: -6.0, radius: 2.40, height: 4.45 });
   interactables.push({ type: 'upgrade', id: 'upgrades', label: 'Workshop', x: -12.2, z: -3.45, group: workshop });
+  const blacksmith = createBlacksmith(kit, { groupAt, label, batch: batchPlantedMeshes });
+  interactables.push(blacksmith.target);
+  obstacles.push(...blacksmith.obstacles);
 
   const rebirthCave = createRebirthCave(world, kit, { origin: REBIRTH_ALTAR, egg: embergeode, label, batch: batchPlantedMeshes });
   interactables.push(...rebirthCave.targets);
@@ -422,8 +429,9 @@ export function createMeadow(scene, kit, nodes, eggs) {
     { x: 0, z: 11 }, { x: 7.4, z: 5.5 }];
   interactables.push(...expedition.interactables, ...overworld.interactables, ...realms.interactables);
   obstacles.push(...expedition.obstacles, ...overworld.obstacles, ...realms.obstacles);
-  const markers = new Map();
+  const markers = new Map(realms.markers);
   for (const survey of REGION_SURVEYS) {
+    if (markers.has(survey.id)) continue;
     const marker = groupAt(survey.x, 0, survey.z);
     marker.name = survey.label;
     mesh(marker, 'beam', '#758b86', 0, .18, 0, .74, .36, .74);
@@ -490,7 +498,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
   for (let i = 0; i < 560; i++) {
     const x = (random() - .5) * 74;
     const z = (random() - .5) * 74;
-    if (Math.hypot(x, z) > 37.6 || nearGenerator(x, z) || rebirthCave.occupies(x, z) ||
+    if (Math.hypot(x, z) > 37.6 || nearGenerator(x, z) || rebirthCave.occupies(x, z) || blacksmith.occupies(x, z, .65) ||
         limits.some(point => Math.hypot(point.x - x, point.z - z) < 2.15)) continue;
     if (Math.abs(x - 1) < 2.45 && z > -10 || Math.abs(z - 6) < 2.35 && Math.abs(x) < 16 || Math.abs(x - 18) < 2.8) continue;
     const tint = ['#78a66b', '#9bc486', '#6fa163', '#b3ca79'][i % 4];
@@ -506,7 +514,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     const x = Math.cos(angle) * distance;
     const z = Math.sin(angle) * distance;
     if (Math.abs(x) < 4.5 || Math.abs(z - 5.5) < 3.8 && Math.abs(x) < 26 || Math.abs(x - 17) < 3 ||
-      nearGenerator(x, z) || rebirthCave.occupies(x, z, .7) ||
+      nearGenerator(x, z) || rebirthCave.occupies(x, z, .7) || blacksmith.occupies(x, z, 1.4) ||
       (x > -23 && x < -13 && Math.abs(z + 12.7) < 1.65) ||
       limits.some(point => Math.hypot(point.x - x, point.z - z) < 3.25)) continue;
     const size = .68 + random() * .86;
@@ -548,7 +556,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     if (index % 3 === 0) decoration('round', '#efc293', x, height * .78, z - .10, .089, .19, .087);
   }
   plantSunstepBorders(decoration, (x, z) => !nearGenerator(x, z) && !nearExpedition(x, z) &&
-    !rebirthCave.occupies(x, z, .52) && sunstepCreekDistance(x, z) > 2.9 &&
+    !rebirthCave.occupies(x, z, .52) && !blacksmith.occupies(x, z, .65) && sunstepCreekDistance(x, z) > 2.9 &&
     !limits.some(point => Math.hypot(x - point.x, z - point.z) < 1.18), seededRandom(404712));
   const grassPaint = new Map();
   const transform = new THREE.Object3D();
@@ -581,6 +589,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     horizon.visible = !position || Math.max(Math.abs(position.x), Math.abs(position.z)) < 60;
     overworld.updateScenery(time, graphics, position);
     realms.updateScenery(time, graphics, position, progress);
+    blacksmith.updateScenery(time, graphics, position);
   }
 
   return { interactables, obstacles, nodeViews, rebirthCave, fieldViews, sky, terrainHeight, updateScenery, markers };

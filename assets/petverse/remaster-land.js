@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { beam, createRemasterRig, eye, joint, leaf, loft } from './remaster-rig.js?v=20261203-1';
+import { beam, createRemasterRig, eye, joint, leaf, loft } from './remaster-rig.js?v=20261203-2';
 
 const sides = [-1, 1];
 const halfPi = Math.PI / 2;

@@ -1,37 +1,39 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-7';
-import { BIOME_LIGHT } from './expedition-art.js?v=20261202-7';
+import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261203-2';
+import { BIOME_LIGHT } from './expedition-art.js?v=20261203-2';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261202-7';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261202-7';
-import { createMeadow } from './meadow.js?v=20261202-7';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261203-1';
-import { STORY_POSTS } from './story.js?v=20261202-7';
+import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-2';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261203-2';
+import { createMeadow } from './meadow.js?v=20261203-2';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-2';
+import { STORY_POSTS } from './story.js?v=20261203-2';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261202-7';
+import { createMineView } from './mine-art.js?v=20261203-2';
 import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261202-7';
-import { canFarmArea } from './farming.js?v=20261202-7';
+import { canFarmArea } from './farming.js?v=20261203-2';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
-import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
-import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
+import { mountPointerLock } from './pointer-lock.js?v=20261203-2';
+import { PLAYER_SLOW_SPEED, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261203-2';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
 import { animateExplorer } from './explorer-model.js?v=20261202-5';
-import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261202-7';
+import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261203-2';
 import { petForm } from './pet-forms.js?v=20261202-7';
+import { controlAction } from './control-bindings.js?v=20261203-2';
+import { readController } from './controller-input.js?v=20261203-2';
+import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261203-2';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
+const armorById = new Map(ARMORY_ITEMS.map(item => [item.id, item]));
+const peerGear = ids => Array.isArray(ids) ? ids.slice(0, 6).map(id => armorById.get(id)).filter(Boolean) : [];
 const displayOptions = {
-  quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, rareAnimations: true,
+  quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, chromeSparkles: true, rareAnimations: true,
   showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false, showPetNames: true,
   collectionNumbers: true, shake: false, reducedMotion: false, cameraSensitivity: .5, cameraDistance: .5,
-  cameraFov: .5, cameraShoulder: .75
+  cameraFov: .5, cameraShoulder: .75, firstPerson: false
 };
-const keys = new Map([
-  ['KeyW', 'forward'], ['ArrowUp', 'forward'], ['KeyS', 'back'], ['ArrowDown', 'back'],
-  ['KeyA', 'left'], ['ArrowLeft', 'left'], ['KeyD', 'right'], ['ArrowRight', 'right']
-]);
-const inputNames = new Set(keys.values());
+const directions = new Set(['forward', 'back', 'left', 'right']);
+const inputNames = new Set([...directions, 'sprint', 'slowWalk']);
 const cameraStart = { yaw: .28, tilt: .43, distance: 15.3 };
 const renderQualities = new Set(['low', 'medium', 'high', 'ultra']);
 const particleCount = { off: 0, low: 9, medium: 21, high: 36 };
@@ -72,7 +74,7 @@ function disposeScene(scene, kit) {
 
 /** Mount a real WebGL game scene and return controls for the host interface. */
 export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onReady, onProximity, onBiome, onLockChange,
-  onGuideAction, onStoryProximity } = {}) {
+  onGuideAction, onStoryProximity, onShortcut, onShoulderChange } = {}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const canvas = document.createElement('canvas');
@@ -91,7 +93,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       onLockChange?.({ active: false, available: false, pending: false, reason: '' });
     });
     return { update() {}, setInput() {}, resetCamera() {}, interact() {}, talk() {}, jump() {}, showBurst() {},
-      toggleShiftLock() {}, releaseShiftLock() {}, getPosition: () => ({ ...SPAWN, heading: 0 }), setPosition() {}, destroy() {} };
+      toggleShiftLock() {}, releaseShiftLock() {}, switchShoulder() {}, getPosition: () => ({ ...SPAWN, heading: 0 }), setPosition() {}, destroy() {} };
   }
   host.prepend(canvas);
   const { skylight, sun } = createWorldLighting(scene, meadowLight);
@@ -190,8 +192,12 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   let ready = false;
   const held = new Map();
   const touch = new Set();
-  const sprintHeld = new Set();
+  let heldLockKey;
+  let controller = null;
+  let controllerUnavailable = typeof navigator.getGamepads !== 'function';
+  let eyePitch = 0;
   let pointer;
+  let secondTouch;
 
   function resize() {
     viewportWidth = Math.max(1, Math.floor(host.clientWidth));
@@ -225,6 +231,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       Object.assign(view, cameraStart);
       view.distance = configuredCameraDistance();
       if (biomeAt(position) && Number.isFinite(position.heading)) view.yaw = angleDelta(position.heading - Math.PI, 0);
+      eyePitch = 0;
       clearInput();
     }
     if (movedFar) {
@@ -235,6 +242,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function setInput(name, active) {
     if (!inputNames.has(name)) return;
+    if (name === 'sprint' && active && !touch.has(name) && controls.sprintEnabled && controls.sprintMode === 'toggle') {
+      sprintLatched = !sprintLatched;
+    }
     if (active) touch.add(name);
     else touch.delete(name);
   }
@@ -289,24 +299,60 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     view.distance = configuredCameraDistance();
     const biome = biomeAt(traveler.position);
     if (biome) view.yaw = angleDelta(biome.arrival.heading - Math.PI, 0);
+    eyePitch = 0;
     cameraInitialized = false;
   }
 
   function clearInput() {
     held.clear();
     touch.clear();
-    sprintHeld.clear();
     sprintLatched = false;
   }
 
-  function isSprintKey(code) {
-    return controls.sprintKey === code || controls.sprintKey === 'ControlLeft' && (code === 'ControlRight' || code === 'KeyR');
+  function pollController(dt) {
+    const previous = controller;
+    controller = null;
+    if (controllerUnavailable || !controls.controllerEnabled || !document.hasFocus()) return;
+    try {
+      controller = readController(navigator.getGamepads());
+    } catch {
+      // A host iframe may not grant the browser's gamepad permission.
+      controllerUnavailable = true;
+    }
+    if (!controller) return;
+    if (!overlayOpen && (controller.lookX || controller.lookY)) {
+      rotateCamera(controller.lookX * dt * 260, controller.lookY * dt * 210);
+    }
+    for (const action of controller.buttons) {
+      if (previous?.id === controller.id && previous.buttons.has(action)) continue;
+      if (overlayOpen && action !== 'escape') continue;
+      if (action === 'sprint' && controls.sprintEnabled && controls.sprintMode === 'toggle') sprintLatched = !sprintLatched;
+      else if (action !== 'sprint' && action !== 'slowWalk') activateAction(action);
+    }
+  }
+
+  function switchShoulder() {
+    const offset = clamp(graphics.cameraShoulder, 0, 1);
+    const next = offset === .5 ? .75 : Math.round((1 - offset) * 100) / 100;
+    graphics.cameraShoulder = next;
+    onShoulderChange?.(next);
+  }
+
+  function activateAction(action) {
+    if (action === 'jump') jump();
+    else if (action === 'interact') {
+      const target = nearestInteractable([...talkingPosts, workshop.target]) || activeTarget;
+      if (target) interact(target);
+    } else if (action === 'shoulder') switchShoulder();
+    else if (action === 'escape' && (shiftLock.active || shiftLock.pending)) shiftLock.release();
+    else onShortcut?.(action);
   }
 
   function rotateCamera(dx, dy) {
     const sensitivity = .5 + clamp(graphics.cameraSensitivity, 0, 1);
     view.yaw = angleDelta(view.yaw - dx * .009 * sensitivity, 0);
     view.tilt = clamp(view.tilt + dy * .0055 * sensitivity, .20, 1.12);
+    eyePitch = clamp(eyePitch - dy * .0075 * sensitivity, -1.36, 1.36);
     cameraLookTravel += Math.abs(dx) + Math.abs(dy);
     if (cameraLookTravel >= 9) {
       cameraLookTravel = 0;
@@ -323,40 +369,32 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   });
 
   canvas.addEventListener('keydown', event => {
-    if (overlayOpen || event.altKey || event.metaKey || event.isComposing) return;
-    if (controls.sprintEnabled && isSprintKey(event.code)) {
-      event.preventDefault();
-      if (!event.repeat) {
-        sprintHeld.add(event.code);
-        if (controls.sprintMode === 'toggle') sprintLatched = !sprintLatched;
-      }
-      return;
-    }
-    const controlSprinting = controls.sprintKey === 'ControlLeft' &&
-      (sprintHeld.has('ControlLeft') || sprintHeld.has('ControlRight'));
-    if (event.ctrlKey && (!controlSprinting || !keys.has(event.code) && event.code !== 'Space' && event.code !== controls.shiftLockKey)) return;
-    if (controls.shiftLockEnabled && controls.shiftLockKey === event.code) {
-      event.preventDefault();
-      if (!event.repeat) shiftLock.toggle();
-    } else if (keys.has(event.code)) {
-      event.preventDefault();
-      held.set(event.code, keys.get(event.code));
-    } else if (event.code === 'KeyE') {
-      const target = nearestInteractable([...talkingPosts, workshop.target]) || activeTarget;
-      if (!target) return;
-      event.preventDefault();
-      if (!event.repeat) interact(target);
-    } else if (event.code === 'Space' || event.code === 'KeyF' || event.code === 'Enter') {
-      event.preventDefault();
-      if (!event.repeat) {
-        if (event.code === 'Space') jump();
-        else interact();
-      }
+    if (overlayOpen || event.metaKey || event.isComposing || event.getModifierState?.('AltGraph')) return;
+    const action = controlAction(controls, event.code);
+    if (!action || action === 'shiftLock' && !controls.shiftLockEnabled || action === 'sprint' && !controls.sprintEnabled) return;
+    const modifierMovement = directions.has(action) || action === 'jump';
+    if (event.ctrlKey && action !== 'sprint' && !(modifierMovement && controls.sprintEnabled &&
+      (held.get('ControlLeft') === 'sprint' || held.get('ControlRight') === 'sprint'))) return;
+    if (event.altKey && action !== 'slowWalk' && !(modifierMovement &&
+      (held.get('AltLeft') === 'slowWalk' || held.get('AltRight') === 'slowWalk'))) return;
+    event.preventDefault();
+    if (action === 'shiftLock' && !event.repeat) {
+      if (controls.shiftLockMode === 'hold') {
+        if (!shiftLock.active && !shiftLock.pending && shiftLock.toggle()) heldLockKey = event.code;
+      } else shiftLock.toggle();
+    } else if (directions.has(action) || action === 'slowWalk' || action === 'sprint') {
+      held.set(event.code, action);
+      if (action === 'sprint' && !event.repeat && controls.sprintMode === 'toggle') sprintLatched = !sprintLatched;
+    } else if (!event.repeat) {
+      activateAction(action);
     }
   }, { signal });
-  canvas.addEventListener('keyup', event => {
+  window.addEventListener('keyup', event => {
     held.delete(event.code);
-    sprintHeld.delete(event.code);
+    if (event.code === heldLockKey) {
+      heldLockKey = undefined;
+      shiftLock.release();
+    }
   }, { signal });
   canvas.addEventListener('blur', clearInput, { signal });
   window.addEventListener('blur', () => {
@@ -371,28 +409,40 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   canvas.addEventListener('contextmenu', event => event.preventDefault(), { signal });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    view.distance = clamp(view.distance + Math.sign(event.deltaY) * 1.2, 6, 27);
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1);
+    view.distance = clamp(view.distance + clamp(pixels * .012, -2.4, 2.4), 6, 27);
   }, { passive: false, signal });
 
   canvas.addEventListener('pointerdown', event => {
+    if (overlayOpen) return;
     if (shiftLock.active) {
       if (event.button === 0) interactFromCamera(0, 0);
       return;
     }
-    if (pointer || event.button !== 0 && event.button !== 2) return;
+    if (event.button !== 0 && event.button !== 2) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture?.(event.pointerId);
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, travel: 0 };
+    const contact = { id: event.pointerId, x: event.clientX, y: event.clientY, travel: 0, type: event.pointerType };
+    if (!pointer) pointer = contact;
+    else if (!secondTouch && pointer.type === 'touch' && contact.type === 'touch') {
+      pointer.travel = contact.travel = 8;
+      secondTouch = contact;
+    }
   }, { signal });
   canvas.addEventListener('pointermove', event => {
-    if (pointer?.id !== event.pointerId) return;
-    const dx = event.clientX - pointer.x;
-    const dy = event.clientY - pointer.y;
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-    pointer.travel += Math.abs(dx) + Math.abs(dy);
-    rotateCamera(dx, dy);
+    const contact = pointer?.id === event.pointerId ? pointer : secondTouch?.id === event.pointerId ? secondTouch : undefined;
+    if (!contact || overlayOpen) return;
+    const span = secondTouch ? Math.hypot(pointer.x - secondTouch.x, pointer.y - secondTouch.y) : 0;
+    const dx = event.clientX - contact.x;
+    const dy = event.clientY - contact.y;
+    contact.x = event.clientX;
+    contact.y = event.clientY;
+    contact.travel += Math.abs(dx) + Math.abs(dy);
+    if (secondTouch) {
+      const change = Math.hypot(pointer.x - secondTouch.x, pointer.y - secondTouch.y) - span;
+      view.distance = clamp(view.distance - change * .046, 6, 27);
+    } else rotateCamera(dx, dy);
   }, { signal });
   const raycaster = new THREE.Raycaster();
   const hitPoint = new THREE.Vector2();
@@ -415,10 +465,12 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const bounds = canvas.getBoundingClientRect();
       interactFromCamera((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
     }
-    pointer = undefined;
   }, { signal });
-  for (const eventName of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(eventName, event => {
-    if (pointer?.id === event.pointerId) pointer = undefined;
+  for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(eventName, event => {
+    if (pointer?.id === event.pointerId) {
+      pointer = secondTouch;
+      secondTouch = undefined;
+    } else if (secondTouch?.id === event.pointerId) secondTouch = undefined;
   }, { signal });
 
   canvas.addEventListener('webglcontextlost', event => {
@@ -434,21 +486,70 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     frame = requestAnimationFrame(draw);
   }, { signal });
 
-  function companion(speciesId, variant, position) {
+  function companion(speciesId, variant, position, items = []) {
     const spec = petById.get(speciesId);
     if (!spec) return null;
-    const group = createPet(spec, variant, kit);
+    const group = createPet(spec, variant, kit, items);
     group.position.copy(position);
     scene.add(group);
     const scale = petScale(variant);
     const shadow = kit.mesh(scene, 'disc', shadowMaterial, position.x, .09, position.z, .55 * scale, 1, .43 * scale);
     const form = petForm(variant);
-    const label = nameTag(host, oversized(form) ? `${form.name} ${spec.name}` : spec.name);
+    const chrome = form.material === 'chrome';
+    const label = nameTag(host, oversized(form) || chrome ? `${form.name} ${spec.name}` : spec.name);
     label.dataset.petVariant = variant || 'normal';
-    return { group, shadow, label, variant, form, scale, speciesId, target: new THREE.Vector3() };
+    return { group, shadow, label, variant, form, scale, speciesId, target: new THREE.Vector3(),
+      gear: items.map(item => item.id).join(':'), greetAt: performance.now() / 1000 };
+  }
+
+  function syncCompanionGear(entry, items) {
+    const next = items.map(item => item.id).join(':');
+    if (next === entry.gear) return;
+    entry.gear = next;
+    restoreCompanionMaterials(entry);
+    setPetGear(entry.group, items);
+  }
+
+  function restoreCompanionMaterials(entry) {
+    if (!entry.fadedMaterials) return;
+    for (const [mesh, source] of entry.fadedMaterials.originals) mesh.material = source;
+    for (const material of entry.fadedMaterials.clones.values()) material.dispose();
+    entry.fadedMaterials = undefined;
+  }
+
+  function fadeCompanion(entry, obstruction, dt) {
+    const target = obstruction ? .08 : 1;
+    const opacity = graphics.reducedMotion ? target : THREE.MathUtils.damp(entry.opacity ?? 1, target, 14, dt);
+    entry.opacity = opacity;
+    if (opacity >= .985) {
+      restoreCompanionMaterials(entry);
+      return;
+    }
+    if (!entry.fadedMaterials) {
+      const originals = new Map();
+      const clones = new Map();
+      function transparent(source) {
+        if (!clones.has(source)) {
+          const copy = source.clone();
+          copy.transparent = true;
+          copy.depthWrite = false;
+          clones.set(source, copy);
+        }
+        return clones.get(source);
+      }
+      entry.group.traverse(mesh => {
+        if (!mesh.isMesh || !mesh.material) return;
+        const source = mesh.material;
+        originals.set(mesh, source);
+        mesh.material = Array.isArray(source) ? source.map(transparent) : transparent(source);
+      });
+      entry.fadedMaterials = { originals, clones };
+    }
+    for (const [source, clone] of entry.fadedMaterials.clones) clone.opacity = source.opacity * opacity;
   }
 
   function releaseCharacter(entry) {
+    restoreCompanionMaterials(entry);
     scene.remove(entry.group);
     disposeModelInstances(entry.group);
     if (entry.shadow) scene.remove(entry.shadow);
@@ -462,7 +563,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const byId = new Map(activePets.map(pet => [pet.id, pet]));
     for (const [id, pet] of party) {
       const current = byId.get(id);
-      if (current?.speciesId === pet.speciesId && current?.variant === pet.variant) continue;
+      if (current?.speciesId === pet.speciesId && current?.variant === pet.variant) {
+        syncCompanionGear(pet, gearForPet(progress, current));
+        continue;
+      }
       releaseCharacter(pet);
       party.delete(id);
     }
@@ -470,7 +574,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     for (const item of activePets) {
       if (party.has(item.id)) continue;
       const spawn = traveler.position.clone().add(new THREE.Vector3(1.35 + party.size * .35, 0, 1.3));
-      const pet = companion(item.speciesId, item.variant, spawn);
+      const pet = companion(item.speciesId, item.variant, spawn, gearForPet(progress, item));
       if (pet) {
         pet.entering = true;
         party.set(item.id, pet);
@@ -509,8 +613,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         releaseCharacter(entry.companion);
         entry.companion = undefined;
       }
-      if (!entry.companion && visible && petById.has(spec)) {
-        entry.companion = companion(spec, variant, entry.group.position);
+      if (entry.companion) syncCompanionGear(entry.companion, peerGear(peer.pet?.gear));
+      else if (visible && petById.has(spec)) {
+        entry.companion = companion(spec, variant, entry.group.position, peerGear(peer.pet?.gear));
         entry.companion.entering = true;
         placeCompanion(entry.companion, entry.group.position, entry.direction, 0, 0, 0, 0);
       }
@@ -539,11 +644,11 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     for (const [key, pose] of visible) {
       let entry = farmParty.get(key);
       if (!entry) {
-        entry = companion(pose.speciesId, pose.variant, new THREE.Vector3(pose.x, 0, pose.z));
+        entry = companion(pose.speciesId, pose.variant, new THREE.Vector3(pose.x, 0, pose.z), peerGear(pose.gear));
         if (!entry) continue;
         entry.group.rotation.y = pose.heading || 0;
         farmParty.set(key, entry);
-      }
+      } else syncCompanionGear(entry, peerGear(pose.gear));
       entry.pose = pose;
     }
   }
@@ -572,17 +677,23 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     if (nextGraphics) {
       const previousDistance = graphics.cameraDistance;
+      const previousPerspective = graphics.firstPerson;
       graphics = { ...displayOptions, ...nextGraphics };
       if (!renderQualities.has(graphics.quality)) graphics.quality = displayOptions.quality;
       if (graphics.cameraDistance !== previousDistance) view.distance = configuredCameraDistance();
+      if (graphics.firstPerson !== previousPerspective) {
+        cameraInitialized = false;
+        canvas.dataset.cameraPerspective = graphics.firstPerson ? 'first-person' : 'third-person';
+      }
       renderQuality.update(graphics);
     }
     if (nextControls) {
       const previous = controls;
       controls = { ...controlDefaults, ...nextControls };
-      if (!controls.sprintEnabled || controls.sprintKey !== previous.sprintKey || controls.sprintMode !== previous.sprintMode) {
-        sprintHeld.clear();
-        sprintLatched = false;
+      if (Object.keys(controls).some(key => controls[key] !== previous[key])) clearInput();
+      if (controls.shiftLockKey !== previous.shiftLockKey || controls.shiftLockMode !== previous.shiftLockMode) {
+        heldLockKey = undefined;
+        if (shiftLock.active || shiftLock.pending) shiftLock.release();
       }
     }
     if (typeof nextOverlay === 'boolean' && nextOverlay !== overlayOpen) {
@@ -739,18 +850,23 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function updateTraveler(dt, time) {
     const desired = new Set([...held.values(), ...touch]);
-    const x = Number(desired.has('right')) - Number(desired.has('left'));
-    const z = Number(desired.has('back')) - Number(desired.has('forward'));
-    const sprintRequested = controls.sprintMode === 'toggle' ? sprintLatched : sprintHeld.size > 0;
-    const sprinting = sprintRequested && (x !== 0 || z !== 0) && !generator.active;
+    const pad = overlayOpen ? null : controller;
+    const x = Number(desired.has('right')) - Number(desired.has('left')) + (pad?.x || 0);
+    const z = Number(desired.has('back')) - Number(desired.has('forward')) + (pad?.z || 0);
+    const movingIntent = x !== 0 || z !== 0;
+    const slowWalk = desired.has('slowWalk') || pad?.buttons.has('slowWalk');
+    const sprintRequested = controls.sprintMode === 'toggle' ? sprintLatched : desired.has('sprint') || pad?.buttons.has('sprint');
+    const sprinting = controls.sprintEnabled && !slowWalk && movingIntent && !generator.active && sprintRequested;
+    const speed = sprinting ? PLAYER_SPRINT_SPEED : slowWalk ? PLAYER_SLOW_SPEED : PLAYER_WALK_SPEED;
+    const facingCamera = shiftLock.active || graphics.firstPerson;
     direction.set(x * Math.cos(view.yaw) + z * Math.sin(view.yaw), 0,
-      z * Math.cos(view.yaw) - x * Math.sin(view.yaw)).normalize().multiplyScalar(sprinting ? PLAYER_SPRINT_SPEED : PLAYER_WALK_SPEED);
+      z * Math.cos(view.yaw) - x * Math.sin(view.yaw)).clampLength(0, 1).multiplyScalar(speed);
     const previousX = traveler.position.x;
     const previousZ = traveler.position.z;
     const previousHeading = traveler.rotation.y;
     landing = Math.max(0, landing - dt);
     if (generator.active) {
-      if (desired.size) requestGeneratorStop();
+      if (movingIntent) requestGeneratorStop();
       velocity.set(0, 0, 0);
       verticalSpeed = 0;
       airHeight = 0;
@@ -778,8 +894,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         if (walkable(nextX, traveler.position.z)) traveler.position.x = nextX;
         if (walkable(traveler.position.x, nextZ)) traveler.position.z = nextZ;
       }
-      if (desired.size === 0 && velocity.lengthSq() < .003) velocity.set(0, 0, 0);
-      if (shiftLock.active) heading = angleDelta(view.yaw + Math.PI, 0);
+      if (!movingIntent && velocity.lengthSq() < .003) velocity.set(0, 0, 0);
+      if (facingCamera) heading = angleDelta(view.yaw + Math.PI, 0);
       else if (Math.hypot(traveler.position.x - previousX, traveler.position.z - previousZ) > .008) {
         const turn = angleDelta(Math.atan2(traveler.position.x - previousX, traveler.position.z - previousZ), heading);
         heading = angleDelta(heading + turn * (1 - Math.exp(-dt * 14)), 0);
@@ -830,8 +946,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const turn = angleDelta(traveler.rotation.y, previousHeading) / Math.max(.001, dt);
     const gait = !grounded ? (airTime < .12 ? 'takeoff' : verticalSpeed > 0 ? 'airborne' : 'fall')
       : !moving ? (Math.abs(turn) > .8 ? 'turn' : motion)
-        : shiftLock.active && Math.abs(side) > .7 ? (side < 0 ? 'strafe-right' : 'strafe-left')
-          : shiftLock.active && forward < -.65 ? 'backstep' : motion;
+        : facingCamera && Math.abs(side) > .7 ? (side < 0 ? 'strafe-right' : 'strafe-left')
+          : facingCamera && forward < -.65 ? 'backstep' : motion;
     if (canvas.dataset.playerGait !== gait) canvas.dataset.playerGait = gait;
     return { time, distance: traveled, pace: traveled / (Math.max(.001, dt) * PLAYER_WALK_SPEED),
       side, forward, turn, sprinting, grounded, verticalSpeed, airTime, landing };
@@ -864,6 +980,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const bodyX = group.position.x - x;
     const bodyY = group.position.y + .88 * scale - y;
     const bodyZ = group.position.z - z;
+    if (graphics.firstPerson) return Math.hypot(bodyX, bodyZ) < .68 * scale;
     const length2 = lineX ** 2 + lineY ** 2 + lineZ ** 2;
     function intersects(fromX, fromY, fromZ, radius) {
       const fraction = (fromX * lineX + fromY * lineY + fromZ * lineZ) / length2;
@@ -906,8 +1023,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     for (const [id, entry] of party) {
       const pose = mine.poses.get(farmOwnerId)?.get(id);
       if (pose) {
+        entry.inFarm = true;
         placeMiningCompanion(entry, pose, dt, time);
         continue;
+      }
+      if (entry.inFarm) {
+        entry.inFarm = false;
+        entry.greetAt = time;
       }
       const task = harvestTask?.id === id && harvestTask.ends > now ? harvestTask.node : undefined;
       placeCompanion(entry, traveler.position, heading, regular, giant, dt, time, snap, task, occupied);
@@ -986,8 +1108,9 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     group.rotation.x = strike.pitch * rigInfluence;
     group.rotation.z = (huge ? stride * .023 : 0) + strike.lean * rigInfluence + (articulatedRoot ? 0 : celebration * .085);
     shadow.position.set(group.position.x, .09 + floor, group.position.z);
-    group.visible = (!pose || gap < 50) && (!huge || !petCrossesCamera(group, renderScale));
-    shadow.visible = group.visible && !renderer.shadowMap.enabled;
+    if (huge) fadeCompanion(entry, petCrossesCamera(group, renderScale), dt);
+    group.visible = !pose || gap < 50;
+    shadow.visible = group.visible && (entry.opacity ?? 1) > .65 && !renderer.shadowMap.enabled;
     if (snap) group.rotation.y = heading;
     else {
       const facing = strike.strength && strikeHeading !== undefined ? strikeHeading
@@ -1015,10 +1138,11 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const sin = Math.sin(yaw) * renderScale;
     animateCompanion(group, time, { activity: Math.min(1, entry.pace / 5), working, strikeAge: sinceStrike, strikeDistance,
       strikeHeading, attackEffects: graphics.particles !== 'off' && (!huge || graphics.giantEffects),
-      celebration, greeting, reducedMotion: !animating, dt, pace: entry.pace, travel: entry.travel, turn, state,
+      celebration, greeting, chromeSparkles: graphics.petGlow && graphics.shinyEffects && graphics.chromeSparkles,
+      reducedMotion: !animating, dt, pace: entry.pace, travel: entry.travel, turn, state,
       ground: articulatedRoot ? (x, z) => (groundHeight(group.position.x + x * cos + z * sin,
         group.position.z + z * cos - x * sin) - floor) / renderScale : undefined });
-    rootPoint(group.position, label, 2.04 * renderScale, graphics.showPetNames && group.visible);
+    rootPoint(group.position, label, 2.04 * renderScale, graphics.showPetNames && group.visible && (entry.opacity ?? 1) > .65);
   }
 
   function updateCamera(dt, now) {
@@ -1033,6 +1157,17 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     if (Math.abs(fov - camera.fov) > .01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
+    }
+    traveler.visible = !graphics.firstPerson;
+    if (graphics.firstPerson) {
+      cameraTarget.set(traveler.position.x, traveler.position.y + 1.77, traveler.position.z);
+      const distance = Math.cos(eyePitch) * 6;
+      cameraFocus.set(cameraTarget.x - sin * distance, cameraTarget.y + Math.sin(eyePitch) * 6, cameraTarget.z - cos * distance);
+      camera.position.copy(cameraTarget);
+      cameraInitialized = true;
+      camera.lookAt(cameraFocus);
+      camera.updateMatrixWorld();
+      return;
     }
     const wantedShoulder = shiftLock.active ? (2 * clamp(graphics.cameraShoulder, 0, 1) - 1) * (insideCave ? 1.22 : 1.86) : 0;
     shoulder = graphics.reducedMotion ? wantedShoulder : THREE.MathUtils.damp(shoulder, wantedShoulder, 13, dt);
@@ -1066,7 +1201,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function draw(now) {
     if (destroyed) return;
     frame = requestAnimationFrame(draw);
-    const active = held.size || touch.size || pointer || shiftLock.active || !grounded || particles.length || rewardView.active ||
+    const active = held.size || touch.size || pointer || shiftLock.active || controller?.x || controller?.z ||
+      controller?.lookX || controller?.lookY || !grounded || particles.length || rewardView.active ||
       mine.active || generator.active || velocity.lengthSq() > .02;
     const minimumInterval = graphics.quality === 'low' ? (active ? 30 : 50) : (active ? 0 : 28);
     if (prior && now - prior < minimumInterval) return;
@@ -1075,6 +1211,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     prior = now;
     if (document.hidden || viewportWidth <= 1 || viewportHeight <= 1) return;
     const time = now / 1000;
+    pollController(dt);
     // Keep slow displays responsive without allowing a long browser stall to award a large movement step.
     const movement = updateTraveler(Math.min(elapsed, .38), time);
     workshop.update(dt, { ...generator, reducedMotion: graphics.reducedMotion }, traveler);
@@ -1169,7 +1306,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   frame = requestAnimationFrame(draw);
-  return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, showBurst, greetPet,
+  return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, switchShoulder, showBurst, greetPet,
     toggleShiftLock: shiftLock.toggle, releaseShiftLock: shiftLock.release, destroy() {
     if (destroyed) return;
     destroyed = true;
@@ -1177,9 +1314,15 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     lifetime.abort();
     observer.disconnect();
     cancelAnimationFrame(frame);
-    for (const entry of [...party.values(), ...otherPlayers.values(), ...farmParty.values()]) entry.label?.remove();
+    for (const entry of [...party.values(), ...otherPlayers.values(), ...farmParty.values()]) {
+      restoreCompanionMaterials(entry);
+      entry.label?.remove();
+    }
     effect?.label.remove();
-    for (const entry of otherPlayers.values()) entry.companion?.label.remove();
+    for (const entry of otherPlayers.values()) if (entry.companion) {
+      restoreCompanionMaterials(entry.companion);
+      entry.companion.label.remove();
+    }
     mine.destroy();
     rewardView.destroy();
     trailLabel.remove();

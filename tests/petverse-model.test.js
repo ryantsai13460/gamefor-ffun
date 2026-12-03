@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FARM_AREAS } from '../assets/petverse/farming.js';
 import {
   ACHIEVEMENTS, achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets,
   generationStatus, hatchPlan, magnetStats, NODES, PETS, petPower, progression, REBIRTH_ALTAR, rebirthPlan,
@@ -7,6 +8,22 @@ import {
 } from '../assets/petverse/model.js';
 
 const eggId = 'sunmeadow';
+
+test('locks a selected group atomically and keeps pet names and favorite fields in the save', () => {
+  const initial = createProgress();
+  const rejected = applyAction(initial, { type: 'protect-pets', petIds: ['pet-1', 'pet-99'] });
+  assert.equal(rejected.event.code, 'unknown-pet');
+  assert.equal(initial.inventory[0].locked, false);
+  const locked = applyAction(initial, { type: 'protect-pets', petIds: ['pet-1'] });
+  assert.equal(locked.event.count, 1);
+  const named = applyAction(locked.progress, { type: 'rename-pet', petId: 'pet-1', nickname: ' Willow ' });
+  const firstField = FARM_AREAS[0].id;
+  const saved = applyAction(named.progress, { type: 'favorite-farm-field', id: firstField });
+  const restored = restoreProgress(saved.progress);
+  assert.equal(restored.inventory[0].nickname, 'Willow');
+  assert.equal(restored.inventory[0].locked, true);
+  assert.deepEqual(restored.favoriteFarmAreas, [firstField]);
+});
 const hatch = (progress, rolls, options = {}) => {
   let index = 0;
   const random = () => {

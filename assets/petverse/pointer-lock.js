@@ -70,7 +70,7 @@ export function mountPointerLock(canvas, { signal, canLock, onChange, onRotate, 
     if (active && document.pointerLockElement === canvas) onRotate(event.movementX, event.movementY);
   }, { signal });
   document.addEventListener('keydown', event => {
-    if (event.code !== 'Escape' || !active && !pending) return;
+    if (event.defaultPrevented || event.code !== 'Escape' || !active && !pending) return;
     event.preventDefault();
     release();
   }, { signal });

@@ -1,4 +1,4 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261202-7";
+import { WORLD_EXTENT } from "./biomes.js?v=20261203-2";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -14,7 +14,7 @@ const roomSteps = new Set(["regenerate", "close"]);
 const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
 const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
-  "survey-landmark", "story-talk", "seasonVisit"]);
+  "survey-landmark", "story-talk", "seasonVisit", "armoryCraft"]);
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
@@ -106,7 +106,7 @@ function readActor(value) {
   const position = readPosition(value);
   if (!position || typeof value.id !== "string" || !value.id || typeof value.name !== "string") return null;
   const pet = value.pet && typeof value.pet.speciesId === "string" && typeof value.pet.variant === "string"
-    ? { speciesId: value.pet.speciesId.slice(0, 50), variant: value.pet.variant.slice(0, 20) } : null;
+    ? { speciesId: value.pet.speciesId.slice(0, 50), variant: value.pet.variant.slice(0, 20), gear: readGear(value.pet.gear) } : null;
   return { id: value.id.slice(0, 64), name: value.name.trim().slice(0, 36), ...position, pet };
 }
 
@@ -169,7 +169,11 @@ function farmPosition(value) {
 }
 
 function farmPoints(value) {
-  return Number.isFinite(value) && value >= 0 && value <= 1_000_000;
+  return Number.isFinite(value) && value >= 0 && value <= 1_000_000_000;
+}
+
+function readGear(value) {
+  return Array.isArray(value) ? value.slice(0, 8).filter(farmId) : [];
 }
 
 function specialTier(value) {
@@ -190,7 +194,7 @@ function readFarmPet(item) {
   if (!farmPosition(item) || !farmId(item.id) || !farmId(item.ownerId) || !farmId(item.speciesId) ||
       !farmId(item.variant) || !farmPetStates.has(item.state)) return null;
   const { id, ownerId, speciesId, variant, x, z, heading, state, targetId } = item;
-  return { id, ownerId, speciesId, variant, x, z, state,
+  return { id, ownerId, speciesId, variant, x, z, state, gear: readGear(item.gear),
     heading: Number.isFinite(heading) && Math.abs(heading) <= Math.PI ? heading : 0,
     targetId: farmId(targetId) ? targetId : null };
 }
@@ -208,7 +212,7 @@ function readFarmEvent(item) {
 function readFarm(value) {
   if (!Array.isArray(value?.crystals) || !Array.isArray(value.pets)) return null;
   return {
-    crystals: value.crystals.slice(0, 128).map(readFarmCrystal).filter(Boolean),
+    crystals: value.crystals.slice(0, 160).map(readFarmCrystal).filter(Boolean),
     pets: value.pets.slice(0, 256).map(readFarmPet).filter(Boolean),
     events: Array.isArray(value.events) ? value.events.slice(0, 512).map(readFarmEvent).filter(Boolean) : []
   };
@@ -305,6 +309,7 @@ export function createOnlineClient({ onProgress, onPeers, onPosition, onTrade, o
       if (message.type !== "welcome" || !self || !room || typeof message.token !== "string" ||
           !tokenPattern.test(message.token) || !receiveProgress(session, message)) return protocolError(session);
       session.connected = true;
+      session.visibilityBuffPause = message.visibilityBuffPause === true;
       session.selfId = self.id;
       session.roomId = room.id;
       clearTimeout(session.connectTimer);
@@ -519,5 +524,11 @@ export function createOnlineClient({ onProgress, onPeers, onPosition, onTrade, o
     return anchor ? anchor.epoch + Math.max(0, Math.floor(performance.now() - anchor.receivedAt)) : null;
   }
 
-  return { connect, command, trade, room, leaderboard, move, disconnect, destroy, currentSeasonTime };
+  function setBuffPresence(visible) {
+    if (!active?.connected || !active.visibilityBuffPause || (active.buffPresence ?? true) === visible) return;
+    active.buffPresence = visible;
+    send(active, { type: 'buff-presence', visible });
+  }
+
+  return { connect, command, trade, room, leaderboard, move, disconnect, destroy, currentSeasonTime, setBuffPresence };
 }

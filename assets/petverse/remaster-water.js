@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateRemasterRig, createRemasterRig, eye, joint, loft } from './remaster-rig.js?v=20261203-1';
+import { animateRemasterRig, createRemasterRig, eye, joint, loft } from './remaster-rig.js?v=20261203-2';
 
 const sides = [-1, 1];
 const tau = Math.PI * 2;
