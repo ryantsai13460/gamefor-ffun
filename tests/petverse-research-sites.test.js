@@ -7,7 +7,7 @@ import { CRYSTAL_FAMILIES, CRYSTAL_SITES } from '../assets/petverse/farming.js';
 import { createMeadow } from '../assets/petverse/meadow.js';
 import { createProgress, EGGS, NODES, SPAWN } from '../assets/petverse/model.js';
 import { createModelKit } from '../assets/petverse/models.js';
-import { RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from '../assets/petverse/research-sites.js';
+import { RARITY_SHOP_SITE, RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from '../assets/petverse/research-sites.js';
 
 const notebook = {
   beginPath() {}, roundRect() {}, fill() {}, stroke() {}, fillText() {}, fillRect() {},
@@ -44,7 +44,7 @@ function walkablePositions(start, obstacles) {
 
 const reaches = (from, { x, z }, distance) => from.some(pos => Math.hypot(pos.x - x, pos.z - z) < distance);
 
-test('starter districts and Aetherwatch have reachable physical stations and a gated portal', (context) => {
+test('starter districts, rarity shop and Aetherwatch have reachable physical stations and a gated portal', (context) => {
   const starter = createProgress();
   const island = RESEARCH_REALM;
   const veteran = { ...starter, xp: 12 * island.level * (island.level - 1), rebirths: island.rebirths };
@@ -75,7 +75,7 @@ test('starter districts and Aetherwatch have reachable physical stations and a g
   const deposits = CRYSTAL_SITES.map(site => ({ ...site, radius: families.get(site.familyId).radius }));
   for (const [id, progress, start] of provinces) {
     const around = walkablePositions(start, [...meadow.obstacles, ...deposits]);
-    for (const npc of RESEARCH_NPCS.filter(npc => npc.areaId === id)) {
+    for (const npc of [...RESEARCH_NPCS, RARITY_SHOP_SITE].filter(npc => npc.areaId === id)) {
       const target = meadow.interactables.find(item => item.id === npc.id);
       assert.equal(target.group.parent.name, npc.label);
       assert.equal(target.type, 'research-npc');
@@ -100,4 +100,19 @@ test('starter districts and Aetherwatch have reachable physical stations and a g
   assert.ok(outpost.getObjectByName('Aetherwatch Observatory'));
   meadow.updateScenery(.55, { reducedMotion: true }, island.arrival, veteran);
   assert.equal(outpost.visible, true);
+
+  const shop = meadow.interactables.find(target => target.id === RARITY_SHOP_SITE.id);
+  const shoulder = shop.group.getObjectByName('Right shoulder');
+  const head = shop.group.getObjectByName('Staff head');
+  const from = { x: shop.x, z: shop.z + 1.7 };
+  const frame = time => {
+    meadow.updateScenery(time, { reducedMotion: false }, from, starter);
+    return [shoulder.rotation.x, head.rotation.x];
+  };
+  const near = Array.from({ length: 22 }, (_, i) => frame(i * .24)[0]);
+  assert.ok(Math.max(...near) - Math.min(...near) > .70, 'Opal gestures when approached');
+  meadow.updateScenery(2, { reducedMotion: true }, from, starter);
+  const rest = [shoulder.rotation.x, head.rotation.x];
+  meadow.updateScenery(7, { reducedMotion: true }, from, starter);
+  assert.deepEqual([shoulder.rotation.x, head.rotation.x], rest);
 });

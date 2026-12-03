@@ -194,13 +194,13 @@ test('fusion discloses the actual three duplicates and protects equipped, favori
 
 test('each rare hatch is controlled only by the enabled variant and discovery conditions', () => {
   const tests = VARIANTS.slice(1);
-  const newSpeciesBit = 1 << tests.length;
-  const newVariantBit = newSpeciesBit << 1;
+  const total = VARIANTS.reduce((sum, variant) => sum + variant.weight, 0);
+  const selectedBit = 1, newSpeciesBit = 2, newVariantBit = 4, unrelatedBit = 8;
   let firstWeight = VARIANTS[0].weight;
-  for (const [index, tested] of tests.entries()) {
-    const chance = (firstWeight + .5) / 10_000;
+  for (const tested of tests) {
+    const chance = (firstWeight + tested.weight / 2) / total;
     firstWeight += tested.weight;
-    for (let mask = 0; mask < newVariantBit * 2; mask++) {
+    for (let mask = 0; mask < unrelatedBit * 2; mask++) {
       const progress = funded();
       progress.upgrades.autoHatch = 1;
       progress.upgrades.multiHatch = 1;
@@ -208,11 +208,12 @@ test('each rare hatch is controlled only by the enabled variant and discovery co
       progress.settings.autoEquip = false;
       progress.settings.stopOnNew = Boolean(mask & newSpeciesBit);
       progress.settings.stopOnNewVariant = Boolean(mask & newVariantBit);
-      progress.settings.stopVariants = Object.fromEntries(tests.map(({ id }, bit) => [id, Boolean(mask & (1 << bit))]));
+      progress.settings.stopVariants = Object.fromEntries(tests.map(({ id }) =>
+        [id, Boolean(mask & (id === tested.id ? selectedBit : unrelatedBit))]));
       const samples = [.25, chance, .25, 0, .25, 0];
       const { event } = applyAction(progress, { type: 'hatch', eggId: starterEgg.id, mode: 'auto' }, { random: () => samples.shift() });
       const reasons = [];
-      if (mask & (1 << index)) reasons.push(`variant:${tested.id}`);
+      if (mask & selectedBit) reasons.push(`variant:${tested.id}`);
       if (mask & newSpeciesBit) reasons.push('new-discovery');
       if (mask & newVariantBit) reasons.push('new-variant');
       assert.equal(event.pets[0].variant, tested.id);
@@ -230,14 +231,15 @@ test('earned hatch luck changes the displayed weights and the real paid draw', (
   const speciesLuck = payFor(base, 'eggLuck');
   const both = payFor(speciesLuck, 'variantLuck');
   const improved = hatchOdds(both, starterEgg.id);
-  const sampleDraws = [.91, .91];
+  const total = VARIANTS.reduce((sum, variant) => sum + variant.weight, 0);
+  const sampleDraws = [.91, (baseline.variants[0].weight + improved.variants[0].weight) / (2 * total)];
   const draw = progress => {
     const weights = [...sampleDraws];
     return applyAction(progress, { type: 'hatch', eggId: starterEgg.id }, { random: () => weights.shift() }).event.pets[0];
   };
   assert.equal(improved.pool[0].weight, baseline.pool[0].weight);
   assert.equal(improved.pool.at(-1).weight, 46);
-  assert.equal(improved.variants.find(item => item.id === 'titanium').weight, 12);
+  assert.equal(improved.variants.find(item => item.id === 'titanium').weight, 42);
   assert.equal(draw(base).variant, 'normal');
   assert.notEqual(draw(both).variant, 'normal');
 });

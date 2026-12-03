@@ -1,4 +1,4 @@
-import { soloKey } from './preferences.js?v=20261203-2';
+import { soloKey } from './preferences.js?v=20261203-5';
 
 export const saveSlotsKey = 'ffun-petverse-save-slots-v1';
 export const maxSaveSlots = 5;

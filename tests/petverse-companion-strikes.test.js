@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../assets/petverse/vendor/three/three.module.min.js';
 import { PETS } from '../assets/petverse/model.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, petScale } from '../assets/petverse/models.js';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petScale } from '../assets/petverse/models.js';
 
 const speciesById = new Map(PETS.map(spec => [spec.id, spec]));
 const samples = {
@@ -94,6 +94,38 @@ test('Giant dragon breath and a mechanical beam originate at the animated jaw an
     const sourceHalf = new THREE.Vector3(0, beam.lance.scale.y * .5, 0).applyQuaternion(beam.lance.quaternion);
     assert.ok(beam.lance.position.clone().sub(sourceHalf).distanceTo(center) < .33);
   } finally {
+    kit.dispose();
+  }
+});
+
+test('overlapping combat effects fade independently and release their materials', () => {
+  const kit = createModelKit();
+  const species = speciesById.get('thawhoof');
+  const first = createPet(species, 'giant', kit);
+  const second = createPet(species, 'giant', kit);
+  try {
+    const length = first.userData.attackProfile.duration;
+    animateCompanion(first, 2, { strikeAge: length * .24 });
+    const impact = first.userData.strikeEffect;
+    const shine = impact.bright.opacity;
+    const ring = impact.ringFade.opacity;
+    assert.ok(shine > 0 && ring > 0);
+
+    animateCompanion(second, 2, { strikeAge: length * .91 });
+    const recovery = second.userData.strikeEffect;
+    assert.ok(recovery.bright.opacity > 0 && recovery.bright.opacity < shine);
+    assert.ok(recovery.ringFade.opacity < ring);
+    assert.equal(impact.bright.opacity, shine);
+    assert.equal(impact.ringFade.opacity, ring);
+
+    let disposed = 0;
+    for (const material of [impact.bright, impact.trim, impact.ringFade]) {
+      material.addEventListener('dispose', () => disposed++);
+    }
+    disposeModelInstances(first);
+    assert.equal(disposed, 3);
+  } finally {
+    disposeModelInstances(second);
     kit.dispose();
   }
 });

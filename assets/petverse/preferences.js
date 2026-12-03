@@ -16,7 +16,7 @@ export function defaultPreferences() {
     reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true },
     notifications: { shiny: true, metallic: true, chrome: true, 'shiny-chrome': true, 'giant-titanium': true,
       gold: true, diamond: true, obsidian: true, titanium: true, mythic: true,
-      giant: true, newPet: true },
+      giant: true, 'shiny-giant': true, newPet: true },
     audio: { ...audioDefaults },
     graphics: {
       quality: 'medium', particles: 'medium', shadows: true, petGlow: true, shinyEffects: true, rareAnimations: true,
@@ -24,14 +24,14 @@ export function defaultPreferences() {
       showPetNames: true, chromeSparkles: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
       cameraFov: .5, cameraShoulder: .75, firstPerson: false, hudSize: .5, showHudDetails: true,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
-      ambientOcclusion: true, environmentReflections: true,
+      ambientOcclusion: true, environmentReflections: true, sparkleIntensity: .65, reducedEffects: false,
       reducedMotion: Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
     },
     controls: { ...controlDefaults },
     hatching: { autoLimit: 'none' },
     guide: { mode: 'unselected', step: 0, waypoints: true },
     inventory: { sort: 'power', showDuplicates: true },
-    workshop: { keepAssigned: true, recallOnWorldChange: false, generatorSounds: true, crankAnimations: true,
+    workshop: { keepAssigned: true, recallOnWorldChange: false, generatorSounds: true, crankAnimations: true, moveWhileFarming: true,
       showProgress: true, showRemoteRewards: true, showIncome: true, showPetActivity: true }
   };
 }

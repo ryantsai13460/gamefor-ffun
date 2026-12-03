@@ -110,6 +110,9 @@
 .pv-npc-profile > h3 { margin-block-start: 10px; }
 .pv-research-card h4 { font-size: .94rem; }
 .pv-world [data-giant-pulse] { color: #f0daff !important; }
+.pv-rarity-upgrade .pv-progress { accent-color: #3a827e; }
+.pv-rarity-upgrade { border-top: 3px solid #76a9a4; }
+.pv-rare-odds dd { font-weight: 730; }
 
 .petverse[data-journal-view="giant index"] .pv-panel {
   width: min(100%, 76rem);
@@ -737,6 +740,7 @@
 .pv-pet-symbol[data-variant="titanium"] { background: #dbe7f1; border-color: #a6bacb; }
 .pv-pet-symbol[data-variant="mythic"] { background: #f7ddeb; border-color: #cf9eb9; }
 .pv-pet-symbol[data-variant="giant"] { background: #fae8ce; border-color: #c49465; }
+.pv-pet-symbol[data-variant="shiny-giant"] { background: #fff3b2; border-color: #ae772b; }
 
 .pv-pet-head {
   position: relative;
@@ -1105,6 +1109,11 @@
 .petverse[data-input-mode="mouse"] .pv-touch,
 .petverse[data-input-mode="keyboard"] .pv-touch { display: none; }
 .petverse[data-input-mode="touch"] .pv-touch { display: grid; }
+.petverse[data-farming-movement="true"] .pv-touch {
+  inset-block: calc(var(--pv-head-clear) + 53px) auto;
+  z-index: 4;
+}
+.petverse[data-farming-movement="true"] .pv-panel { max-height: 51dvh; }
 .pv-world :is([data-pet-variant="chrome"], [data-pet-variant="shiny-chrome"]) {
   background: linear-gradient(164deg, #f2fbff 6%, #bfced9 44%, #a4b3c1 48%, #e4edf3 90%) !important;
   border-color: #f0f8fd !important;

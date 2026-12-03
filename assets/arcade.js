@@ -261,7 +261,9 @@ function gameStartPath(game) {
 }
 
 function petversePage() {
-  return new URL('./petverse/index.html', import.meta.url);
+  const url = new URL('./petverse/index.html', import.meta.url);
+  url.search = assetVersion;
+  return url;
 }
 
 function isFavorite(id) {
@@ -1808,7 +1810,63 @@ function renderCredits(target) {
   target.append(sources);
 }
 
-function renderGame(target, id, startFromLink) {
+function petverseStageLayout(target, controls, fullscreen, expanded) {
+  const toolbar = element('header', 'petverse-stage-toolbar');
+  const breadcrumb = element('nav', 'petverse-stage-breadcrumb');
+  breadcrumb.setAttribute('aria-label', 'Player location');
+  const back = link('Arcade', previousLibrary, 'button');
+  back.setAttribute('aria-label', 'Arcade, back to browsing');
+  const separator = element('span', '', '›');
+  separator.setAttribute('aria-hidden', 'true');
+  breadcrumb.append(back, separator, element('h1', '', 'Petverse Online'));
+  const toolbarActions = element('div', 'petverse-stage-actions');
+  const options = element('details', 'petverse-stage-options');
+  const optionSummary = element('summary', 'button', 'Options');
+  options.append(optionSummary);
+  options.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !options.open) return;
+    options.open = false;
+    optionSummary.focus();
+  });
+  const standalone = link('Standalone', petversePage().href, 'button');
+  standalone.setAttribute('aria-label', 'Open standalone');
+  const toggle = action('', () => {
+    setExpanded(!expanded);
+    toggle.focus({ preventScroll: true });
+  }, 'button');
+  const originalControlsPosition = document.createComment('Petverse player controls');
+  controls.before(originalControlsPosition);
+  toolbar.append(breadcrumb, toolbarActions);
+  target.prepend(toolbar);
+
+  function setExpanded(value) {
+    expanded = value;
+    document.body.classList.toggle('petverse-expanded', value);
+    target.classList.toggle('petverse-expanded-route', value);
+    toolbar.hidden = !value;
+    toggle.textContent = value ? 'Collapse' : 'Expand player';
+    toggle.setAttribute('aria-label', value ? 'Collapse Petverse player' : 'Expand Petverse player');
+    toggle.setAttribute('aria-expanded', String(value));
+
+    if (value) {
+      options.append(controls);
+      toolbarActions.append(toggle);
+      if (fullscreen) toolbarActions.append(fullscreen);
+      toolbarActions.append(standalone, options);
+    } else {
+      options.open = false;
+      originalControlsPosition.after(controls);
+      controls.append(toggle);
+      if (fullscreen) controls.append(fullscreen);
+      controls.append(standalone);
+    }
+  }
+
+  setExpanded(expanded);
+  return () => document.body.classList.remove('petverse-expanded');
+}
+
+function renderGame(target, id, params) {
   const game = resolveGame(id);
   const back = element('div', 'player-back interaction-row');
   back.append(link('Back to browsing', previousLibrary, 'button'));
@@ -1826,6 +1884,9 @@ function renderGame(target, id, startFromLink) {
   const sourceUrl = verifiedSource(game.url);
   const relatedUrl = !sourceUrl && game.relatedLabel && verifiedSource(game.relatedUrl);
   const localFile = localGameFile(game);
+  const petverse = game.id === petverseId;
+  const expandPetverse = petverse && params.get('view') !== 'embedded';
+  const startFromLink = expandPetverse || params.get('start') === '1';
   const header = element('header', 'player-heading game-backdrop');
   showGameBackground(header, gameBackground);
   const headingCopy = element('div');
@@ -1835,7 +1896,6 @@ function renderGame(target, id, startFromLink) {
   header.append(artwork(game), headingCopy);
   target.append(header);
   const controls = element('div', 'player-actions interaction-row');
-  if (game.id === petverseId) controls.append(link('Open Petverse full screen', gamePath(game), 'button primary', 'fullscreen'));
   controls.append(favoriteButton(game, false),
     link('Find wiki and videos', hashFor('web-search', { q: game.title }), 'button', 'search'),
     link('Customize background', '#settings?panel=background', 'button'));
@@ -1903,11 +1963,9 @@ function renderGame(target, id, startFromLink) {
     return () => scope.abort();
   }
 
-  const playAddress = game.id === petverseId ? petversePage() : new URL(location.href);
-  if (game.id !== petverseId) {
-    playAddress.search = '';
-    playAddress.hash = gameStartPath(game);
-  }
+  const playAddress = new URL(location.href);
+  playAddress.search = '';
+  playAddress.hash = gameStartPath(game);
   const shareField = element('input', 'field player-link-field');
   shareField.type = 'url';
   shareField.readOnly = true;
@@ -1935,8 +1993,10 @@ function renderGame(target, id, startFromLink) {
     try {
       if (document.fullscreenElement === stage) await document.exitFullscreen();
       else await stage.requestFullscreen();
+      delete status.dataset.notice;
     } catch {
       status.textContent = 'Fullscreen is unavailable in this browser context.';
+      status.dataset.notice = '';
     }
   }
   const fullscreen = action('Fullscreen', toggleFullscreen, 'button', 'fullscreen');
@@ -1946,6 +2006,9 @@ function renderGame(target, id, startFromLink) {
   fullscreen.disabled = true;
   controls.append(restart);
   if (canFullscreen) controls.append(fullscreen);
+  const disposeLayout = petverse
+    ? petverseStageLayout(target, controls, canFullscreen ? fullscreen : null, expandPetverse)
+    : null;
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === stage) {
       stage.append(exitFullscreen);
@@ -1975,6 +2038,7 @@ function renderGame(target, id, startFromLink) {
     restart.disabled = true;
     fullscreen.disabled = true;
     stage.setAttribute('aria-busy', 'true');
+    delete status.dataset.notice;
     status.textContent = 'Opening game…';
     if (record) stage.focus({ preventScroll: true });
     if (game.local === true) {
@@ -1999,7 +2063,7 @@ function renderGame(target, id, startFromLink) {
     }
 
     const frame = element('iframe');
-    if (game.id === petverseId) frame.className = 'petverse-player';
+    if (petverse) frame.className = 'petverse-player';
     frame.title = game.title;
     frame.allow = `fullscreen; autoplay; ${gamepadPermission(game)}`;
     frame.allowFullscreen = true;
@@ -2023,6 +2087,7 @@ function renderGame(target, id, startFromLink) {
       status.textContent = message;
       showStart('Game could not load', 'Try opening the game again or browse another game you can play here.', 'Retry game');
       const options = element('div', 'interaction-row');
+      if (petverse) options.append(link('Open Petverse standalone', petversePage().href, 'button'));
       if (sourceUrl) options.append(external('Open game page', sourceUrl));
       options.append(link('Browse in-page games', '#games?option=in-page', 'button'));
       stage.firstElementChild.append(options);
@@ -2049,7 +2114,7 @@ function renderGame(target, id, startFromLink) {
       if (token === revision) showFrameError('The player failed to load.');
     }, { once: true });
     if (record && !game.local) launch(game);
-    frame.src = localFile ? `./${localFile}${game.id === petverseId ? assetVersion : ''}` : embedUrl;
+    frame.src = localFile ? `./${localFile}${petverse ? assetVersion : ''}` : embedUrl;
     stage.append(frame);
     if (embedUrl) {
       embedHelp.hidden = false;
@@ -2064,6 +2129,7 @@ function renderGame(target, id, startFromLink) {
     revision++;
     scope.abort();
     dispose();
+    disposeLayout?.();
   };
 }
 
@@ -2104,16 +2170,6 @@ function updateGlobalSearchHint() {
 
 async function renderRoute(focus = true) {
   const route = readRoute();
-  if (route.name === 'play' && route.params.get('view') !== 'embedded') {
-    const game = resolveGame(route.id);
-    if (game?.id === petverseId) {
-      launch(game);
-      const destination = petversePage();
-      destination.search = assetVersion;
-      location.replace(destination.href);
-      return;
-    }
-  }
   const token = ++version;
   if (confirmDialog.open) confirmDialog.close('cancel');
   if (current?.name === 'browse' && browserModule) browserModule.suspendBrowser?.(currentTarget);
@@ -2177,7 +2233,7 @@ async function renderRoute(focus = true) {
         renderCategories(target);
         break;
       case 'play':
-        cleanup = renderGame(target, route.id, route.params.get('start') === '1');
+        cleanup = renderGame(target, route.id, route.params);
         break;
       case 'youtube': {
         target.append(element('p', 'boot-note', 'Loading videos…'));
@@ -2355,7 +2411,8 @@ document.addEventListener('keydown', event => {
       links[0].focus();
     }
   }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' &&
+      !document.body.classList.contains('petverse-expanded') && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     if (drawerOpen) setDrawer(false);
     globalQuery.focus();

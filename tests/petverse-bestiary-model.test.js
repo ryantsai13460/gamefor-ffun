@@ -6,7 +6,7 @@ import { achievementStatus, applyAction, BESTIARY_HABITATS, bestiaryCollections,
   exchangePets, expeditionCollections, hatchOdds, overworldCollections, petCombatStats, PET_RARITIES, PETS, progression,
   restoreProgress, SPAWN, UPGRADES } from '../assets/petverse/model.js';
 
-const eggs = EGGS.filter(egg => egg.bestiary);
+const eggs = EGGS.filter(egg => egg.bestiary && !egg.wildlifeAtlas);
 const speciesById = new Map(PETS.map(species => [species.id, species]));
 const positionFor = egg => TRAVEL_BIOMES.find(biome => biome.id === egg.biomeId)?.egg || SPAWN;
 const newTiers = ['exalted', 'celestial', 'ethereal', 'primordial'];
@@ -67,7 +67,7 @@ test('the habitat upgrade can earn, own, and restore all 522 legacy species', ()
   assert.equal(progression(progress).capacity, 532);
   let spent = 0;
   const gold = progress.wallet.sunbeams;
-  for (const egg of EGGS.filter(egg => !egg.special)) {
+  for (const egg of EGGS.filter(egg => !egg.special && !egg.wildlifeAtlas)) {
     for (const [index, entry] of egg.pool.entries()) {
       if (entry.speciesId === 'twigpup') continue;
       const result = hatchSpecies(progress, egg, index);
@@ -86,8 +86,12 @@ test('the habitat upgrade can earn, own, and restore all 522 legacy species', ()
   assert.equal(progression(restored).capacity, 532);
   const habitats = bestiaryCollections(restored);
   assert.equal(habitats.length, BESTIARY_HABITATS.length);
-  assert.ok(habitats.every(habitat => habitat.discovered === habitat.total &&
-    habitat.completeEggs === habitat.totalEggs && habitat.bonus === habitat.possibleBonus));
+  for (const habitat of habitats) {
+    const legacy = eggs.filter(egg => egg.habitatId === habitat.id);
+    assert.equal(habitat.discovered, legacy.reduce((sum, egg) => sum + egg.pool.length, 0));
+    assert.equal(habitat.completeEggs, legacy.length);
+    assert.equal(habitat.bonus, legacy.reduce((sum, egg) => sum + 60 + egg.level * 8, 0));
+  }
   assert.ok(expeditionCollections(restored).every(region => region.total === region.discovered));
   const legacyRegions = overworldCollections(restored).filter(region => OVERWORLD_BIOMES.some(biome => biome.id === region.id));
   assert.equal(legacyRegions.length, 4);

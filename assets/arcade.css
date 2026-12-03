@@ -414,6 +414,46 @@ select.field { cursor: pointer; }
 .player-stage .start-game { margin-top: 3px; }
 .player-note { margin-top: 11px; color: var(--muted); font-size: .87rem; line-height: 1.55; }
 
+.petverse-expanded .shell { display: block; height: 100vh; height: 100dvh; min-height: 0; }
+.petverse-expanded :is(.sidebar, .topbar, .footer) { display: none; }
+.petverse-expanded .workspace { height: 100%; }
+.petverse-expanded .content { height: 100%; min-height: 0; max-width: none; margin: 0; padding: 0; }
+.petverse-expanded-route {
+  display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%; min-height: 0;
+}
+.petverse-expanded-route > :not(.petverse-stage-toolbar, .player-status, .player-stage) { display: none; }
+.petverse-stage-toolbar {
+  position: relative; z-index: 2; grid-row: 1;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
+  padding: 5px 10px; background: var(--sidebar); border-bottom: 1px solid var(--line);
+}
+.petverse-stage-breadcrumb, .petverse-stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.petverse-stage-breadcrumb { gap: 8px; color: var(--muted); }
+.petverse-stage-breadcrumb h1 { color: var(--text); font-size: clamp(.9rem, 2.4vw, 1.1rem); }
+.petverse-stage-toolbar .button { min-height: 44px; padding: 6px 9px; font-size: .84rem; }
+.petverse-stage-toolbar .icon { width: 15px; height: 15px; }
+.petverse-stage-options summary { cursor: pointer; }
+.petverse-stage-options > .player-actions {
+  position: absolute; inset: calc(100% + 4px) 10px auto auto;
+  width: min(22rem, calc(100% - 20px)); max-height: 45vh; max-height: 45dvh; overflow: auto;
+  margin: 0; padding: 10px; background: var(--sidebar); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 24px #0008;
+}
+.petverse-expanded-route > .player-status { grid-row: 2; margin: 0; padding: 5px 10px; font-size: .84rem; }
+.petverse-expanded-route > .player-status:not([data-notice]):not(:has(+ .player-stage[aria-busy="true"])) {
+  position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; padding: 0; clip-path: inset(50%);
+}
+.petverse-expanded-route > .player-stage { grid-row: 3; min-height: 0; border: 0; border-radius: 0; }
+.petverse-expanded-route > .player-stage > .petverse-player { width: 100%; height: 100%; min-height: 0; }
+.petverse-expanded-route > .player-stage > .empty-state { min-height: 100%; }
+@media (max-width: 560px) {
+  .petverse-stage-toolbar { padding-inline: 8px; }
+  .petverse-stage-actions { width: 100%; justify-content: space-between; gap: 3px; }
+  .petverse-stage-actions > .button, .petverse-stage-options > .button { padding-inline: 6px; font-size: .78rem; }
+  .petverse-stage-actions > .button .icon { display: none; }
+}
+
 .arcade-dialog { width: min(calc(100% - 36px), 465px); padding: 22px; color: var(--text); border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
 .arcade-dialog::backdrop { background: #09090cbb; }
 .arcade-dialog h2 { margin: 0 0 9px; font-size: 1.24rem; }

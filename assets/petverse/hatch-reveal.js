@@ -1,11 +1,12 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-4';
-import { petForm } from './pet-forms.js?v=20261203-2';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-5';
+import { petForm } from './pet-forms.js?v=20261203-5';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
 
 const TAU = Math.PI * 2;
 const smooth = THREE.MathUtils.smoothstep;
 const standardTiming = { crackAt: .70, splitAt: 1.55, emergeAt: 1.80, openedAt: 2.40, endAt: 4.85 };
+const metalTiming = { crackAt: .82, splitAt: 1.78, emergeAt: 2.18, openedAt: 3.02, endAt: 6.00 };
 const giantTiming = { crackAt: .80, splitAt: 1.90, emergeAt: 2.32, openedAt: 3.14, endAt: 6.10 };
 
 const styles = {
@@ -23,6 +24,23 @@ const variantLights = {
   'giant-titanium': '#a1ffeb'
 };
 
+const metalThemes = {
+  metallic: { room: '#202d3c', shadow: '#3d5367', spark: '#b9d4ec', metal: '#7f9cbd', mark: 'hex', rank: 1 },
+  chrome: { room: '#18313b', shadow: '#355663', spark: '#dff8ff', metal: '#cadfe5', mark: 'split', rank: 2 },
+  gold: { room: '#392a20', shadow: '#665034', spark: '#ffd67e', metal: '#ce9038', mark: 'sun', rank: 3 },
+  diamond: { room: '#18323b', shadow: '#2b5562', spark: '#a0f5ff', metal: '#53bed2', mark: 'kite', rank: 4 },
+  obsidian: { room: '#251f39', shadow: '#44365d', spark: '#d6b4fa', metal: '#78569e', mark: 'facet', rank: 5 },
+  titanium: { room: '#1e3334', shadow: '#365856', spark: '#a0f7e1', metal: '#7fa6ad', mark: 'shield', rank: 6 }
+};
+
+function revealType(variant) {
+  const form = petForm(variant);
+  if (form.size === 'giant') return { kind: 'giant', priority: form.material === 'titanium' ? 102 : 101 };
+  if (form.shiny) return { kind: 'shiny', priority: form.material === 'chrome' ? 22 : 21 };
+  if (Object.hasOwn(metalThemes, variant)) return { kind: 'metallic', priority: metalThemes[variant].rank, metal: metalThemes[variant] };
+  return { kind: 'standard', priority: 0 };
+}
+
 export function eggRevealStyle(egg, charged = false) {
   if (charged || /forgeglow|mechanical|cybernetic/i.test(egg.id)) return 'mechanical';
   if (/starforged|galaxy/i.test(egg.id)) return 'celestial';
@@ -36,14 +54,15 @@ export function eggRevealStyle(egg, charged = false) {
 }
 
 function featuredHatchIndex(entries) {
-  let first = -1;
+  let featured = -1;
+  let highest = 0;
   for (const [index, { pet }] of entries.entries()) {
-    const form = petForm(pet.variant);
-    if (form.size !== 'giant') continue;
-    if (form.material === 'titanium') return index;
-    if (first < 0) first = index;
+    const { priority } = revealType(pet.variant);
+    if (priority <= highest) continue;
+    highest = priority;
+    featured = index;
   }
-  return first;
+  return featured;
 }
 
 const jagged = [0, .06, -.045, .024, -.058, .053, -.010, .044, -.052, .04, 0];
@@ -195,21 +214,85 @@ function makeGiantStage(kit, room, glow, effects) {
   return { halo, crest, wave, waveMaterial, backdrop };
 }
 
+function makeMetalStage(kit, room, theme, effects) {
+  const arch = new THREE.Group();
+  arch.position.set(0, 1.65, -2.85);
+  room.add(arch);
+  const plate = kit.steel(theme.metal, true);
+  const dark = kit.paint(theme.shadow, 0, .42, 'soft');
+  const trace = kit.paint(theme.spark, .39, .34, 'polished');
+  const light = new THREE.MeshBasicMaterial({ color: theme.spark, transparent: true, opacity: 0,
+    depthWrite: false, side: THREE.DoubleSide });
+  // A solid foundry arch frames the egg. The light climbs the inlays once as the shell separates.
+  for (const side of [-1, 1]) {
+    kit.mesh(arch, 'box', dark, side * 1.67, -.25, 0, .34, 3.6, .53, [0, 0, side * .17]);
+    kit.mesh(arch, 'box', plate, side * 1.74, -.24, .281, .11, 3.37, .075, [0, 0, side * .17]);
+    kit.mesh(arch, 'facet', plate, side * 1.52, 1.42, .06, .26, .38, .26, [0, 0, side * .17]);
+    kit.mesh(arch, 'box', light, side * 1.83, -.08, .34, .025, 2.70, .035, [0, 0, side * .17]);
+    kit.mesh(room, 'facet', dark, side * 1.95, .01, -.74, .31, .36, .42, [.05, side * .29, 0]);
+    if (effects) kit.mesh(room, 'gem', trace, side * 1.95, .32, -.74, .086, .24, .10, [0, 0, side * .27]);
+  }
+  kit.mesh(arch, 'box', dark, 0, 1.72, .06, 2.70, .22, .43);
+  kit.mesh(arch, 'box', plate, 0, 1.73, .294, 2.70, .055, .09);
+  const crest = new THREE.Group();
+  arch.add(crest);
+  crest.position.set(0, .56, .33);
+  kit.mesh(crest, 'ring', plate, 0, 0, 0, .69, .69, .22);
+  const marker = (shape, x, y, w, h, r = 0, color = trace) => kit.mesh(crest, shape, color, x, y, .1, w, h, .07, [0, 0, r]);
+  if (theme.mark === 'split') {
+    for (const side of [-1, 1]) marker('box', side * .153, 0, .14, .70, -.39, side < 0 ? trace : plate);
+  } else if (theme.mark === 'hex') {
+    marker('facet', 0, 0, .42, .36, .28);
+    marker('facet', 0, 0, .251, .221, .28, plate).position.z = .17;
+  } else if (theme.mark === 'sun') {
+    for (let index = 0; index < 8; index++) {
+      const angle = index * TAU / 8;
+      marker('box', Math.sin(angle) * .35, Math.cos(angle) * .35, .059, .16, -angle);
+    }
+    marker('bead', 0, 0, .238, .238);
+  } else if (theme.mark === 'kite') {
+    marker('gem', 0, 0, .33, .44);
+    marker('gem', 0, .015, .154, .247, 0, plate).position.z = .18;
+  } else if (theme.mark === 'facet') {
+    marker('gem', -.12, -.01, .18, .35, -.29);
+    marker('gem', .15, -.01, .17, .27, .32, plate);
+  } else {
+    marker('facet', 0, 0, .36, .40, .30, plate);
+    marker('box', 0, .03, .091, .65, 0);
+    marker('box', 0, .14, .46, .074);
+  }
+  crest.visible = false;
+  let orbit;
+  if (effects) {
+    orbit = new THREE.Group();
+    room.add(orbit);
+    for (let index = 0; index < 8; index++) {
+      const angle = index / 8 * TAU;
+      kit.mesh(orbit, 'gem', index % 2 ? plate : trace, Math.sin(angle), index % 2 * .13, Math.cos(angle),
+        .051, .115, .056, [0, angle, .19]);
+    }
+  }
+  return { crest, light, orbit };
+}
+
 function makeSlot(kit, egg, entry, style, effects) {
   const { pet, species } = entry;
-  const giant = petForm(pet.variant).size === 'giant';
+  const { kind, metal } = revealType(pet.variant);
+  const giant = kind === 'giant';
+  const colors = metal || style;
   const room = new THREE.Scene();
-  room.background = new THREE.Color(style.room);
-  room.fog = new THREE.FogExp2(style.room, giant ? .022 : .036);
-  const glow = variantLights[pet.variant] || style.spark;
+  room.background = new THREE.Color(colors.room);
+  room.fog = new THREE.FogExp2(colors.room, giant ? .022 : .036);
+  const glow = metal?.spark || variantLights[pet.variant] || style.spark;
   const key = new THREE.DirectionalLight('#fffadb', 2.3);
   const rim = new THREE.DirectionalLight(glow, 2.4);
   key.position.set(-3, 7, 5);
   rim.position.set(4, 3, -4);
   room.add(key, rim, new THREE.HemisphereLight('#edfaf4', '#857777', 2.0));
-  const basePaint = kit.paint(style.shadow, 0, .28, 'polished');
+  const basePaint = kit.paint(colors.shadow, 0, .28, 'polished');
   const trace = kit.paint(glow, .28, .32, 'polished');
   const chamber = giant ? makeGiantStage(kit, room, glow, effects) : null;
+  const foundry = metal ? makeMetalStage(kit, room, metal, effects) : null;
   kit.mesh(room, 'beam', basePaint, 0, -.17, 0, 1.52, .31, 1.52);
   kit.mesh(room, 'beam', basePaint, 0, -.34, 0, 1.82, .10, 1.82);
   kit.mesh(room, 'ring', trace, 0, -.027, 0, 1.54, 1.54, .31, [Math.PI / 2, 0, 0]);
@@ -225,7 +308,7 @@ function makeSlot(kit, egg, entry, style, effects) {
   const panelMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide,
     flatShading: style.effect === 'shard', roughness: style.effect === 'coil' ? .24 : .52,
     metalness: style.effect === 'coil' ? .63 : .12, emissive: glow, emissiveIntensity: .14 });
-  const seamMaterial = new THREE.LineBasicMaterial({ color: style.spark, transparent: true, opacity: 0 });
+  const seamMaterial = new THREE.LineBasicMaterial({ color: colors.spark, transparent: true, opacity: 0 });
   const pieces = [], seams = [];
   for (let panel = 0; panel < style.segments; panel += 1) {
     const mesh = new THREE.Mesh(shellGeometry(panel, style, new THREE.Color(egg.color || '#ffd48a')), panelMaterial);
@@ -247,21 +330,22 @@ function makeSlot(kit, egg, entry, style, effects) {
   const center = box.getCenter(new THREE.Vector3());
   creature.visible = false;
   const rare = Object.hasOwn(variantLights, pet.variant);
-  const motes = effects ? makeMotes(kit, room, style, glow, rare) : [];
+  const motes = effects && !metal ? makeMotes(kit, room, kind === 'shiny' ? styles.celestial : style, glow, rare) : [];
   const camera = new THREE.PerspectiveCamera(35, 1, .05, 90);
   return { room, shell, camera, pieces, seams, seamMaterial, panelMaterial, light, creature, base, bounds, center,
-    motes, rare, giant, chamber, rim, species };
+    motes, rare, giant, kind, chamber, foundry, rim, species, effects };
 }
 
-function animateSlot(slot, style, time, aspect, index, reduced) {
-  const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, center, light, motes, rare, giant, chamber, rim, species } = slot;
-  const { crackAt, splitAt, emergeAt, openedAt, endAt } = giant ? giantTiming : standardTiming;
+function animateSlot(slot, style, timing, time, aspect, index, reduced) {
+  const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, center, light, motes, rare,
+    giant, kind, chamber, foundry, rim, species, effects } = slot;
+  const { crackAt, splitAt, emergeAt, openedAt, endAt } = timing;
   const opening = smooth(time, splitAt, openedAt);
   const cracks = reduced ? 0 : smooth(time, crackAt, splitAt);
   const rise = smooth(time, emergeAt, openedAt + .42);
   const fadedShell = time > openedAt + .24;
   const angle = style.effect === 'coil' ? Math.PI * .22 * opening : 0;
-  const shake = reduced ? 0 : .052 * Math.sin(time * 11) * (1 - cracks) + Math.sin(time * 47) * .13 * cracks * (1 - opening);
+  const shake = reduced ? 0 : .039 * Math.sin(time * 8) * (1 - cracks) + Math.sin((time - crackAt) * 13) * .090 * cracks * (1 - opening);
   shell.visible = !fadedShell && !reduced;
   shell.rotation.set(shake * .37, time * .21 * (1 - opening), shake);
   shell.position.y = .05 + Math.abs(shake) * .12;
@@ -277,7 +361,7 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
     seams[i].geometry.setDrawRange(i % 2 ? 9 - count : 0, count);
     seams[i].visible = cracks > .03 && opening < .22;
   }
-  light.intensity = (giant ? 19 : 14) * cracks * (1 - Math.pow(opening, 1.8));
+  light.intensity = (effects ? giant ? 12 : 9 : 2.0) * cracks * (1 - Math.pow(opening, 1.8));
   const reveal = time >= emergeAt || reduced;
   const flying = Boolean(creature.userData.featuredRig?.flight) || /phoenix|bird|moth|butterfly|dragon|griffin|wyvern/.test(species.shape);
   creature.visible = reveal;
@@ -308,19 +392,36 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
       waveMaterial.opacity = (1 - spread) * .56;
     }
   }
+  if (foundry) {
+    const finish = reduced ? 1 : smooth(time, splitAt, openedAt + .5);
+    foundry.light.opacity = effects ? .12 + .35 * finish : .16;
+    foundry.crest.visible = reveal;
+    foundry.crest.position.y = .57 + finish * .46;
+    foundry.crest.scale.setScalar(.78 + finish * .23);
+    foundry.crest.rotation.y = reduced || !effects ? 0 : .46 * (1 - finish);
+    const gleam = shineEnvelope(time, emergeAt, openedAt + .16, endAt - .13);
+    rim.intensity = 2.4 + (effects && !reduced ? gleam * 1.4 : .25 * finish);
+    if (foundry.orbit) {
+      foundry.orbit.visible = !reduced && gleam > .04;
+      foundry.orbit.rotation.y = time * .59;
+      foundry.orbit.position.set(center.x, .32 + finish * .95, center.z);
+      foundry.orbit.scale.setScalar((.62 + finish * .58) * Math.max(1, bounds.x * .80) * (.42 + gleam * .58));
+    }
+  }
   const sparkle = reduced ? 0 : smooth(time, splitAt, openedAt) * (1 - smooth(time, openedAt + 1.10, endAt));
   const float = style.effect === 'bubble' || style.effect === 'star' ? .85 : .24;
   for (let i = 0; i < motes.length; i += 1) {
     const mote = motes[i];
     mote.visible = sparkle > .045;
     if (!mote.visible) continue;
-    const turn = i * 2.399963 + (time - splitAt) * (style.effect === 'leaf' ? .75 : .29);
+    const turn = i * 2.399963 + (time - splitAt) * (kind === 'shiny' ? .45 : style.effect === 'leaf' ? .75 : .29);
     const radius = ((.73 + (i % 6) * .23) * (.80 + opening * .43) + (time - splitAt) * .09) * (giant ? 1.68 : 1);
-    const height = (.26 + i % 5 * .37 + float * (time - splitAt) + Math.sin(time * 3.2 + i) * .15) * (giant ? 1.24 : 1);
+    const height = (.26 + i % 5 * .37 + (kind === 'shiny' ? .76 : float) * (time - splitAt) + Math.sin(time * 3.2 + i) * .15) * (giant ? 1.24 : 1);
     const size = (.041 + i % 3 * .023) * sparkle;
     mote.position.set(Math.cos(turn) * radius, height, Math.sin(turn) * radius);
     mote.rotation.set(time + index, turn, time * 1.2 + i);
-    mote.scale.set(size, size * (style.effect === 'leaf' ? .43 : 1.24), size * (style.effect === 'leaf' ? 2 : 1));
+    const leaf = kind !== 'shiny' && style.effect === 'leaf';
+    mote.scale.set(size, size * (leaf ? .43 : 1.24), size * (leaf ? 2 : 1));
   }
   const targetWidth = Math.max(bounds.x, bounds.z * .66, 1.7);
   const targetHeight = Math.max(bounds.y, 1.45);
@@ -341,7 +442,10 @@ function animateSlot(slot, style, time, aspect, index, reduced) {
   camera.updateProjectionMatrix();
 }
 
-function createStage(canvas, egg, entries, style, { effects, graphics, reducedMotion, featured, onPhase, onFocus, onFinish }) {
+const shineEnvelope = (age, start, peak, end) => smooth(age, start, peak) * (1 - smooth(age, peak, end));
+
+function createStage(canvas, egg, entries, style, { effects, graphics, reducedMotion, featured,
+  onPhase, onFocus, onFinish, onError }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: graphics.antiAliasing !== false, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -356,11 +460,13 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   let lastFrame;
   let frame;
   let stopped = false;
+  let paused = false;
   let width = 0, height = 0;
   let phase;
   let at = 0;
   let focus = reducedMotion && featured >= 0 ? featured : -1;
-  const timing = featured >= 0 ? giantTiming : standardTiming;
+  const view = featured >= 0 ? revealType(entries[featured].pet.variant) : { kind: 'standard' };
+  const timing = view.kind === 'giant' ? giantTiming : slots.some(slot => slot.foundry) ? metalTiming : standardTiming;
 
   function paint() {
     if (stopped) return;
@@ -379,47 +485,81 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
       const slot = slots[slotIndex];
       const x = Math.floor(cellIndex * width / shown);
       const cell = Math.floor((cellIndex + 1) * width / shown) - x;
-      animateSlot(slot, style, at, cell / height, slotIndex, reducedMotion);
+      animateSlot(slot, style, timing, at, cell / height, slotIndex, reducedMotion);
       renderer.setViewport(x, 0, cell - (cellIndex < shown - 1 ? gap : 0), height);
       renderer.setScissor(x, 0, cell, height);
       renderer.render(slot.room, slot.camera);
     }
   }
 
-  function setFocus(index) {
+  function repaint() {
+    try { paint(); } catch { onError(); }
+  }
+
+  function setFocus(index, draw = true) {
     focus = index;
     onFocus(index);
-    paint();
+    if (draw) repaint();
+  }
+
+  function syncPhase() {
+    const { crackAt, splitAt, emergeAt, openedAt } = timing;
+    const next = at >= openedAt ? 'revealed' : featured >= 0 && at >= emergeAt ? 'emerging' : at >= splitAt ? 'opening' : at >= crackAt ? 'cracking' : 'shell';
+    if (next === phase) return;
+    phase = next;
+    if (featured >= 0 && (phase === 'emerging' || phase === 'revealed' && (reducedMotion || focus < 0))) setFocus(featured, false);
+    onPhase(phase);
   }
 
   function draw(now) {
-    if (stopped) return;
-    const { crackAt, splitAt, emergeAt, openedAt, endAt } = timing;
-    at = reducedMotion ? endAt : at + Math.min(.15, lastFrame === undefined ? 0 : (now - lastFrame) / 1000);
+    if (stopped || paused) return;
+    const { endAt } = timing;
+    const elapsed = lastFrame === undefined ? 0 : Math.min(.22, (now - lastFrame) / 1000);
+    at = reducedMotion ? endAt : Math.min(endAt, at + elapsed);
     lastFrame = now;
-    const next = at >= openedAt ? 'revealed' : featured >= 0 && at >= emergeAt ? 'emerging' : at >= splitAt ? 'opening' : at >= crackAt ? 'cracking' : 'shell';
-    if (next !== phase) {
-      phase = next;
-      if (featured >= 0 && (phase === 'emerging' || (phase === 'revealed' && reducedMotion))) setFocus(featured);
-      onPhase(phase);
-    }
-    if (now - last >= 30 || reducedMotion) { paint(); last = now; }
-    if (reducedMotion) return;
+    syncPhase();
+    if (now - last >= 30 || at === endAt) { repaint(); last = now; }
+    if (reducedMotion || stopped) return;
     if (at < endAt) frame = requestAnimationFrame(draw);
     else onFinish();
   }
-  const observer = new ResizeObserver(paint);
+
+  function resetClock() { lastFrame = undefined; }
+  document.addEventListener('visibilitychange', resetClock);
+  const observer = new ResizeObserver(repaint);
   observer.observe(canvas);
   frame = requestAnimationFrame(draw);
+
+  function togglePause() {
+    if (stopped || at >= timing.endAt) return false;
+    paused = !paused;
+    cancelAnimationFrame(frame);
+    resetClock();
+    if (!paused) frame = requestAnimationFrame(draw);
+    return paused;
+  }
+
+  function skip() {
+    cancelAnimationFrame(frame);
+    paused = false;
+    at = timing.endAt;
+    syncPhase();
+    repaint();
+    onFinish();
+  }
+
   function dispose() {
+    if (stopped) return;
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    document.removeEventListener('visibilitychange', resetClock);
     for (const slot of slots) {
       disposeModelInstances(slot.creature);
       for (const mesh of [...slot.pieces, ...slot.seams]) mesh.geometry.dispose();
       slot.seamMaterial.dispose();
       slot.panelMaterial.dispose();
+      slot.foundry?.light.dispose();
       if (slot.chamber) {
         slot.chamber.waveMaterial?.dispose();
         slot.chamber.backdrop.geometry.dispose();
@@ -430,24 +570,29 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return { dispose, setFocus };
+  return { dispose, setFocus, skip, togglePause };
 }
 
 export function openHatchReveal(root, { el, button, egg, entries, effects, graphics = {}, reducedMotion, charged, onSound, onClose }) {
   const family = eggRevealStyle(egg, charged);
   const style = styles[family];
   const featured = featuredHatchIndex(entries);
+  const spotlight = entries[featured];
+  const view = spotlight ? revealType(spotlight.pet.variant) : { kind: 'standard' };
+  const { kind, metal } = view;
   const dialog = el('dialog', 'pv-hatch-cinematic');
   dialog.setAttribute('aria-labelledby', 'pv-hatch-cinematic-title');
   dialog.dataset.eggFamily = family;
-  if (featured >= 0) {
-    dialog.dataset.hatchSize = 'giant';
-    dialog.style.setProperty('--pv-hatch-spotlight', variantLights[entries[featured].pet.variant] || style.spark);
-  }
-  dialog.style.setProperty('--pv-hatch-accent', style.spark);
-  dialog.style.setProperty('--pv-hatch-room', style.room);
+  dialog.dataset.hatchKind = kind;
+  if (kind === 'giant') dialog.dataset.hatchSize = 'giant';
+  if (metal) dialog.dataset.hatchMaterial = spotlight.pet.variant;
+  if (spotlight) dialog.style.setProperty('--pv-hatch-spotlight', metal?.spark || variantLights[spotlight.pet.variant] || style.spark);
+  dialog.style.setProperty('--pv-hatch-accent', metal?.spark || style.spark);
+  dialog.style.setProperty('--pv-hatch-room', metal?.room || style.room);
   const title = el('h2', '', egg.name);
   title.id = 'pv-hatch-cinematic-title';
+  const announcement = el('p', 'pv-hatch-spotlight');
+  announcement.hidden = true;
   const stage = el('div', 'pv-hatch-stage');
   const canvas = el('canvas');
   canvas.setAttribute('aria-hidden', 'true');
@@ -463,7 +608,9 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     const item = el('li');
     item.dataset.speciesId = species.id;
     item.dataset.variant = pet.variant;
-    item.style.setProperty('--pv-hatch-variant', variantLights[pet.variant] || style.spark);
+    const itemView = revealType(pet.variant);
+    item.dataset.kind = itemView.kind;
+    item.style.setProperty('--pv-hatch-variant', itemView.metal?.spark || variantLights[pet.variant] || style.spark);
     item.append(el('h3', '', species.name), el('p', '', `${rarity} · ${variant}`));
     if (discovered) item.append(el('span', 'pv-hatch-new', 'New discovery'));
     if (featured >= 0 && entries.length > 1) {
@@ -476,39 +623,65 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     }
     results.append(item);
   }
-  const dismiss = button('Skip hatch animation', () => dialog.close(), { primary: true });
+  const exit = () => dialog.close();
+  const pause = button('Pause animation', () => {
+    const paused = renderStage?.togglePause();
+    pause.textContent = paused ? 'Resume animation' : 'Pause animation';
+    dialog.dataset.paused = String(Boolean(paused));
+    status.textContent = paused ? 'Hatch animation paused.' : phaseDescription;
+    closeWhenFinished = false;
+  });
+  const dismiss = button(reducedMotion ? 'Return to Petverse' : 'Skip hatch animation', () => {
+    if (dialog.dataset.phase === 'revealed' || !renderStage) exit();
+    else {
+      closeWhenFinished = false;
+      renderStage.skip();
+    }
+  }, { primary: true });
+  pause.hidden = Boolean(reducedMotion);
   const actions = el('div', 'pv-hatch-cinematic-actions');
-  actions.append(dismiss);
-  dialog.append(title, stage, status, results, actions);
+  actions.append(pause, dismiss);
+  dialog.append(title, announcement, stage, status, results, actions);
   root.append(dialog);
   dialog.showModal();
   dismiss.focus({ preventScroll: true });
 
   let played = false;
-  let closeWhenFinished = featured < 0;
+  let phaseDescription = status.textContent;
+  let closeWhenFinished = featured < 0 && !reducedMotion;
   // Keep results if the player starts moving focus within the dialog.
   dialog.addEventListener('keydown', event => {
     if (event.key === 'Tab') closeWhenFinished = false;
   });
   function setPhase(phase) {
     dialog.dataset.phase = phase;
-    if (phase === 'cracking') status.textContent = 'Hairline cracks spread across the shell…';
-    if (phase === 'opening') status.textContent = 'The shell is opening…';
-    if (phase === 'emerging') status.textContent = 'A giant companion is emerging…';
+    if (phase === 'cracking') phaseDescription = 'Hairline cracks spread across the shell…';
+    if (phase === 'opening') phaseDescription = 'The shell is opening…';
+    if (phase === 'emerging') phaseDescription = kind === 'giant' ? 'A Giant companion is emerging…'
+      : kind === 'shiny' ? 'A Shiny companion is emerging…' : 'A metallic finish catches the light…';
     if (phase === 'revealed') {
-      status.textContent = featured >= 0 && entries.length === 1 ? `${entries[featured].species.name} hatched in its ${entries[featured].variant} form.`
+      if (spotlight) {
+        announcement.textContent = metal ? `Metallic discovery · ${spotlight.variant}` : `${spotlight.variant} discovery`;
+        announcement.hidden = false;
+      }
+      phaseDescription = spotlight && entries.length === 1 ? `${spotlight.species.name} hatched in its ${spotlight.variant} form.`
         : entries.length === 1 ? 'One companion hatched.' : `${entries.length} companions hatched.`;
       dismiss.textContent = 'Return to Petverse';
       results.hidden = false;
       if (renderStage) for (const select of selectors) select.hidden = false;
       if (!played) { played = true; onSound?.(); }
     }
+    status.textContent = phaseDescription;
   }
   function setFocus(index) {
     stage.dataset.focus = String(index + 1);
     for (const [slot, select] of selectors.entries()) select.setAttribute('aria-pressed', String(slot === index));
   }
-  const finish = () => dialog.close();
+  function stopControls() {
+    if (document.activeElement === pause) dismiss.focus({ preventScroll: true });
+    pause.hidden = true;
+    delete dialog.dataset.paused;
+  }
   function fallback() {
     canvas.removeEventListener('webglcontextlost', fallback);
     renderStage?.dispose();
@@ -516,11 +689,13 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     for (const select of selectors) select.hidden = true;
     delete stage.dataset.renderer;
     stage.hidden = true;
+    if (selectors.includes(document.activeElement)) dismiss.focus({ preventScroll: true });
     setPhase('revealed');
+    stopControls();
   }
-  window.addEventListener('pagehide', finish, { once: true });
+  window.addEventListener('pagehide', exit, { once: true });
   dialog.addEventListener('close', () => {
-    window.removeEventListener('pagehide', finish);
+    window.removeEventListener('pagehide', exit);
     canvas.removeEventListener('webglcontextlost', fallback);
     renderStage?.dispose();
     if (!played) onSound?.();
@@ -530,7 +705,10 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   try {
     renderStage = createStage(canvas, egg, entries, style, {
       effects, graphics, reducedMotion, featured, onPhase: setPhase, onFocus: setFocus,
-      onFinish() { if (closeWhenFinished) finish(); }
+      onFinish() {
+        stopControls();
+        if (closeWhenFinished) exit();
+      }, onError: fallback
     });
     stage.dataset.renderer = 'webgl';
     canvas.addEventListener('webglcontextlost', fallback, { once: true });

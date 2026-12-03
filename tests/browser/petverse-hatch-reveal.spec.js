@@ -20,7 +20,7 @@ function sectionRoll(list, id, key = 'id') {
   throw new Error('Missing hatch fixture entry ' + id);
 }
 
-async function start(page, { reducedMotion = false, planned = [
+async function start(page, { reducedMotion = false, reducedEffects = false, pauseOnOpen = false, planned = [
   ['twigpup', 'normal'], ['thimblehare', 'shiny'], ['budfinch', 'metallic'], ['puddlepop', 'giant']
 ] } = {}) {
   const progress = createProgress();
@@ -31,14 +31,25 @@ async function start(page, { reducedMotion = false, planned = [
   const odds = hatchOdds(progress, egg.id);
   const rolls = planned.flatMap(([id, variant]) => [sectionRoll(odds.pool, id, 'speciesId'), sectionRoll(odds.variants, variant)]);
   await page.route('https://**/*', request => request.abort());
-  await page.addInitScript(({ progress, preferencesKey, soloKey, reducedMotion, rolls }) => {
+  await page.addInitScript(({ progress, preferencesKey, soloKey, reducedMotion, reducedEffects, pauseOnOpen, rolls }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(progress));
     localStorage.setItem(preferencesKey, JSON.stringify({ graphics: { quality: 'low', resolution: .25, antiAliasing: false,
-      particles: 'low', reducedMotion },
+      particles: 'low', reducedMotion, reducedEffects },
       audio: { enableAmbient: false, enableMusic: false } }));
     window.__hatchRolls = rolls;
-  }, { progress, preferencesKey, soloKey, reducedMotion, rolls });
+    window.__hatchPhases = [];
+    let sawFirstShell = false;
+    new MutationObserver(records => {
+      for (const { target } of records) {
+        if (!target.matches('.pv-hatch-cinematic')) continue;
+        window.__hatchPhases.push(target.dataset.phase);
+        if (target.dataset.phase !== 'shell' || sawFirstShell) continue;
+        sawFirstShell = true;
+        if (pauseOnOpen) [...target.querySelectorAll('button')].find(button => button.textContent === 'Pause animation').click();
+      }
+    }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-phase'] });
+  }, { progress, preferencesKey, soloKey, reducedMotion, reducedEffects, pauseOnOpen, rolls });
   // Keep the shared hatch rules, spending and inventory writes. Fix only the species and variant draws.
   await page.route('**/petverse/model.js?*', async request => {
     const response = await request.fetch();
@@ -67,11 +78,10 @@ test('three physical eggs open and reveal exactly the awarded normal, shiny and 
   const stage = reveal.locator('.pv-hatch-stage');
   await expect(stage).toHaveAttribute('data-renderer', 'webgl', { timeout: 15_000 });
   await expect(reveal).toHaveAttribute('data-egg-family', 'forest');
-  await expect(reveal).toHaveAttribute('data-phase', 'cracking');
-  const seamFrame = await stage.locator('canvas').screenshot({ timeout: 15_000 });
+  await expect(reveal).toHaveAttribute('data-hatch-kind', 'shiny');
   await expect(reveal).toHaveAttribute('data-phase', 'revealed', { timeout: 15_000 });
-  const resultFrame = await stage.locator('canvas').screenshot({ timeout: 15_000 });
-  expect(seamFrame.equals(resultFrame)).toBe(false);
+  const phases = await reveal.evaluate(() => window.__hatchPhases);
+  expect(phases).toEqual(['shell', 'cracking', 'opening', 'emerging', 'revealed']);
   const shown = reveal.locator('.pv-hatch-cinematic-results > li');
   await expect(shown).toHaveCount(3);
   for (const [index, [id, variant]] of planned.slice(0, 3).entries()) {
@@ -80,7 +90,9 @@ test('three physical eggs open and reveal exactly the awarded normal, shiny and 
   }
   await expect(shown.nth(1)).toContainText('Shiny');
   await expect(shown.nth(2)).toContainText('Metallic');
+  await expect(stage).toHaveAttribute('data-focus', '2');
   expect((await save(frame)).wallet.sunbeams).toBe(progress.wallet.sunbeams - 3 * egg.cost);
+  await button(reveal, 'Return to Petverse').press('Enter');
   await expect(reveal).toBeHidden({ timeout: 15_000 });
 
   await button(frame, 'Hatch Sunmeadow Egg').press('Enter');
@@ -98,6 +110,82 @@ test('three physical eggs open and reveal exactly the awarded normal, shiny and 
   await expect(reveal).toBeHidden();
   expect(await save(frame)).toEqual(after);
   expect(pageErrors).toEqual([]);
+});
+
+test('both groups of three metal tiers display the physical hatch and saved companions', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 980, height: 720 });
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  const planned = [['twigpup', 'metallic'], ['thimblehare', 'chrome'], ['budfinch', 'gold'],
+    ['puddlepop', 'diamond'], ['mosswhisker', 'obsidian'], ['plumhop', 'titanium']];
+  const { frame, progress } = await start(page, { planned, pauseOnOpen: true });
+  const reveal = frame.getByRole('dialog', { name: 'Sunmeadow Egg' });
+  const stage = reveal.locator('.pv-hatch-stage');
+  const canvas = stage.locator('canvas');
+
+  for (const [batch, featured] of ['gold', 'titanium'].entries()) {
+    await button(frame, 'Hatch three Sunmeadow Eggs').press('Enter');
+    await expect(stage).toHaveAttribute('data-renderer', 'webgl', { timeout: 20_000 });
+    await expect(reveal).toHaveAttribute('data-hatch-kind', 'metallic');
+    await expect(reveal).toHaveAttribute('data-hatch-material', featured);
+    if (batch === 0) {
+      await expect(reveal).toHaveAttribute('data-paused', 'true');
+      await expect(reveal.getByRole('status')).toContainText('paused');
+      const pose = await reveal.getAttribute('data-phase');
+      const paused = await canvas.screenshot();
+      expect(await reveal.getAttribute('data-phase')).toBe(pose);
+      await button(reveal, 'Resume animation').press('Enter');
+      await expect(reveal).toHaveAttribute('data-phase', 'revealed', { timeout: 15_000 });
+      expect((await canvas.screenshot()).equals(paused)).toBe(false);
+    } else {
+      await button(reveal, 'Skip hatch animation').click();
+      await expect(reveal).toHaveAttribute('data-phase', 'revealed');
+    }
+    await expect(stage).toHaveAttribute('data-focus', '3');
+    await expect(reveal.locator('.pv-hatch-spotlight')).toHaveText(new RegExp('Metallic discovery · ' + featured, 'i'));
+    const cards = reveal.locator('.pv-hatch-cinematic-results > li');
+    for (const [index, [speciesId, variant]] of planned.slice(batch * 3, batch * 3 + 3).entries()) {
+      const card = cards.nth(index);
+      await expect(card).toHaveAttribute('data-species-id', speciesId);
+      await expect(card).toHaveAttribute('data-variant', variant);
+      await expect(card).toHaveAttribute('data-kind', 'metallic');
+      await card.getByRole('button').click();
+      await expect(stage).toHaveAttribute('data-focus', String(index + 1));
+    }
+    const state = await save(frame);
+    expect(state.hatchHistory[0].pets.map(pet => [pet.speciesId, pet.variant])).toEqual(planned.slice(batch * 3, batch * 3 + 3));
+    expect(state.wallet.sunbeams).toBe(progress.wallet.sunbeams - 3 * (batch + 1) * egg.cost);
+    await button(reveal, 'Return to Petverse').click();
+  }
+  expect(pageErrors).toEqual([]);
+});
+
+test('mobile metallic results remain readable without effects or a WebGL context', async ({ page }) => {
+  test.setTimeout(70_000);
+  await page.setViewportSize({ width: 360, height: 760 });
+  const { frame } = await start(page, { reducedMotion: true, reducedEffects: true, planned: [['thimblehare', 'obsidian']] });
+  await button(frame, 'Hatch Sunmeadow Egg').press('Enter');
+  const reveal = frame.getByRole('dialog', { name: 'Sunmeadow Egg' });
+  await expect(reveal).toHaveCount(0);
+  await button(frame, 'View 3D hatch results').press('Enter');
+  const stage = reveal.locator('.pv-hatch-stage');
+  await expect(stage).toHaveAttribute('data-renderer', 'webgl', { timeout: 20_000 });
+  await expect(reveal).toHaveAttribute('data-phase', 'revealed');
+  await expect(reveal.locator('.pv-hatch-spotlight')).toHaveText('Metallic discovery · Obsidian');
+  await expect(button(reveal, 'Pause animation')).toHaveCount(0);
+  expect((await reveal.boundingBox()).width).toBeLessThanOrEqual(360);
+  const state = await save(frame);
+  const contextLost = await stage.locator('canvas').evaluate(canvas => {
+    const extension = canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+    extension?.loseContext();
+    return Boolean(extension);
+  });
+  expect(contextLost).toBe(true);
+  await expect(stage).toBeHidden();
+  await expect(reveal.locator('[data-variant="obsidian"]')).toBeVisible();
+  await button(reveal, 'Return to Petverse').click();
+  expect(await save(frame)).toEqual(state);
 });
 
 test('reduced-motion players can inspect a still Giant 3D hatch result without an automatic reveal', async ({ page }) => {

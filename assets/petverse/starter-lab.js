@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, createTraveler, disposeModelInstances } from './models.js?v=20261203-4';
+import { animateCompanion, createModelKit, createPet, createTraveler, disposeModelInstances } from './models.js?v=20261203-5';
 import { animateStoryCharacter, createStoryCharacter } from './story-characters.js?v=20261202-2';
 
 export const starterSpecies = Object.freeze({

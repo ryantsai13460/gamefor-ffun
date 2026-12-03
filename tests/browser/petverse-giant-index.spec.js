@@ -5,6 +5,7 @@ import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 const pagePath = '/assets/petverse/index.html#giant-index';
 const search = page => page.getByRole('searchbox', { name: 'Search Giant Index' });
 const preview = (page, name) => page.getByRole('button', { name: 'Preview Giant ' + name, exact: true });
+const speciesCount = PETS.length.toLocaleString('en');
 
 test.use({
   viewport: { width: 1440, height: 900 },
@@ -34,7 +35,7 @@ test('all species are listed, and previewing or awakening one has the correct ef
   }, { progress, soloKey, preferencesKey });
   await page.goto(pagePath);
   await expect(page.getByRole('heading', { name: 'Giant Index', exact: true })).toBeVisible();
-  await expect(page.getByText('0 of 690 Giant species registered', { exact: false })).toBeVisible();
+  await expect(page.getByText(`0 of ${speciesCount} Giant species registered`, { exact: false })).toBeVisible();
   const listed = await page.locator('.pv-giant-index').evaluate(index => {
     const next = [...index.querySelectorAll('button')].find(button => button.textContent === 'Next page');
     const keys = [];
@@ -69,7 +70,7 @@ test('all species are listed, and previewing or awakening one has the correct ef
   await confirm.getByRole('button', { name: 'Confirm awakening', exact: true }).click();
   await expect.poll(async () => (await readSave()).inventory[0].variant).toBe('giant');
   expect((await readSave()).wallet).toEqual({ sunbeams: 200, crystals: 3, ascension: 0 });
-  await expect(page.getByText('1 of 690 Giant species registered', { exact: false })).toBeVisible();
+  await expect(page.getByText(`1 of ${speciesCount} Giant species registered`, { exact: false })).toBeVisible();
   await page.reload();
   await search(page).fill('Twigpup');
   await preview(page, 'Twigpup').click();

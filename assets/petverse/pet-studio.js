@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-4';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-5';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
@@ -24,7 +24,9 @@ function contactShadow() {
   return texture;
 }
 
-export function mountPetStudio(stage, species, { reducedMotion = false, large = false, onUnavailable } = {}) {
+export function mountPetStudio(stage, species, {
+  reducedMotion = false, appearanceEffects, environmentReflections = true, large = false, onUnavailable
+} = {}) {
   const canvas = stage.querySelector('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -32,6 +34,7 @@ export function mountPetStudio(stage, species, { reducedMotion = false, large = 
   renderer.setClearColor(0, 0);
   renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio || 1));
   const kit = createModelKit();
+  kit.setMetalReflections?.(environmentReflections);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, .025, 100);
   const key = new THREE.DirectionalLight('#fff0d2', 2.85);
@@ -126,7 +129,7 @@ export function mountPetStudio(stage, species, { reducedMotion = false, large = 
     const pace = moving ? timing.speed * (mode === 'run' ? .96 : .37) : 0;
     const greeting = mode === 'greet' ? Math.sin(Math.PI * Math.min(1, time / 1.38)) : 0;
     const state = attacking ? 'attacking' : moving ? mode === 'run' ? 'running' : 'walking' : mode === 'greet' ? 'greeting' : 'idle';
-    animateCompanion(pet, time, { activity: Math.min(1, pace / 5), working: attacking,
+    animateCompanion(pet, time, { activity: Math.min(1, pace / 5), working: attacking, appearanceEffects,
       strikeAge, strikeDistance: timing.reach, strikeHeading: 0, reducedMotion, dt, pace, travel: time * pace,
       state, greeting, celebration: greeting * .60 });
     tip.rotation.z = -.12 + pose.strength * .13;

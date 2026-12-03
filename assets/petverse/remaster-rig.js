@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-3';
+import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-5';
 
 const { clamp, lerp, damp } = THREE.MathUtils;
 const tau = Math.PI * 2;

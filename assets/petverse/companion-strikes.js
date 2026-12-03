@@ -34,7 +34,7 @@ export function companionAttackStyle(spec) {
 export function strikeMotion(age, duration = .43) {
   if (!(age >= 0 && age < duration)) return 0;
   const progress = age / duration;
-  const impact = .24 + .76 * THREE.MathUtils.smoothstep(progress, 0, .18);
+  const impact = .08 + .92 * THREE.MathUtils.smoothstep(progress, 0, .16);
   return impact * (1 - THREE.MathUtils.smoothstep(progress, .49, 1));
 }
 
@@ -59,7 +59,7 @@ export function companionStrikePose(pet, age, reducedMotion = false) {
   const pulse = strikeMotion(age, duration);
   const impact = Math.pow(pulse, heavy ? .7 : 1.30);
   const weight = heavy ? .73 : 1;
-  const tilt = rush(kind) ? -.5 + 1.5 * THREE.MathUtils.smoothstep(progress, .20, .49) : 1;
+  const tilt = rush(kind) ? -.46 + 1.46 * THREE.MathUtils.smoothstep(progress, .16, .54) : 1;
   return {
     lift: style.lift * (rush(kind) ? pulse : impact) * weight,
     pitch: style.pitch * impact * tilt * weight,
@@ -92,29 +92,29 @@ function arc(kit) {
   return kit.geometries.strikeArc = geometry;
 }
 
-function finish(kit, hue) {
-  const key = 'strike:' + hue;
-  if (!kit.materials.has(key)) kit.materials.set(key, new THREE.MeshBasicMaterial({
-    color: hue, side: THREE.DoubleSide, depthWrite: false, transparent: true, opacity: .84
-  }));
-  return kit.materials.get(key);
+function finish(hue) {
+  return new THREE.MeshBasicMaterial({ color: hue, side: THREE.DoubleSide, depthWrite: false, transparent: true,
+    opacity: 0 });
 }
 
 function buildEffect(pet, kit, profile) {
   const group = new THREE.Group();
   group.name = 'companion-strike-' + profile.kind;
   const { kind, light, edge, heavy } = profile;
-  const bright = finish(kit, light);
-  const trim = finish(kit, edge);
-  const ring = kind === 'slam' || heavy ? new THREE.Mesh(kit.geometries.ring, trim) : null;
+  const bright = finish(light);
+  const trim = finish(edge);
+  const ringFade = kind === 'slam' || heavy ? finish(edge) : null;
+  const ring = ringFade ? new THREE.Mesh(kit.geometries.ring, ringFade) : null;
   if (ring) {
     ring.rotation.x = -Math.PI / 2;
+    ring.userData.ownedStrikeMaterial = true;
     group.add(ring);
   }
   const count = kind === 'beam' ? 3 : kind === 'breath' ? 6 : kind === 'swipe' ? 2 : kind === 'slam' ? 5 : 3;
   const geometry = kind === 'swipe' || kind === 'swoop' ? arc(kit) : kit.geometries.gem;
   const shards = Array.from({ length: count }, (_, index) => {
     const part = new THREE.Mesh(geometry, index % 2 ? trim : bright);
+    if (index < 2) part.userData.ownedStrikeMaterial = true;
     if ((heavy || kind === 'breath') && index < 2) part.userData.bloom = light;
     group.add(part);
     return part;
@@ -125,7 +125,7 @@ function buildEffect(pet, kit, profile) {
     lance.userData.bloom = light;
     group.add(lance);
   }
-  return { group, shards, ring, lance };
+  return { group, shards, ring, lance, bright, trim, ringFade };
 }
 
 function attackOrigin(pet, group, kind) {
@@ -148,12 +148,15 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
     return;
   }
   effect ||= pet.userData.strikeEffect = buildEffect(pet, kit, profile);
-  const { group, shards, ring, lance } = effect;
+  const { group, shards, ring, lance, bright, trim, ringFade } = effect;
   const { kind, heavy, duration } = profile;
   const progress = strikeAge / duration;
   const scale = pet.scale.x;
   const reach = limit((strikeDistance ?? 1.35) / scale, .35, 3.25);
   const amount = Math.pow(pulse.strength, .76) * (heavy ? .93 : 1);
+  const clear = THREE.MathUtils.smoothstep(progress, 0, .12) * (1 - THREE.MathUtils.smoothstep(progress, .51, 1));
+  bright.opacity = clear * .80;
+  trim.opacity = clear * .64;
   group.visible = true;
   group.rotation.y = Number.isFinite(strikeHeading) ? strikeHeading - pet.rotation.y : 0;
   const origin = kind === 'beam' || kind === 'breath' ? attackOrigin(pet, group, kind) : null;
@@ -167,7 +170,8 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
 
   for (const [index, part] of shards.entries()) {
     const side = index % 2 ? -1 : 1;
-    const time = limit(progress * 1.22 - index * .075, 0, 1);
+    const lead = limit((progress - index * .034) / .69, 0, 1);
+    const time = 1 - (1 - lead) ** 2;
     if (kind === 'breath') {
       const trail = Math.sin(index * 2.39) * time;
       part.position.set(origin.x * (1 - time) + trail * .23, THREE.MathUtils.lerp(origin.y, .32, time) + side * .06,
@@ -194,6 +198,7 @@ export function animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strik
     const span = (heavy ? .30 : .18) + progress * (heavy ? .71 : .51);
     ring.position.set(0, .10 + .05 * progress, reach * .7);
     ring.scale.set(span, span, Math.max(.13, amount * .6));
-    ring.visible = progress < .76;
+    ringFade.opacity = THREE.MathUtils.smoothstep(progress, .04, .24) * (1 - THREE.MathUtils.smoothstep(progress, .34, .95)) * .58;
+    ring.visible = ringFade.opacity > .005;
   }
 }

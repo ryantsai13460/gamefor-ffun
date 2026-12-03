@@ -1,5 +1,5 @@
-import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-3';
-import { discoveryIndex } from './variant-research.js?v=20261203-3';
+import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
+import { discoveryIndex } from './variant-research.js?v=20261203-5';
 
 export const RESEARCH_HUB_ACTIONS = Object.freeze(['research-hub']);
 export const RESEARCH_HUB_STEPS = Object.freeze(['talk', 'accept', 'claim', 'buy']);
