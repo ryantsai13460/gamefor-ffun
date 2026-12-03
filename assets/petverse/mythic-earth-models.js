@@ -192,12 +192,24 @@ function spindriftFox(kit, anatomy, palette) {
     const ear = pivot(head, 'glacier-ear', side * .216, .272, -.014);
     curvedPart(kit, ear, 'spindrift-triangular-ear', [[0, 0, -.015], [.031, .139, -.02], [.05, .27, -.096], [.065, .398, -.145]],
       [.127, .095, .053, .008], shell, coatTone).scale.x = side;
-    const earLining = kit.mesh(ear, 'gem', fur, side * .033, .144, .054, .078, .168, .037, [-.22, 0, side * -.19]);
+    const earLining = curvedPart(kit, ear, 'ice-fox-ear-lining',
+      [[.006, .012, .049], [.027, .124, .070], [.05, .235, .042], [.061, .331, -.045]],
+      [.028, .070, .045, .002], fur, coatTone);
+    earLining.scale.set(side, 1, .91);
     earLining.name = 'ear-lining';
     foot(kit, head, chin, side * .21, .006, .163, .145, .127, .203).rotation.y = side * .33;
     foot(kit, head, deepIce, side * .187, .216, .313, .097, .035, .067).rotation.z = side * .32;
     stoneShard(kit, head, 'brow-snow-crystal', frost,
       { x: side * .137, y: .345, z: .086, width: .067, height: .146, twist: .8, lean: -side * .40 });
+    for (let index = 0; index < 3; index++) {
+      const tuft = curvedPart(kit, head, 'spindrift-cheek-fur-' + index, [
+        [.214, -.04 - .035 * index, .216 - .08 * index],
+        [.273, .002 - .035 * index, .098 - .086 * index],
+        [.33, -.024 - .040 * index, -.017 - .09 * index],
+        [.356, -.096 - .044 * index, -.093 - .065 * index]
+      ], [.056, .084, .053, .003], index === 1 ? shell : chin, coatTone);
+      tuft.scale.x = side;
+    }
     return ear;
   });
   for (const side of sides) for (const [index, [y, z, width, height]] of [
@@ -272,6 +284,16 @@ function daybreak(kit, anatomy, palette) {
     leaf(kit, body, index % 3 ? moss : leafGold, side * (.09 + index % 3 * .057), .92 - index * .012, .27 - index * .108,
       .124, .295 - index * .014, -.75, -side * 1.2);
   }
+  for (const side of sides) {
+    const stem = curvedPart(kit, body, 'daybreak-folding-shoulder-frond', [
+      [.14, .935, .34], [.222, .932, .183], [.268, .869, -.018], [.279, .830, -.20]
+    ], [.030, .039, .030, .008], barkLight, woodTone);
+    stem.scale.x = side;
+    for (let index = 0; index < 3; index++) {
+      leaf(kit, body, index ? flower : pale, side * (.195 + index * .041), .955 - index * .039, .224 - index * .127,
+        .065, .155 - index * .011, -.98, side * -.94);
+    }
+  }
   leaf(kit, tail, moss, 0, 0, 0, .153, .33, -1.06, .27);
   leaf(kit, tail, leafGold, .070, .044, -.087, .085, .24, -1.15, -.57);
   const legs = sides.flatMap(side => [false, true].map(front => {
@@ -292,11 +314,13 @@ function forgeheart(kit, anatomy, palette) {
   const body = pivot(anatomy, 'forgeheart-main-chassis', 0, 0, 0);
   const head = pivot(body, 'forgeheart-visor-gimbal', 0, .87, .465);
   const tail = pivot(body, 'forgeheart-tail-stabilizer', 0, .56, -.70);
-  const alloy = kit.steel(hue.clone().lerp(new THREE.Color('#9396ac'), variant === 'titanium' ? .52 : .23), false);
-  const trim = kit.steel(variant === 'titanium' ? '#697e91' : '#a46f56', true);
+  const titanium = variant === 'titanium' || variant === 'giant-titanium';
+  const mirror = variant === 'chrome' || variant === 'shiny-chrome';
+  const alloy = kit.steel(hue.clone().lerp(new THREE.Color('#9396ac'), titanium ? .52 : .23), false, mirror);
+  const trim = kit.steel(titanium ? '#697e91' : mirror ? '#b8ccdb' : '#a46f56', true, mirror);
   const dark = kit.paint('#252631', .01, .23, 'soft');
-  const glow = kit.paint(variant === 'titanium' ? '#85f9e5' : '#ffb35b', .38, .05, 'polished');
-  const hot = kit.paint(variant === 'titanium' ? '#dcfff6' : '#ffe09b', .46, .06, 'polished');
+  const glow = kit.paint(titanium ? '#85f9e5' : '#ffb35b', .38, .05, 'polished');
+  const hot = kit.paint(titanium ? '#dcfff6' : '#ffe09b', .46, .06, 'polished');
   bodyLoft(kit, body, 'forgeheart-scored-cast-metal', [
     [-.85, .65, .002, .026], [-.756, .674, .33, .30], [-.543, .683, .504, .38],
     [-.31, .708, .48, .38], [-.04, .719, .447, .41], [.26, .754, .483, .43],
@@ -309,7 +333,7 @@ function forgeheart(kit, anatomy, palette) {
   const muzzle = foot(kit, head, dark, 0, -.097, .371, .245, .109, .207);
   muzzle.name = 'forgeheart-rounded-muzzle';
   foot(kit, head, trim, 0, -.009, .5, .153, .088, .077);
-  palette.eyes(head, kit, new THREE.Color(variant === 'titanium' ? '#79ead5' : '#ffd098'), .158, .113, .415, .065, .94);
+  palette.eyes(head, kit, new THREE.Color(titanium ? '#79ead5' : '#ffd098'), .158, .113, .415, .065, .94);
   const ears = sides.map(side => {
     const ear = pivot(head, 'forgeheart-acoustic-disk', side * .266, .296, -.016);
     foot(kit, ear, alloy, side * .012, .013, .004, .117, .129, .09);
@@ -325,8 +349,17 @@ function forgeheart(kit, anatomy, palette) {
   kit.mesh(flywheel, 'gem', glow, 0, .028, 0, .105, .156, .104).userData.bloom = true;
   for (const side of sides) for (let slot = 0; slot < 4; slot++) {
     const y = .832 + slot * .045;
-    kit.mesh(body, 'facet', trim, side * (.436 - slot * .011), y, -.426 + slot * .090, .085, .11, .135, [.12, side * .14, side * .31]);
-    kit.mesh(body, 'box', glow, side * (.49 - slot * .014), y + .03, -.393 + slot * .086, .018, .022, .113, [-.45, 0, side * .25]);
+    const panel = pivot(body, 'forgeheart-lapped-exhaust-panel', side * (.436 - slot * .011), y, -.426 + slot * .090);
+    panel.rotation.set(.12, side * .14, side * .31);
+    bodyLoft(kit, panel, 'forgeheart-bevelled-vent-shell', [
+      [-.128, .018, .003, .014], [-.094, .01, .051, .059], [-.023, 0, .073, .086],
+      [.060, -.024, .064, .056], [.108, -.058, .038, .029], [.134, -.059, .004, .004]
+    ], trim, metalTone);
+    const vent = bodyLoft(kit, panel, 'forgeheart-bent-exhaust-lens', [
+      [-.114, .044, .005, .007], [-.071, .039, .018, .026], [0, .01, .020, .027],
+      [.073, -.043, .014, .019], [.114, -.066, .005, .007]
+    ], glow, metalTone);
+    vent.position.x = side * .056;
   }
   for (const side of sides) {
     foot(kit, body, glow, side * .116, .685, .594, .040, .07, .096);

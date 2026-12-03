@@ -3,6 +3,7 @@ import * as THREE from './vendor/three/three.module.min.js';
 const sides = [-1, 1];
 const loop = Math.PI * 2;
 const positive = value => Math.max(0, value);
+const { smoothstep } = THREE.MathUtils;
 
 function joint(parent, x, y, z) {
   const node = new THREE.Group();
@@ -41,6 +42,8 @@ function frog(kit, container, p) {
   const pigment = kit.paint(p.hue.clone().multiplyScalar(.69), 0, .05, 'soft');
   const pearl = kit.paint(p.hue.clone().lerp(new THREE.Color('#ffe9be'), .73), 0, 0, 'soft');
   const chest = kit.paint(p.hue.clone().lerp(new THREE.Color('#ef9d64'), .57), 0, 0, 'soft');
+  const gleam = kit.paint(p.hue.clone().lerp(new THREE.Color('#f1c6e7'), .63), .035, .06, 'polished');
+  const eyelid = kit.paint(p.hue.clone().lerp(new THREE.Color('#d1a6de'), .48), 0, .04, 'soft');
   const torso = profile(kit, 'plumhop-torso', [[-.61,.46,.013,.009],[-.52,.44,.30,.25],[-.32,.49,.47,.34],
     [-.09,.55,.49,.38],[.13,.54,.38,.32],[.30,.57,.24,.22],[.43,.62,.011,.009]]);
   kit.mesh(body, torso, p.shell, 0, 0, 0, 1, 1, 1).castShadow = true;
@@ -51,10 +54,18 @@ function frog(kit, container, p) {
   const throat = kit.mesh(head, 'soft', chest, 0, -.207, .126, .255, .104, .237, [-.22, 0, 0]);
   for (const side of sides) {
     kit.mesh(head, 'soft', p.shell, side * .29, .21, .12, .177, .175, .148);
+    const brow = profile(kit, 'plumhop-scored-brow', [[-.13, 0, .008, .009], [-.081, .013, .078, .032],
+      [.023, .012, .093, .023], [.08, -.003, .021, .009], [.099, -.008, .004, .004]]);
+    kit.mesh(head, brow, eyelid, side * .301, .337, .177, 1.13, 1.1, 1.12, [-.15, side * .26, side * -.24]);
     kit.mesh(head, 'bead', pigment, side * .093, -.013, .437, .022, .014, .019);
     kit.mesh(head, 'soft', chest, side * .324, -.067, .324, .09, .03, .027, [0, side * .38, 0]);
-    for (let i = 0; i < 4; i++) kit.mesh(body, 'bead', chest, side * (.33 + .027 * (i % 2)),
-      .75 - i * .017, -.40 + i * .13, .043 - i * .004, .022, .055, [.17, .2, .2 * side]);
+    for (let i = 0; i < 4; i++) {
+      const x = side * (.33 + .027 * (i % 2));
+      const z = -.40 + i * .13;
+      kit.mesh(body, 'bead', chest, x, .75 - i * .017, z, .043 - i * .004, .022, .055, [.17, .2, .2 * side]);
+      kit.mesh(body, 'bead', gleam, x - side * .057, .81 - i * .013, z - .039,
+        .030 - i * .003, .011, .037 - i * .005, [.09, .16 * side, .1]);
+    }
   }
   p.eyes(head, kit, p.hue, .292, .233, .251, .086, 1.13);
   const legs = sides.flatMap(side => [true, false].map(hind => {
@@ -77,22 +88,28 @@ function foil(kit, name, side, width, length, outline) {
   const key = `${name}-${side}`;
   if (kit.geometries[key]) return key;
   const vertices = [], colors = [], uv = [], faces = [];
-  for (let row = 0; row <= 10; row++) {
-    const along = row / 10;
+  const rows = 18, columns = 14, stride = columns + 1;
+  const primary = name.includes('front');
+  for (let row = 0; row <= rows; row++) {
+    const along = row / rows;
     const span = outline(along) * width;
-    for (let column = 0; column <= 8; column++) {
-      const across = column / 8;
+    for (let column = 0; column <= columns; column++) {
+      const across = column / columns;
       const arc = Math.sin(across * Math.PI);
       vertices.push(side * length * along, .148 * arc * Math.sin(along * Math.PI) + .12 * along,
         .33 * length * along - across * span);
       uv.push(along, across);
       const edge = Math.min(across, 1 - across);
-      const vein = (Math.sin((along * 3 + across * .8) * Math.PI) > .92 ? .12 : 0) * arc;
-      const shade = edge < .126 ? .52 + .21 * across : .88 + vein;
-      colors.push(shade, shade * (.92 + across * .1), shade * 1.01);
+      const vein = .12 * Math.cos((along * 3.7 + across * 1.8) * Math.PI) ** 12 * arc;
+      const border = smoothstep(edge, .05, .17);
+      const distance = Math.hypot((along - (primary ? .66 : .56)) * 4, (across - .44) * 3.2);
+      const halo = (1 - smoothstep(Math.abs(distance - .58), .03, .19)) * border;
+      const iris = (1 - smoothstep(distance, .22, .43)) * border;
+      const shade = .50 + .39 * border + vein - .33 * iris;
+      colors.push(shade + .27 * halo, shade * (.90 + across * .16) + .09 * halo, shade + .18 * halo);
       if (!row || !column) continue;
-      const i = row * 9 + column;
-      faces.push(i - 10, i - 9, i, i - 10, i, i - 1);
+      const i = row * stride + column;
+      faces.push(i - stride - 1, i - stride, i, i - stride - 1, i, i - 1);
     }
   }
   const geometry = new THREE.BufferGeometry();

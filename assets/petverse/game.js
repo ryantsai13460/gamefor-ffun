@@ -7,7 +7,7 @@ import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, 
   sprintKeys, writeStorage } from './preferences.js?v=20261202-7';
 import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261202-7';
 import { createSound } from './sound.js?v=20261202-7';
-import { createPetPreviews } from './pet-preview.js?v=20261202-7';
+import { createPetPreviews } from './pet-preview.js?v=20261203-1';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
 import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261202-7';
@@ -726,14 +726,14 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261202-7');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-1');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
       return;
     }
     hatchDialog = openHatchReveal(root, { el, button, egg, entries, charged,
-      effects: prefs.graphics.particles !== 'off', reducedMotion: !animate || prefs.graphics.reducedMotion,
+      effects: prefs.graphics.particles !== 'off', graphics: prefs.graphics, reducedMotion: !animate || prefs.graphics.reducedMotion,
       onSound() { if (cue) sound.play(cue); },
       onClose() {
         hatchDialog = undefined;
@@ -1469,7 +1469,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null) {
   window.frameElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
   world?.update({ renderSuspended: true });
   setAppearance();
-  void import('./pet-studio.js?v=20261202-7').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261203-1').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     studio = mountPetStudio(stage, species, { reducedMotion: prefs.graphics.reducedMotion, onUnavailable: unavailable });
@@ -2304,7 +2304,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261202-7');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-1');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2357,7 +2357,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261202-7');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-1');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -3046,7 +3046,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261202-7');
+    const { mountWorld } = await import('./world.js?v=20261203-1');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),

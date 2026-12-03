@@ -2,17 +2,22 @@ import * as THREE from './vendor/three/three.module.min.js';
 import { bestiaryAnatomies, dressBestiaryPet } from './bestiary-art.js?v=20261125-1';
 import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
-import { animateFeatured, featuredModels } from './featured-companions.js?v=20261202-5';
+import { animateFeatured, featuredModels } from './featured-companions.js?v=20261203-1';
 import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261202-7';
-import { creatureSurface } from './creature-surfaces.js?v=20261202-7';
-import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261202-7';
-import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261202-5';
-import { animateHydra, makeHydra } from './hydra-model.js?v=20261202-4';
+import { creatureSurface } from './creature-surfaces.js?v=20261203-1';
+import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261203-1';
+import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261203-1';
+import { animateHydra, makeHydra } from './hydra-model.js?v=20261203-1';
 import { createExplorer } from './explorer-model.js?v=20261202-5';
-import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261202-4';
-import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261202-5';
-import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261202-5';
-import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261202-5';
+import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261203-1';
+import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261203-1';
+import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261203-1';
+import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261203-1';
+import { landModels } from './remaster-land.js?v=20261203-1';
+import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261203-1';
+import { animateRemasterFlight, flightRemasterModels } from './remaster-flight.js?v=20261203-1';
+import { animateGroundCreature, groundModels } from './remaster-ground.js?v=20261203-1';
+import { animateRemasterRig } from './remaster-rig.js?v=20261203-1';
 export { companionStrikePose } from './companion-strikes.js?v=20261202-7';
 
 const mutationColors = {
@@ -668,6 +673,13 @@ const signatureRigs = new Map([
   ['basalt-hydra', { model: makeHydra, animate: animateHydra }]
 ]);
 
+const remasterRigs = new Map([
+  ...Object.entries(landModels).map(([shape, model]) => [shape, { model, animate: animateRemasterRig }]),
+  ...Object.entries(groundModels).map(([shape, model]) => [shape, { model, animate: animateGroundCreature }]),
+  ...Object.entries(waterModels).map(([shape, model]) => [shape, { model, animate: animateRemasterWater }]),
+  ...Object.entries(flightRemasterModels).map(([shape, model]) => [shape, { model, animate: animateRemasterFlight }])
+]);
+
 export function createPet(spec, variant, kit) {
   const { mesh, paint, steel } = kit;
   const pet = new THREE.Group();
@@ -678,10 +690,14 @@ export function createPet(spec, variant, kit) {
   const giant = variant === 'giant' || variant === 'giant-titanium';
   const reflective = titanium || chrome || variant === 'metallic' || variant === 'gold';
   const obsidian = variant === 'obsidian';
-  if (special) hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
+  if (special && variant !== 'giant') hue.lerp(new THREE.Color(titanium ? '#90a2b8' : obsidian ? '#2b2244' : special),
     titanium || obsidian ? .82 : variant === 'shiny' ? .36 : .65);
   const shiny = variant === 'shiny' ? shinyPalettes[spec.id] : null;
   if (shiny) hue.set(shiny[0]);
+  else if (variant === 'shiny' && !spec.family && !spec.seasonMonth) {
+    const colorStep = String(spec.id).length % 5;
+    hue.set(spec.color || '#76c491').offsetHSL(.12 + colorStep * .074, .12, .055);
+  }
   const accent = titanium ? steel('#b8cbd0', true) : chrome ? steel('#dcf1ff', true, true) :
     variant === 'gold' ? steel('#ffe49a', true) : shiny?.[1] || spec.accent || '#fff1cc';
   const polished = variant === 'diamond' || obsidian;
@@ -697,10 +713,11 @@ export function createPet(spec, variant, kit) {
   const sculpt = overworld || bestiary || legacy;
   const dedicated = signatureRigs.get(spec.id);
   const specialFamily = !dedicated && Boolean(spec.family || spec.seasonMonth);
+  const remastered = !dedicated && !specialFamily ? remasterRigs.get(spec.shape) : null;
   const featured = dedicated || (specialFamily ? {
     model: (kit, anatomy, palette) => makeSpecialCreature(kit, anatomy, spec, variant, palette),
     animate: animateSpecialCreature
-  } : null);
+  } : remastered);
   const anatomy = featured || bestiary || overworld ? new THREE.Group() : pet;
   if (anatomy !== pet) pet.add(anatomy);
   const details = featured ? featured.model(kit, anatomy, { ...palette,
@@ -709,7 +726,7 @@ export function createPet(spec, variant, kit) {
       expressiveEyes(host, ...args);
       if (host !== anatomy) (anatomy.userData.eyes ||= []).push(...host.userData.eyes.slice(existing));
     }
-  }) : sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
+  }, spec) : sculpt ? createExpeditionPet(anatomy, spec, kit, palette, sculpt, titanium) : null;
   if (featured) {
     details.heavy = titanium || giant;
     pet.userData.featuredRig = details;
@@ -720,6 +737,10 @@ export function createPet(spec, variant, kit) {
   pet.userData.facePhase = [...String(spec.id || spec.shape || '')].reduce((phase, character) =>
     phase + character.charCodeAt(0), 0) % 47 / 10;
   if (specialFamily) animateSpecialCreature(details, 0, pet.userData.facePhase, { reducedMotion: true });
+  if (remastered) {
+    pet.userData.remastered = true;
+    featured.animate(details, 0, pet.userData.facePhase, { reducedMotion: true });
+  }
   if (overworld && !featured) {
     const style = overworldMotionStyles[details.motion] || overworldMotionStyles.walk;
     anatomy.position.y = style.lift;
@@ -731,15 +752,15 @@ export function createPet(spec, variant, kit) {
     const aura = mesh(pet, 'ring', paint(glow, titanium ? .19 : .27, .1), 0, .20, 0, .84, .84, .84, [Math.PI / 2, 0, 0]);
     pet.userData.aura = aura;
     if (variant === 'mythic') aura.userData.bloom = true;
-    const armor = details ? new THREE.Group() : pet;
-    if (details) {
+    const armor = details && !remastered && !specialFamily ? new THREE.Group() : pet;
+    if (armor !== pet) {
       armor.position.set(0, details.y - .77 * details.scale, details.z + .20 * details.scale);
       armor.scale.setScalar(details.scale);
       (featured ? details.body : anatomy).add(armor);
     }
     const body = (shape, material, x, y, z, w, h, d, rotation) => mesh(armor, shape, material, x, y, z, w, h, d, rotation);
-    if (specialFamily) {
-      // Family rigs fit plates and trim to their own silhouettes.
+    if (specialFamily || remastered) {
+      // The coat and silhouette are already built for each form.
       aura.visible = !details.flight && details.kind !== 'butterfly';
     } else if (titanium) {
       const shellPlate = steel('#526980', true);

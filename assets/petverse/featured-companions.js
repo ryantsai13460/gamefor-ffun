@@ -6,24 +6,38 @@ const clamp = THREE.MathUtils.clamp;
 
 function loftGeometry(rings, columns = 20) {
   const vertices = [];
+  const uv = [];
   const indices = [];
-  for (const [z, y, width, height] of rings) {
-    for (let edge = 0; edge < columns; edge++) {
+  const axis = new THREE.CatmullRomCurve3(rings.map(([z, y, width]) => new THREE.Vector3(z, y, width)), false, 'catmullrom', .37);
+  const outline = new THREE.CatmullRomCurve3(rings.map(([z, , , height]) => new THREE.Vector3(z, height, 0)), false, 'catmullrom', .37);
+  const rows = (rings.length - 1) * 3;
+  const stride = columns + 1;
+  for (let row = 0; row <= rows; row++) {
+    const along = row / rows;
+    const { x: z, y, z: width } = axis.getPoint(along);
+    const { y: height } = outline.getPoint(along);
+    for (let edge = 0; edge <= columns; edge++) {
       const angle = edge / columns * turn;
-      vertices.push(Math.cos(angle) * width, y + Math.sin(angle) * height, z);
-    }
-  }
-  for (let row = 0; row < rings.length - 1; row++) {
-    for (let col = 0; col < columns; col++) {
-      const first = row * columns + col;
-      const next = row * columns + (col + 1) % columns;
-      indices.push(first, next, first + columns, next, next + columns, first + columns);
+      vertices.push(Math.cos(angle) * Math.max(.001, width), y + Math.sin(angle) * Math.max(.001, height), z);
+      uv.push(edge / columns, along);
+      const first = row * stride + edge;
+      if (row < rows && edge < columns) indices.push(first, first + 1, first + stride,
+        first + 1, first + stride + 1, first + stride);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const left = new THREE.Vector3(), right = new THREE.Vector3();
+  for (let row = 0; row <= rows; row++) {
+    const index = row * stride;
+    left.fromBufferAttribute(normals, index).add(right.fromBufferAttribute(normals, index + columns)).normalize();
+    normals.setXYZ(index, ...left);
+    normals.setXYZ(index + columns, ...left);
+  }
   return geometry;
 }
 
@@ -34,6 +48,7 @@ function addSweep(kit, parent, name, points, radii, material, sides = 8) {
     const bases = spine.computeFrenetFrames(steps, false);
     const point = new THREE.Vector3();
     const positions = [];
+    const uv = [];
     const indices = [];
     for (let row = 0; row <= steps; row++) {
       const t = row / steps;
@@ -41,19 +56,21 @@ function addSweep(kit, parent, name, points, radii, material, sides = 8) {
       const at = Math.min(radii.length - 2, Math.floor(segment));
       const radius = THREE.MathUtils.lerp(radii[at], radii[at + 1], segment - at);
       const center = spine.getPointAt(t);
-      for (let col = 0; col < sides; col++) {
+      const stride = sides + 1;
+      for (let col = 0; col <= sides; col++) {
         const azimuth = col / sides * turn;
         point.copy(center).addScaledVector(bases.normals[row], Math.cos(azimuth) * radius)
           .addScaledVector(bases.binormals[row], Math.sin(azimuth) * radius);
         positions.push(point.x, point.y, point.z);
-        if (row === steps) continue;
-        const first = row * sides + col;
-        const next = row * sides + (col + 1) % sides;
-        indices.push(first, next, first + sides, next, next + sides, first + sides);
+        uv.push(col / sides, t);
+        if (row === steps || col === sides) continue;
+        const first = row * stride + col;
+        indices.push(first, first + 1, first + stride, first + 1, first + stride + 1, first + stride);
       }
     }
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    shape.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     shape.setIndex(indices);
     shape.computeVertexNormals();
     return shape;
@@ -65,8 +82,8 @@ function addSweep(kit, parent, name, points, radii, material, sides = 8) {
   return mesh;
 }
 
-function form(kit, host, name, rings, material, scale = [1, 1, 1]) {
-  kit.geometries[name] ||= loftGeometry(rings);
+function form(kit, host, name, rings, material, scale = [1, 1, 1], columns = 20) {
+  kit.geometries[name] ||= loftGeometry(rings, columns);
   const mesh = kit.mesh(host, name, material, 0, 0, 0, ...scale);
   mesh.castShadow = true;
   return mesh;
@@ -139,21 +156,30 @@ function mammal(kit, anatomy, palette, fox) {
 
     for (const front of [true, false]) {
       const paw = hinge(body, side * .249 * size, front ? .51 : .43, front ? .284 : -.469);
-      const part = meshOf(kit, paw);
       const reach = front ? .385 : .308;
       const shag = front ? shell : coatShade;
-      part('soft', shag, 0, -reach * .53, .011, front ? .117 : .151, reach * .58, .143, [front ? -.108 : .40, 0, 0]);
-      part('soft', cream, 0, -reach, .043, .112, .101, .151);
-      for (const offset of [-1, 0, 1]) part('bead', throat, offset * .049, -reach - .030,
+      const knee = hinge(paw, 0, -reach * .52, front ? .014 : -.066);
+      const foot = hinge(knee, 0, -reach * .48, front ? 0 : .071);
+      addSweep(kit, paw, id + (front ? '-forequarter' : '-rear-haunch'),
+        [[0, .101, -.014], [0, -.013, .018], [0, -reach * .33, front ? .023 : -.024], [0, -reach * .58, front ? .014 : -.066]],
+        [front ? .093 : .122, front ? .132 : .171, .103, .096], shag, 12);
+      addSweep(kit, knee, id + (front ? '-front-shin' : '-rear-shin'),
+        [[0, .048, 0], [0, -.026, .004], [0, -reach * .43, front ? -.006 : .058], [0, -reach * .53, front ? 0 : .071]],
+        [.093, .101, .064, .054], coatShade);
+      const pawMesh = form(kit, foot, id + '-molded-paw', [[-.077, .011, .007, .008], [-.036, .017, .082, .058],
+        [.039, .012, .112, .065], [.106, -.011, .102, .035], [.161, -.023, .043, .019], [.170, -.023, .007, .008]], cream);
+      pawMesh.name = 'Sculpted paw';
+      for (const offset of [-1, 0, 1]) meshOf(kit, foot)('bead', throat, offset * .049, -.030,
         offset ? .146 : .158, .024, .021, .038, [.31, 0, 0]);
-      joints.push({ joint: paw, axis: 'x', phase: front === (side > 0) ? 0 : Math.PI });
+      joints.push({ joint: paw, knee, foot, front, axis: 'x', phase: front === (side > 0) ? 0 : Math.PI });
     }
 
     if (fox) {
       for (const index of [0, 1, 2]) {
-        const lock = build('soft', index % 2 ? coatShade : cream, side * (.302 + index * .016), .682 + index * .058, .115 - index * .142,
-          .101, .167, .079, [.36, side * -.19, side * .67]);
-        lock.name = 'Shoulder ruff';
+        const lock = hinge(body, side * (.302 + index * .016), .682 + index * .058, .115 - index * .142);
+        lock.rotation.set(.33 + index * .13, -.18 * side, .73 * side);
+        addSweep(kit, lock, 'bramble-swept-ruff', [[0, -.099, 0], [0, .01, -.018], [-.03, .121, -.067], [-.076, .208, -.15]],
+          [.077, .119, .069, .003], index % 2 ? coatShade : cream, 10).name = 'Shoulder ruff';
       }
     }
   }
@@ -169,6 +195,7 @@ function flintOwl(kit, anatomy, palette) {
   const { hue, shell, accent } = palette;
   const body = hinge(anatomy, 0, 0, 0);
   const head = hinge(body, 0, 1.02, .13);
+  const tail = hinge(body, 0, .391, -.466);
   const wings = [];
   const outer = kit.paint(hue.clone().multiplyScalar(.61), 0, .015, 'soft');
   const breast = kit.paint(accent?.isMaterial ? '#ecece5' : '#e9ddc7', 0, .04, 'soft');
@@ -177,6 +204,14 @@ function flintOwl(kit, anatomy, palette) {
   const beak = kit.paint('#d49653', 0, .08, 'polished');
   const f = meshOf(kit, head);
   const b = meshOf(kit, body);
+  const feather = (host, color, x, y, z, width, height, length, yaw) => {
+    const vane = form(kit, host, 'flint-layered-vane',
+      [[-1.0, .305, .003, .016], [-.64, .14, .85, .15], [-.23, .062, 1, .23],
+        [.108, .01, .448, .174], [.182, .0, .016, .009]], color, [width, height, length], 10);
+    vane.position.set(x, y, z);
+    vane.rotation.y = yaw;
+    return vane;
+  };
   form(kit, body, 'flint-body', [
     [-.59, .52, .013, .015], [-.44, .60, .250, .294], [-.16, .631, .381, .434],
     [.16, .62, .362, .409], [.39, .59, .273, .286], [.48, .58, .018, .018]
@@ -189,8 +224,13 @@ function flintOwl(kit, anatomy, palette) {
     f('soft', outer, .191 * side, .062, .405, .119, .138, .064, [0, side * .14, 0]);
     const brow = f('soft', outer, side * .273, .189, .386, .156, .044, .061, [0, .24 * side, .27 * side]);
     brow.name = 'Eye contour';
-    const tuft = f('soft', shell, .377 * side, .246, -.07, .101, .239, .108, [.28, 0, -.58 * side]);
-    tuft.name = 'Bristled ear crest';
+    for (let index = 0; index < 3; index++) {
+      const crest = feather(head, index ? outer : shell, side * (.347 + .038 * index), .256 - index * .034,
+        -.04 + index * .048, .072 - index * .009, .235, .282 - index * .051, -.31 * side);
+      crest.rotation.x = 1.34 + index * .14;
+      crest.rotation.z = -.36 * side;
+      crest.name = 'Bristled ear crest';
+    }
     for (let feather = 0; feather < 5; feather++) {
       b('soft', chest, side * (.06 + (feather % 2) * .07), .459 + feather * .060, .474 + Math.sin(feather) * .015,
         .041, .019, .017, [0, 0, -.33 * side]);
@@ -209,10 +249,9 @@ function flintOwl(kit, anatomy, palette) {
     const outerWing = meshOf(kit, tip);
     inner('soft', shell, side * .22, 0, -.08, .319, .087, .238, [0, .31 * side, .10 * side]);
     for (let index = 0; index < 7; index++) {
-      const feather = outerWing('soft', index % 3 ? outer : shell, side * (.12 + .035 * index), -.013 - index * .013,
-        .095 - index * .069, .292 - index * .026, .043, .058,
-        [.11, side * (.06 + index * .16), side * .03]);
-      feather.name = 'Articulated primary feather';
+      const primary = feather(tip, index % 3 ? outer : shell, side * (.19 + .023 * index), -.013 - index * .013,
+        .085 - index * .061, .067, .09, .41 - index * .022, -side * (1.34 - index * .13));
+      primary.name = 'Articulated primary feather';
       if (index < 5) outerWing('soft', breast, side * (.382 + .011 * index), -.015 - index * .012,
         .073 - index * .077, .047, .045, .054, [0, side * index * .16, 0]);
     }
@@ -222,9 +261,10 @@ function flintOwl(kit, anatomy, palette) {
   f('cone', beak, 0, -.008, .489, .117, .230, .103, [Math.PI / 2 + .19, 0, 0]);
   f('soft', talon, 0, -.066, .487, .066, .023, .07);
   for (const index of [-2, -1, 0, 1, 2]) {
-    b('soft', index % 2 ? shell : outer, index * .076, .391, -.543, .073, .045, .220, [.31, -.12 * index, 0]);
+    feather(tail, index % 2 ? shell : outer, index * .065, 0, 0, .069, .12,
+      .31 - .024 * Math.abs(index), -.24 * index);
   }
-  return { body, head, wings, motion: 'swoop', y: .60, z: -.12, scale: .72, stride: .11 };
+  return { body, head, wings, tail, motion: 'swoop', y: .60, z: -.12, scale: .72, stride: .11 };
 }
 
 export const featuredModels = Object.freeze({
@@ -251,8 +291,12 @@ export function animateFeatured(rig, time, phase, { activity, reducedMotion, wor
   rig.head.rotation.x = idle * .052 + strike * (rig.motion === 'swoop' ? .33 : -.14) - acknowledge * .18;
   rig.head.rotation.y = idle * (.12 + (flight ? .06 : 0)) * (working ? .29 : 1);
   rig.head.rotation.z = idle * .045;
-  for (const { joint, axis, phase: offset } of rig.joints || []) {
-    joint.rotation[axis] = Math.sin(beat + offset) * movement * (.33 + .22 * locomotion) + strike * (rig.motion === 'pounce' ? -.48 : .12);
+  for (const { joint, knee, foot, front, axis, phase: offset } of rig.joints || []) {
+    const cycle = beat + offset;
+    joint.rotation[axis] = Math.sin(cycle) * movement * (.33 + .22 * locomotion) + strike * (rig.motion === 'pounce' ? -.48 : .12);
+    if (!knee) continue;
+    knee.rotation.x = Math.max(0, -Math.cos(cycle)) * movement * (front ? .43 : -.62) + strike * (front ? .51 : -.28);
+    foot.rotation.x = -.56 * joint.rotation.x - .73 * knee.rotation.x;
   }
   rig.ears?.forEach((ear, index) => {
     const side = sides[index];

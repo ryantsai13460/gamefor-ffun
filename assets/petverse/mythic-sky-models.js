@@ -4,6 +4,7 @@ const pair = [-1, 1];
 const tau = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
 const mix = THREE.MathUtils.lerp;
+const smoothstep = THREE.MathUtils.smoothstep;
 const vector = coordinates => new THREE.Vector3(...coordinates);
 
 function hinge(parent, name, x = 0, y = 0, z = 0) {
@@ -298,16 +299,20 @@ function wingPanel(start, tip, bottom, droop) {
   const triangles = [];
   const point = new THREE.Vector3();
   const edge = new THREE.Vector3();
-  addRows(positions, colors, triangles, 9, 9, (t, s) => {
+  const meshResolution = 12;
+  addRows(positions, colors, triangles, meshResolution, meshResolution, (t, s) => {
     edge.copy(end).lerp(low, s);
     // Tension lifts the web only between its support fingers.
     point.copy(at).lerp(edge, t);
     point.y += (4 * s * (1 - s)) * (.022 + t * .072) * Math.sin(t * Math.PI) + t * s * droop;
-    const vein = .11 * Math.cos((s * 5 + t * .5) * tau) * (1 - t * .4);
-    const pigment = clamp(.48 + .30 * Math.sin(s * Math.PI) + .12 * t + vein, .28, .95);
-    return { point: point.toArray(), pigment: [pigment * 1.06, pigment, pigment * (1.12 - t * .22)] };
+    const vein = .13 * Math.cos((s * 5 + t * .8) * tau) ** 6 * (1 - t * .36);
+    const seam = Math.sin(s * Math.PI);
+    const scallop = Math.sin((s * 6 + 1.5 * Math.sin(t * 4)) * Math.PI) ** 2;
+    const pigment = clamp(.47 + .26 * seam + .13 * t + vein, .28, .95);
+    return { point: point.toArray(), pigment: [pigment * (1 + t * .11), pigment * (1 - t * .26 + .08 * scallop),
+      pigment * (.92 - t * .27 + .13 * scallop)] };
   }, true);
-  return coloredGeometry(positions, colors, triangles, gridUV(9, 9));
+  return coloredGeometry(positions, colors, triangles, gridUV(meshResolution, meshResolution));
 }
 
 function doubleFace(kit, color, key) {
@@ -360,7 +365,11 @@ function embercoil(kit, anatomy, palette) {
   const ivory = coat(kit, '#ffdca3', 'polished', .14);
   const cinder = coat(kit, '#ffb256', 'polished', .14, .62);
   const membrane = hue.clone().lerp(new THREE.Color(palette.accent?.isMaterial ? '#629799' : '#b16b57'), .74);
-  const basePattern = (t, u) => .92 * scalePattern(t, u) + .06;
+  const basePattern = (t, u) => {
+    const scale = .92 * scalePattern(t, u) + .06;
+    const flame = smoothstep(Math.sin(u * tau) + .19 * Math.cos(t * 17), .09, .92);
+    return [scale * (.84 + .22 * flame), scale * (.93 - .33 * flame), scale * (.95 - .125 * flame)];
+  };
   loft(kit, body, 'embercoil-trunk', [[-.88, .52, .010, .010], [-.73, .52, .25, .26], [-.43, .62, .40, .40],
     [-.15, .64, .38, .426], [.14, .71, .34, .41], [.42, .84, .30, .37], [.65, 1.00, .19, .25],
     [.79, 1.05, .05, .08]], shell, basePattern, 6);
@@ -689,6 +698,11 @@ function daystarPhoenix(kit, anatomy, palette) {
   feathers(kit, crown, 'phoenix-crest-rust', edge, [[.108, -.039, -.08, .62, .29, -.62],
     [-.103, -.036, -.08, .62, .29, .62]]);
   const wings = pair.map(side => featheredWing(kit, body, 'phoenix-wing', side, [shell, edge, brightGold], true));
+  feathers(kit, body, 'phoenix-feathered-collar', ochre, Array.from({ length: 7 }, (_, index) => {
+    const fan = index - 3;
+    return [fan * .044, .90 - .041 * Math.abs(fan), .423 - .032 * Math.abs(fan), .55, .34,
+      fan * -.24, fan * .29];
+  }));
   feathers(kit, tail, 'phoenix-train', edge, Array.from({ length: 7 }, (_, index) => {
     const offset = index - 3;
     return [offset * .057, -.022 * Math.abs(offset), -.014 * Math.abs(offset), .85, 1.45 - .16 * Math.abs(offset),

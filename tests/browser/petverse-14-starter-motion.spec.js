@@ -7,9 +7,10 @@ const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const menu = (game, name) => button(game.getByRole('navigation', { name: 'Petverse menus' }), name);
 const canvas = game => game.locator('.pv-world canvas');
 const starters = [
-  { label: 'ground', ids: ['twigpup', 'mosswhisker', 'sundrop'] },
-  { label: 'buoyant and flying', ids: ['puddlepop', 'budfinch', 'thimblehare'] },
-  { label: 'garden', ids: ['plumhop', 'kiteroot', 'brambleflare', 'daybreak'] }
+  { label: 'ground starters', ids: ['twigpup', 'mosswhisker', 'sundrop'] },
+  { label: 'buoyant and flying starters', ids: ['puddlepop', 'budfinch', 'thimblehare'] },
+  { label: 'garden starters', ids: ['plumhop', 'kiteroot', 'brambleflare', 'daybreak'] },
+  { label: 'remastered field pets', ids: ['clover-fox', 'clover-octopus', 'clover-magpie', 'clover-beetle'] }
 ];
 
 test.use({ viewport: { width: 1080, height: 780 }, launchOptions: {
@@ -94,7 +95,7 @@ function jointsChanged(samples) {
 }
 
 for (const { label, ids } of starters) {
-  test(`${label} starters move their joints during real follow, turn, sprint, and crystal hits`, async ({ page }) => {
+  test(`${label} move their joints during real follow, turn, sprint, and crystal hits`, async ({ page }) => {
     test.setTimeout(125_000);
     const issues = [];
     page.on('pageerror', error => issues.push(error.message));

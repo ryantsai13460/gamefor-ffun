@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { specialPalette } from './special-family-surfaces.js?v=20261202-7';
+import { specialPalette } from './special-family-surfaces.js?v=20261203-1';
 
 const sides = [-1, 1];
 const tau = 2 * Math.PI;

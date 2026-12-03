@@ -5,7 +5,7 @@ import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
 import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261202-7';
 import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261202-7';
 import { createMeadow } from './meadow.js?v=20261202-7';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-7';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261203-1';
 import { STORY_POSTS } from './story.js?v=20261202-7';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
 import { createMineView } from './mine-art.js?v=20261202-7';
@@ -871,8 +871,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         (fromY - lineY * fraction) ** 2 + (fromZ - lineZ * fraction) ** 2 < radius ** 2;
     }
     if (intersects(bodyX, bodyY, bodyZ, .59 * scale)) return true;
-    const subtype = group.userData.featuredRig?.type;
-    if (subtype !== 'griffin' && subtype !== 'phoenix' && subtype !== 'dragon') return false;
+    const rig = group.userData.featuredRig;
+    if (!rig?.broadWings && !['griffin', 'phoenix', 'dragon'].includes(rig?.type)) return false;
     // Broad wings can cross the view even when the body is outside it.
     const wingX = Math.cos(group.rotation.y) * 1.25 * scale;
     const wingZ = -Math.sin(group.rotation.y) * 1.25 * scale;

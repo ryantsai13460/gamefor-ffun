@@ -56,17 +56,55 @@ const finishes = {
   }
 };
 
-function relief(finish) {
-  const edge = 96;
-  const pixels = new Uint8Array(edge * edge * 4);
-  for (let y = 0; y < edge; y++) {
-    for (let x = 0; x < edge; x++) {
-      const depth = Math.round(255 * finish(x / edge, y / edge));
-      const offset = (y * edge + x) * 4;
-      pixels.set([depth, depth, depth, 255], offset);
-    }
+const coats = {
+  fur: ['pup', 'hare', 'cat', 'bear', 'fox', 'deer', 'otter', 'stoat', 'lynx', 'ibex', 'yak', 'porcupine',
+    'bell-fawn', 'rose-hedgehog', 'vine-tapir', 'sand-cat', 'wind-gazelle', 'snow-marmot', 'glacier-muskox', 'avalanche-ram'],
+  feathers: ['bird', 'magpie', 'hummingbird', 'owl', 'phoenix', 'moth', 'iris-moth', 'mesa-griffin', 'canopy-toucan', 'ice-tern'],
+  scales: ['dragon', 'petal-drake', 'rime-wyrm', 'hydra', 'jade-serpent', 'gecko', 'dune-skink', 'seahorse', 'turtle', 'armadillo'],
+  skin: ['axolotl', 'frog', 'salamander', 'manta', 'octopus', 'slug', 'canopy-treefrog'],
+  shell: ['beetle', 'crab', 'blossom-bee', 'orchid-mantis', 'sun-scarab']
+};
+
+const profileByShape = new Map(Object.entries(coats).flatMap(([finish, shapes]) => shapes.map(shape => [shape, finish])));
+const reliefScale = { fur: .023, feathers: .023, scales: .031, skin: .011, shell: .024 };
+const tau = 2 * Math.PI;
+const unit = (value, min = 0, max = 1) => THREE.MathUtils.clamp(value, min, max);
+const fraction = value => value - Math.floor(value);
+const topology = {
+  skin: (u, v) => .48 + .10 * Math.sin(tau * (u * 17 + .4 * Math.sin(v * tau * 7))) +
+    .06 * Math.cos(tau * (v * 23 - u * 11)),
+  shell: (u, v) => .49 + .12 * Math.cos(tau * (u * 10 + .55 * Math.cos(v * tau * 3))) +
+    .09 * Math.sin(tau * (v * 13 + u * 9))
+};
+
+function signedPhase(speciesId) {
+  let hash = 2166136261;
+  for (const letter of speciesId) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+function patternAt(pattern, u, v, offset, scale) {
+  const sin = (x, y, phase = 0) => Math.sin(tau * (u * x + v * y + phase));
+  if (pattern === 'spot') {
+    const y = v * (4 + scale);
+    const ux = fraction(u * (5 + scale) + Math.floor(y) * .5 + offset) - .5;
+    const vy = fraction(y + offset * .6) - .5;
+    return unit(1 - Math.hypot(ux, vy * 1.14) * 4);
   }
-  const map = new THREE.DataTexture(pixels, edge, edge);
+  if (pattern === 'wave') return unit((sin(3 + scale, 0, offset + .38 * sin(0, 3)) - .45) * 1.7);
+  if (pattern === 'stripe') return unit((sin(0, 4 + scale, offset + .36 * sin(2, 0)) - .31) * 1.2);
+  if (pattern === 'band') return unit((sin(0, 2, offset + .095 * sin(3, 0)) - .38) * 1.42);
+  if (pattern === 'speckle') {
+    const grain = sin(17 + scale, 23, offset) * sin(21, -14 - scale, offset);
+    return unit((grain - .62) * 2.7);
+  }
+  const drift = sin(2, 3, offset) * .55 + sin(-5, 4, offset * .72) * .28 + sin(9, -4, offset) * .17;
+  return unit((drift - .05) * 1.3);
+}
+
+function texture(pixels, width, height, color = false) {
+  const map = new THREE.DataTexture(pixels, width, height);
+  if (color) map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;
@@ -75,20 +113,60 @@ function relief(finish) {
   return map;
 }
 
+function speciesMaps(kit, spec, finish) {
+  const colorKey = 'coat-color:' + spec.id;
+  const reliefKey = 'coat-relief:' + spec.id;
+  if (kit.textures.has(colorKey)) return [kit.textures.get(colorKey), kit.textures.get(reliefKey)];
+  const width = 128;
+  const height = 64;
+  const color = new Uint8Array(width * height * 4);
+  const relief = new Uint8Array(color.length);
+  const seed = signedPhase(spec.id);
+  const offset = seed / 0x100000000;
+  const scale = (seed >>> 8) % 3;
+  const pattern = spec.appearance?.pattern || ['patch', 'stripe', 'spot', 'wave'][seed % 4];
+  const grain = finishes[finish] || topology[finish];
+  for (let y = 0; y < height; y++) {
+    const v = y / height;
+    for (let x = 0; x < width; x++) {
+      const u = x / width;
+      const n = .5 + .5 * Math.sin(tau * (u * 19 + v * 11 + offset));
+      const reliefValue = grain(u, v);
+      const visibleMark = patternAt(pattern, u, v, offset, scale);
+      const back = .5 + .5 * Math.sin(tau * (u + offset * .25));
+      const furGrain = .94 + .12 * reliefValue;
+      const depth = furGrain * (1 - .16 * back - visibleMark * (finish === 'skin' ? .12 : .24));
+      const index = (y * width + x) * 4;
+      color.set([255 * unit(depth + n * .021), 255 * unit(depth - .035 * visibleMark),
+        255 * unit(depth + .050 * visibleMark), 255], index);
+      const bump = 255 * unit(reliefValue * .86 + n * .05 + visibleMark * .08);
+      relief.set([bump, bump, bump, 255], index);
+    }
+  }
+  const map = texture(color, width, height, true);
+  const bump = texture(relief, width, height);
+  kit.textures.set(colorKey, map);
+  kit.textures.set(reliefKey, bump);
+  return [map, bump];
+}
+
 export function creatureSurface(kit, spec, variant, base) {
-  const profile = profiles[spec.id];
-  if (!profile) return base;
-  const [finish, scale] = profile;
-  const key = `surface:${base.id}:${finish}:${variant}`;
+  if (spec.family || spec.seasonMonth || !spec.id) return base;
+  const native = profileByShape.get(spec.shape) || 'skin';
+  const [finish, scale] = profiles[spec.id] || [native, reliefScale[native]];
+  const key = `surface:${spec.id}:${variant}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
   const chrome = variant === 'chrome' || variant === 'shiny-chrome';
   const metallic = chrome || ['metallic', 'gold', 'titanium', 'giant-titanium'].includes(variant);
-  const pattern = metallic ? 'forged' : finish;
-  if (!kit.textures.has(pattern)) kit.textures.set(pattern, relief(finishes[pattern]));
+  const [map, bump] = speciesMaps(kit, spec, finish);
   const material = base.clone();
-  material.name = `Petverse ${pattern} relief`;
-  material.bumpMap = kit.textures.get(pattern);
-  material.bumpScale = chrome ? .007 : metallic ? .018 : scale;
+  material.name = `Petverse ${spec.id} ${finish} coat`;
+  material.map = map;
+  material.bumpMap = bump;
+  material.bumpScale = chrome ? .006 : metallic ? .014 : scale;
+  if (!metallic && !['diamond', 'obsidian'].includes(variant)) {
+    material.roughness = finish === 'fur' ? .83 : finish === 'feathers' ? .69 : finish === 'skin' ? .49 : .61;
+  }
   kit.materials.set(key, material);
   return material;
 }

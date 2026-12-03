@@ -121,10 +121,18 @@ export function makeHydra(kit, anatomy, palette) {
   body.name = 'basalt-hydra-body';
   anatomy.add(body);
   const m = (...args) => kit.mesh(body, ...args);
-  const crest = variant === 'titanium' ? kit.steel('#84e6e3', true) : kit.paint('#449e9b', .10, .22, 'polished');
-  const bone = variant === 'titanium' ? kit.steel('#e2e9ef', true) : kit.paint(hue.clone().lerp(new THREE.Color('#efe5b6'), .72), 0, 0, 'soft');
+  const armored = variant === 'titanium' || variant === 'giant-titanium';
+  const crest = armored ? kit.steel('#84e6e3', true) : kit.paint('#449e9b', .10, .22, 'polished');
+  const bone = armored ? kit.steel('#e2e9ef', true) : kit.paint(hue.clone().lerp(new THREE.Color('#efe5b6'), .72), 0, 0, 'soft');
   const belly = kit.paint(hue.clone().lerp(new THREE.Color('#ebc991'), .42), .02, 0, 'soft');
-  m('soft', shell, 0, .64, -.20, .69, .48, .81, [.09, 0, 0]).castShadow = true;
+  const armoredTorso = new THREE.Mesh(ringMesh(kit, 'hydra-cambered-torso', [
+    [-1.00, .522, .021, .023], [-.87, .565, .273, .289], [-.71, .607, .505, .405],
+    [-.49, .612, .656, .447], [-.26, .634, .68, .458], [-.058, .661, .636, .423],
+    [.157, .678, .574, .400], [.37, .693, .433, .348], [.55, .702, .218, .225], [.61, .700, .025, .029]
+  ], true), shell);
+  armoredTorso.name = 'Cambered basalt torso';
+  armoredTorso.castShadow = armoredTorso.receiveShadow = true;
+  body.add(armoredTorso);
   m('soft', belly, 0, .49, .06, .49, .31, .64, [-.23, 0, 0]);
   for (let plate = 0; plate < 5; plate++) {
     const back = -.63 + plate * .177;
@@ -156,7 +164,14 @@ export function makeHydra(kit, anatomy, palette) {
     const thick = 1 - index * .22;
     segment.position.set(index ? .035 : 0, index ? -.013 : .548, index ? -.24 : -.76);
     parent.add(segment);
-    kit.mesh(segment, 'soft', shell, 0, 0, -.122, .24 * thick, .185 * thick, .224, [.05, 0, 0]);
+    const section = new THREE.Mesh(ringMesh(kit, 'hydra-flexed-tail-segment', [
+      [-.307, -.022, .060, .055], [-.254, -.015, .108, .100], [-.176, .001, .170, .142],
+      [-.077, .017, .206, .17], [.041, .026, .24, .188], [.084, .028, .206, .164]
+    ], true), shell);
+    section.name = 'Sculpted tail scute';
+    section.scale.set(thick, thick, 1);
+    section.castShadow = section.receiveShadow = true;
+    segment.add(section);
     kit.mesh(segment, 'facet', crest, 0, .169 * thick, -.145, .095 * thick, .112 * thick, .073, [.17, .53, 0]);
     tail.push(segment);
     parent = segment;

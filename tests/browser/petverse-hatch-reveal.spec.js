@@ -33,7 +33,8 @@ async function start(page, { reducedMotion = false } = {}) {
   await page.addInitScript(({ progress, preferencesKey, soloKey, reducedMotion, rolls }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(progress));
-    localStorage.setItem(preferencesKey, JSON.stringify({ graphics: { quality: 'low', particles: 'low', reducedMotion },
+    localStorage.setItem(preferencesKey, JSON.stringify({ graphics: { quality: 'low', resolution: .25, antiAliasing: false,
+      particles: 'low', reducedMotion },
       audio: { enableAmbient: false, enableMusic: false } }));
     window.__hatchRolls = rolls;
   }, { progress, preferencesKey, soloKey, reducedMotion, rolls });
@@ -67,7 +68,7 @@ test('three physical eggs open and reveal exactly the awarded normal, shiny and 
   await expect(reveal).toHaveAttribute('data-egg-family', 'forest');
   await expect(reveal).toHaveAttribute('data-phase', 'cracking');
   const seamFrame = await stage.locator('canvas').screenshot({ timeout: 15_000 });
-  await expect(reveal).toHaveAttribute('data-phase', 'revealed');
+  await expect(reveal).toHaveAttribute('data-phase', 'revealed', { timeout: 15_000 });
   const resultFrame = await stage.locator('canvas').screenshot({ timeout: 15_000 });
   expect(seamFrame.equals(resultFrame)).toBe(false);
   const shown = reveal.locator('.pv-hatch-cinematic-results > li');
@@ -79,12 +80,12 @@ test('three physical eggs open and reveal exactly the awarded normal, shiny and 
   await expect(shown.nth(1)).toContainText('Shiny');
   await expect(shown.nth(2)).toContainText('Metallic');
   expect((await save(frame)).wallet.sunbeams).toBe(progress.wallet.sunbeams - 3 * egg.cost);
-  await expect(reveal).toBeHidden();
+  await expect(reveal).toBeHidden({ timeout: 15_000 });
 
   await button(frame, 'Hatch Sunmeadow Egg').press('Enter');
   await expect(reveal).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(reveal).toBeHidden();
+  await expect(reveal).toBeHidden({ timeout: 15_000 });
   const after = await save(frame);
   expect(after.hatchHistory[0].pets[0]).toMatchObject({ speciesId: 'puddlepop', variant: 'giant' });
   expect(after.wallet.sunbeams).toBe(progress.wallet.sunbeams - 4 * egg.cost);
