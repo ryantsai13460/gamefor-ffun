@@ -1,5 +1,5 @@
-import { canEnterBiome, OVERWORLD_BIOMES } from './biomes.js?v=20261202-1';
-import { GENERATOR_SITE } from './generator.js?v=20261123-4';
+import { canEnterBiome, OVERWORLD_BIOMES } from './biomes.js?v=20261202-7';
+import { GENERATOR_SITE } from './generator.js?v=20261202-7';
 
 const [blossom] = OVERWORLD_BIOMES;
 const line = (text, choices) => Object.freeze({ text, ...(choices ? { choices: Object.freeze(choices.map(Object.freeze)) } : {}) });

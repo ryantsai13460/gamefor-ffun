@@ -1,5 +1,8 @@
-import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, TRAVEL_BIOMES,
-  WORLD_EXTENT } from './biomes.js?v=20261202-1';
+import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, PERMANENT_BIOMES, TRAVEL_BIOMES,
+  WORLD_EXTENT } from './biomes.js?v=20261202-7';
+import { PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261202-7';
+import { WINTER_BIOME, WINTER_CRYSTAL_OFFSETS, WINTER_OBSTACLES } from './winter-biome.js?v=20261202-7';
+import { petForm } from './pet-forms.js?v=20261202-7';
 
 const field = (id, label, x, z, radius, level, rebirths) => Object.freeze({ id, label, x, z, radius, level, rebirths });
 
@@ -23,6 +26,49 @@ export const FARM_PRIORITIES = Object.freeze([
 const family = (id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, size, shape) =>
   Object.freeze({ id, label, color, glow, maxHealth, gold, crystals, respawnMs, radius, slots, size, shape });
 
+const realmFamilies = {
+  'cybernetic-empire': [
+    family('dynamo-silicate', 'Dynamo Silicate', '#21938b', '#aefff4', 4800, 710, 9, 11300, 1.10, 4, 'Large', 'needle'),
+    family('reactor-core', 'Reactor Core', '#3b7e93', '#adf4ff', 9200, 1470, 13, 14100, 1.32, 5, 'Giant', 'pinnacle')
+  ],
+  'chromatic-paradise': [
+    family('opal-band', 'Opal Band', '#b35db9', '#f5bfff', 7500, 1150, 12, 12300, 1.14, 4, 'Large', 'petals'),
+    family('refraction-spire', 'Refraction Spire', '#617ab9', '#d7c1ff', 15400, 2530, 17, 15200, 1.36, 5, 'Giant', 'pinnacle')
+  ],
+  'galaxy-universe': [
+    family('lunar-glass', 'Lunar Glass', '#4f57b7', '#b5d2ff', 14400, 2290, 16, 13300, 1.20, 4, 'Large', 'needle'),
+    family('nebula-heart', 'Nebula Heart', '#7545a8', '#f0c0ff', 28700, 4860, 22, 16200, 1.45, 5, 'Giant', 'petals')
+  ],
+  'elemental-kingdom': [
+    family('current-opal', 'Current Opal', '#408675', '#b4ffe1', 5200, 780, 9, 11500, 1.10, 4, 'Large', 'growth'),
+    family('confluence-prism', 'Confluence Prism', '#a87a68', '#ffdbad', 10800, 1670, 14, 14300, 1.30, 5, 'Giant', 'petals')
+  ],
+  'ancient-titan-sanctuary': [
+    family('fossil-amber', 'Fossil Amber', '#ad7339', '#ffe49e', 13800, 2110, 15, 13100, 1.20, 4, 'Large', 'growth'),
+    family('elder-calcite', 'Elder Calcite', '#927d6a', '#fff1b7', 26000, 4380, 21, 16000, 1.40, 5, 'Giant', 'pinnacle')
+  ],
+  'chrome-kingdom': [
+    family('silver-quartz', 'Silver Quartz', '#688dac', '#d8f5ff', 8800, 1330, 12, 12400, 1.12, 4, 'Large', 'needle'),
+    family('mirror-column', 'Mirror Column', '#7babbf', '#e3faff', 17000, 2760, 18, 15000, 1.36, 5, 'Giant', 'pinnacle')
+  ],
+  'golden-empire': [
+    family('sun-silver', 'Sun Silver', '#bb8428', '#fff292', 14500, 2360, 16, 13300, 1.18, 4, 'Large', 'petals'),
+    family('aureate-crown', 'Aureate Crown', '#b47932', '#ffe5a0', 30300, 5110, 23, 16400, 1.45, 5, 'Giant', 'needle')
+  ],
+  'diamond-sanctuary': [
+    family('blue-diamond', 'Blue Diamond', '#398fbe', '#a8f7ff', 23000, 3830, 21, 14800, 1.26, 4, 'Large', 'needle'),
+    family('brilliant-vault', 'Brilliant Vault', '#629fbb', '#d3f7ff', 46600, 7850, 29, 17800, 1.52, 5, 'Giant', 'pinnacle')
+  ],
+  'titanium-universe': [
+    family('titan-silicate', 'Titan Silicate', '#596c90', '#b1dcff', 42000, 7080, 27, 15500, 1.28, 5, 'Giant', 'needle'),
+    family('titan-core', 'Titan Core', '#63888e', '#bfffe8', 88000, 15100, 38, 18100, 1.61, 6, 'Colossal', 'pinnacle')
+  ]
+};
+const winterFamilies = [
+  family('peppermint-shard', 'Peppermint Shard', '#c56985', '#ffcadb', 230, 38, 2, 8100, .80, 3, 'Small', 'needle'),
+  family('winter-prism', 'Winter Prism', '#689fbb', '#cbfaff', 560, 91, 4, 10400, 1.10, 4, 'Medium', 'pinnacle')
+];
+
 export const CRYSTAL_FAMILIES = Object.freeze([
   family('sun-glass', 'Sunglass', '#edac71', '#fff1b5', 100, 15, 1, 5_800, .58, 2, 'Tiny'),
   family('moss-opal', 'Moss Opal', '#62b685', '#ccffd0', 190, 30, 2, 6_800, .83, 3, 'Small'),
@@ -40,7 +86,8 @@ export const CRYSTAL_FAMILIES = Object.freeze([
   family('amber-thread', 'Amber Thread', '#bd723d', '#ffd472', 740, 113, 4, 9000, .99, 3, 'Medium', 'needle'),
   family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 1550, 255, 6, 12_500, 1.25, 4, 'Large', 'needle'),
   family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 1200, 198, 5, 11_200, 1.02, 3, 'Medium', 'pinnacle'),
-  family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 2600, 440, 8, 13_600, 1.30, 5, 'Large', 'pinnacle')
+  family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 2600, 440, 8, 13_600, 1.30, 5, 'Large', 'pinnacle'),
+  ...Object.values(realmFamilies).flat(), ...winterFamilies
 ]);
 
 const overworldFamilies = [
@@ -81,7 +128,11 @@ const sitesByArea = {
     [-50.6, 4.9, 'cinder-geode']
   ],
   ...Object.fromEntries(OVERWORLD_BIOMES.map(({ id, x, z }, index) => [id,
-    overworldSiteOffsets.map(([dx, dz, tier]) => [x + dx, z + dz, overworldFamilies[index][tier]])]))
+    overworldSiteOffsets.map(([dx, dz, tier]) => [x + dx, z + dz, overworldFamilies[index][tier]])])),
+  ...Object.fromEntries(PERMANENT_BIOMES.map(({ id, x, z }) => [id,
+    PERMANENT_CRYSTAL_OFFSETS.map(([dx, dz, tier]) => [x + dx, z + dz, realmFamilies[id][tier].id])])),
+  [WINTER_BIOME.id]: WINTER_CRYSTAL_OFFSETS.map(([dx, dz, tier]) =>
+    [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, winterFamilies[tier].id])
 };
 
 export const CRYSTAL_SITES = Object.freeze(FARM_AREAS.flatMap(({ id: areaId }) =>
@@ -111,6 +162,12 @@ export const FARM_OBSTACLES = Object.freeze([
       [entry.x - Math.sin(angle) * side * 2.1, entry.z + Math.cos(angle) * side * 2.1, .52])];
   }),
   ...OVERWORLD_BIOMES.map(({ egg }) => [egg.x, egg.z, .85]),
+  ...PERMANENT_BIOMES.flatMap(({ x, z, egg, entry }) => [
+    [egg.x, egg.z, .83], [entry.x - 1.63, entry.z, .46], [entry.x + 1.63, entry.z, .46],
+    ...PERMANENT_OBSTACLE_OFFSETS.map(([dx, dz, radius]) => [x + dx, z + dz, radius])
+  ]),
+  ...WINTER_OBSTACLES.map(([dx, dz, radius]) => [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, radius]),
+  ...Object.values(SPECIAL_RESEARCH_SITES).map(({ x, z }) => [x, z, .64]),
   ...WORKSHOP_OBSTACLES, ...CAVE_OBSTACLES
 ].map(([x, z, radius]) => Object.freeze({ x, z, radius })));
 
@@ -320,13 +377,14 @@ function newCrystal(site) {
   const spec = familyById.get(site.familyId);
   return { site, spec, health: spec.maxHealth, maxHealth: spec.maxHealth, gold: spec.gold,
     crystals: spec.crystals, slots: spec.slots, readyAt: 0, specialTier: 0, contributions: new Map(),
-    luck: 0, specialUnlocked: false };
+    luck: 0, specialUnlocked: false, chromaticLuck: 0 };
 }
 
-export function crystalRespawnOdds(rank = 0, exoticUnlocked = false) {
+export function crystalRespawnOdds(rank = 0, exoticUnlocked = false, chromaticRank = 0) {
   const luck = Number.isFinite(rank) ? Math.min(5, Math.max(0, Math.floor(rank))) : 0;
+  const spectrum = Number.isFinite(chromaticRank) ? Math.min(5, Math.max(0, Math.floor(chromaticRank))) : 0;
   const gleam = (25 + luck * 11) / 1000;
-  const exotic = exoticUnlocked ? (6 + luck * 2) / 1000 : 0;
+  const exotic = exoticUnlocked ? (6 + luck * 2 + spectrum * 8) / 1000 : 0;
   return { standard: 1 - gleam - exotic, gleam, exotic };
 }
 
@@ -335,7 +393,7 @@ export function canSpawnExotic(progress) {
 }
 
 function chooseSpecial(crystal, random) {
-  const { gleam, exotic } = crystalRespawnOdds(crystal.luck, crystal.specialUnlocked);
+  const { gleam, exotic } = crystalRespawnOdds(crystal.luck, crystal.specialUnlocked, crystal.chromaticLuck);
   const roll = random();
   if (roll < exotic) return 2;
   return roll < exotic + gleam ? 1 : 0;
@@ -497,7 +555,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         if (!equippedIds.has(spec.id)) continue;
         const id = `${owner.id}/${spec.id}`;
         present.add(id);
-        const margin = spec.variant === 'titanium' || spec.variant === 'giant' ? .76 : .30;
+        const { material, size } = petForm(spec.variant);
+        const margin = material === 'titanium' || size === 'giant' ? .76 : .30;
         let pet = pets.get(id);
         if (!pet || landGroup(pet) !== fieldLand) {
           const spawn = nav.freePoint(fieldLand === ownerLand ? owner.position : fixed, margin);
@@ -590,6 +649,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     if (crystal.health > 0) return;
     const { progress } = owners.get(ownerId);
     crystal.luck = Math.max(0, Math.min(5, progress.upgrades?.specialCrystalLuck || 0));
+    crystal.chromaticLuck = crystal.site.areaId === 'chromatic-paradise' ? progress.upgrades?.chromaticCrystalLuck || 0 : 0;
     crystal.specialUnlocked = canSpawnExotic(progress);
     crystal.readyAt = now + crystal.spec.respawnMs;
     crystal.contributions.clear();

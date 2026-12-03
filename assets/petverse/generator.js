@@ -65,7 +65,8 @@ export function generatorStats(progress) {
   const upgrades = progress.upgrades || {};
   const rank = id => upgrades[id] || 0;
   const speed = Math.round((machine.speed + 2 * rank('generationSpeed') + 3 * rank('energyProduction') +
-    4 * rank('permanentGeneration')) * (1 + .12 * rank('crankEfficiency') + rebirths * (.06 + .05 * rank('rebirthGeneration'))) * 100) / 100;
+    4 * rank('permanentGeneration')) * (1 + .12 * rank('crankEfficiency') + rebirths * (.06 + .05 * rank('rebirthGeneration'))) *
+    (1 + .08 * rank('mechanicalGeneration')) * 100) / 100;
   const threshold = (100 - 6 * rank('generationProgress')) * milliPerUnit;
   const capacity = threshold * (machine.capacity + rank('generatorCapacity'));
   const energy = Math.min(generator.energy, capacity);
@@ -76,9 +77,9 @@ export function generatorStats(progress) {
 
 export const generatorPlan = generatorStats;
 
-export function generatorAction(progress, action, { eggs, level, generation }) {
+export function generatorAction(progress, action, eggs) {
   const egg = eggs.find(item => item.id === action.eggId);
-  if (!egg || level < egg.level || generation < egg.generation) {
+  if (!egg) {
     return { progress, event: { type: 'error', code: 'generator-egg-locked', message: 'Unlock this egg before selecting it for the generator.' } };
   }
   return { progress: { ...progress, generator: { ...progress.generator, eggId: egg.id } },

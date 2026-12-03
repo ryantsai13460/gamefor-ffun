@@ -10,6 +10,7 @@ import { applyAction, awardCrystalBreak, collectEligibleDrops, collectionMetrics
 import { expeditionDestination, mayEnterExpeditionBiome, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { createFarmingWorld } from '../assets/petverse/farming.js';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, markGeneratorStart } from '../assets/petverse/generator.js';
+import { FAMILY_RESEARCH } from '../assets/petverse/family-research.js';
 import { PLAYER_NETWORK_SPEED_LIMIT } from '../assets/petverse/movement-rules.js';
 import { openStore } from './store.mjs';
 import { createTrading } from './trading.mjs';
@@ -21,7 +22,8 @@ const moveBurst = 2;
 const travelCooldownMs = 1100;
 const farmInterval = 100;
 const generatorInterval = 500;
-const generatorUpgradeIds = new Set(GENERATOR_UPGRADES.map(upgrade => upgrade.id));
+const generatorUpgradeIds = new Set([...GENERATOR_UPGRADES, ...FAMILY_RESEARCH.filter(upgrade => upgrade.effect === 'generator')]
+  .map(upgrade => upgrade.id));
 const expeditionAreas = new Set(['meadow', ...TRAVEL_BIOMES.map(biome => biome.id)]);
 const requestPattern = /^[A-Za-z0-9_-]{1,64}$/;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -79,6 +81,15 @@ function cleanAction(action) {
     }
     case 'gather':
       return validId(action.nodeId) ? { type, nodeId: action.nodeId, mode: mode === 'auto' ? 'auto' : 'manual' } : null;
+    case 'seasonAccept':
+    case 'seasonClaim': {
+      const { month, speciesId } = action;
+      if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+      if (type === 'seasonAccept') return { type, month };
+      return validId(speciesId) ? { type, month, speciesId } : null;
+    }
+    case 'seasonVisit':
+      return validId(action.siteId) ? { type, siteId: action.siteId } : null;
     case 'assign-farm-here':
       return { type };
     case 'expedition-travel':
@@ -200,7 +211,8 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
   function send(player, message, bestEffort = false) {
     const socket = player.socket;
     if (socket.readyState !== WebSocket.OPEN) return;
-    if (socket.bufferedAmount > 256 * 1024) {
+    // A fully discovered profile plus an expanded habitat can exceed 256 KiB.
+    if (socket.bufferedAmount > 512 * 1024) {
       if (!bestEffort) socket.close(1013, 'Connection is too slow.');
       return;
     }
@@ -470,7 +482,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
     farm.pets = farm.pets.filter(pet => currentOwners.has(pet.ownerId));
     send(player, { type: 'welcome', token: resumeToken, self: playerAppearance(player), progress: player.progress,
       version: player.version, peers, room: rooms.info(room, player.id), nodeReadyAt: Object.fromEntries(room.nodeReadyAt),
-      farm, generator: { active: false } });
+      farm, generator: { active: false }, serverNow: now });
     announceRoom(room);
     dirtyRooms.add(room);
   }
@@ -560,7 +572,7 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
       sendPassiveProgress(player, previous, collection.events);
       checkpointCrank(player, now);
       const active = player.generatorActive;
-      if (!frames.has(active)) frames.set(active, JSON.stringify({ type: 'farm', farm, generator: { active } }));
+      if (!frames.has(active)) frames.set(active, JSON.stringify({ type: 'farm', farm, generator: { active }, serverNow: now }));
       send(player, frames.get(active), true);
     }
   }

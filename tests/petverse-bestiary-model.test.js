@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXPEDITION_BIOMES, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
+import { EXPEDITION_BIOMES, OVERWORLD_BIOMES, TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { GENERATOR_SITE, generatorEggCost } from '../assets/petverse/generator.js';
 import { achievementStatus, applyAction, BESTIARY_HABITATS, bestiaryCollections, collectionMetrics, createProgress, EGGS,
   exchangePets, expeditionCollections, hatchOdds, overworldCollections, petCombatStats, PET_RARITIES, PETS, progression,
@@ -52,7 +52,7 @@ test('each new rarity has exact positive draw weight from the actual pet pool an
   assert.ok(collectionMetrics(primordial.progress).collectionScore > collectionMetrics(common.progress).collectionScore);
 });
 
-test('the expanded habitat can earn, own, and restore all 522 species', () => {
+test('the habitat upgrade can earn, own, and restore all 522 legacy species', () => {
   let progress = readyExplorer();
   progress.settings.autoEquip = false;
   const purchases = UPGRADES.filter(upgrade => ['capacity', 'habitatAnnex'].includes(upgrade.id));
@@ -67,7 +67,7 @@ test('the expanded habitat can earn, own, and restore all 522 species', () => {
   assert.equal(progression(progress).capacity, 532);
   let spent = 0;
   const gold = progress.wallet.sunbeams;
-  for (const egg of EGGS) {
+  for (const egg of EGGS.filter(egg => !egg.special)) {
     for (const [index, entry] of egg.pool.entries()) {
       if (entry.speciesId === 'twigpup') continue;
       const result = hatchSpecies(progress, egg, index);
@@ -89,8 +89,9 @@ test('the expanded habitat can earn, own, and restore all 522 species', () => {
   assert.ok(habitats.every(habitat => habitat.discovered === habitat.total &&
     habitat.completeEggs === habitat.totalEggs && habitat.bonus === habitat.possibleBonus));
   assert.ok(expeditionCollections(restored).every(region => region.total === region.discovered));
-  assert.equal(overworldCollections(restored).length, 4);
-  assert.ok(overworldCollections(restored).every(region => region.total === 5 && region.discovered === 5));
+  const legacyRegions = overworldCollections(restored).filter(region => OVERWORLD_BIOMES.some(biome => biome.id === region.id));
+  assert.equal(legacyRegions.length, 4);
+  assert.ok(legacyRegions.every(region => region.total === 5 && region.discovered === 5));
   const scores = collectionMetrics(restored);
   assert.equal(scores.bestiarySpecies, 460);
   assert.equal(scores.bestiaryEggsCompleted, 20);

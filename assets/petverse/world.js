@@ -1,25 +1,26 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-1';
-import { BIOME_LIGHT } from './expedition-art.js?v=20261202-3';
+import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261202-7';
+import { BIOME_LIGHT } from './expedition-art.js?v=20261202-7';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, VARIANTS, WORLD_LIMIT } from './model.js?v=20261202-5';
-import { createMeadow } from './meadow.js?v=20261202-5';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-5';
-import { STORY_POSTS } from './story.js?v=20261202-5';
+import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261202-7';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261202-7';
+import { createMeadow } from './meadow.js?v=20261202-7';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale } from './models.js?v=20261202-7';
+import { STORY_POSTS } from './story.js?v=20261202-7';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261202-3';
+import { createMineView } from './mine-art.js?v=20261202-7';
 import { createRewardView } from './reward-art.js?v=20261202-2';
-import { createGeneratorWorkshop } from './generator-art.js?v=20261202-5';
-import { canFarmArea } from './farming.js?v=20261202-3';
+import { createGeneratorWorkshop } from './generator-art.js?v=20261202-7';
+import { canFarmArea } from './farming.js?v=20261202-7';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261125-1';
 import { PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261125-1';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
 import { animateExplorer } from './explorer-model.js?v=20261202-5';
-import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261202-5';
+import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261202-7';
+import { petForm } from './pet-forms.js?v=20261202-7';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
-const variantById = new Map(VARIANTS.map(variant => [variant.id, variant]));
 const displayOptions = {
   quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, rareAnimations: true,
   showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false, showPetNames: true,
@@ -36,7 +37,7 @@ const renderQualities = new Set(['low', 'medium', 'high', 'ultra']);
 const particleCount = { off: 0, low: 9, medium: 21, high: 36 };
 const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
 const angleDelta = (next, current) => Math.atan2(Math.sin(next - current), Math.cos(next - current));
-const oversized = variant => variant === 'titanium' || variant === 'giant';
+const oversized = form => form.material === 'titanium' || form.size === 'giant';
 const meadowLight = { sky: '#78adcf', horizon: '#dceecb', fog: '#c4dfc4', ambient: '#fff2cb', sunlight: '#ffedb9' };
 
 function nameTag(host, text) {
@@ -441,9 +442,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     scene.add(group);
     const scale = petScale(variant);
     const shadow = kit.mesh(scene, 'disc', shadowMaterial, position.x, .09, position.z, .55 * scale, 1, .43 * scale);
-    const label = nameTag(host, oversized(variant) ? `${variantById.get(variant)?.name || 'Giant'} ${spec.name}` : spec.name);
+    const form = petForm(variant);
+    const label = nameTag(host, oversized(form) ? `${form.name} ${spec.name}` : spec.name);
     label.dataset.petVariant = variant || 'normal';
-    return { group, shadow, label, variant, scale, speciesId, target: new THREE.Vector3() };
+    return { group, shadow, label, variant, form, scale, speciesId, target: new THREE.Vector3() };
   }
 
   function releaseCharacter(entry) {
@@ -516,7 +518,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function peerVariantEnabled(variant) {
-    return graphics.showPeerPets && (variant !== 'titanium' || graphics.showPeerTitanium) && (variant !== 'giant' || graphics.showPeerGiants);
+    const { material, size } = petForm(variant);
+    return graphics.showPeerPets && (material !== 'titanium' || graphics.showPeerTitanium) && (size !== 'giant' || graphics.showPeerGiants);
   }
 
   function syncFarmParty() {
@@ -659,13 +662,15 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   function showBurst({ kind, nodeId, variant = 'normal', amount, currency } = {}) {
     const node = NODES.find(item => item.id === nodeId);
     const lead = kind === 'gather' && node
-      ? [...party].find(([, companion]) => companion.variant === 'titanium') || party.entries().next().value
+      ? [...party].find(([, companion]) => companion.form.material === 'titanium') || party.entries().next().value
       : undefined;
-    if (lead) harvestTask = { id: lead[0], node, ends: performance.now() + (lead[1].variant === 'titanium' ? 1090 : 830) };
+    const titaniumLead = lead?.[1].form.material === 'titanium';
+    if (lead) harvestTask = { id: lead[0], node, ends: performance.now() + (titaniumLead ? 1090 : 830) };
     const source = kind === 'gather' && node ? node : traveler.position;
-    const titanium = variant === 'titanium' || kind === 'titanium' || (kind === 'gather' && lead?.[1].variant === 'titanium');
-    const color = new THREE.Color(titanium ? '#a7f6e8' : variantById.get(variant)?.color || '#fadd92');
-    const giantBurst = titanium || variant === 'giant';
+    const form = petForm(variant);
+    const titanium = form.material === 'titanium' || kind === 'titanium' || titaniumLead;
+    const color = new THREE.Color(titanium ? '#a7f6e8' : form.color);
+    const giantBurst = titanium || form.size === 'giant';
     const showBurstEffect = !graphics.reducedMotion && (!giantBurst || graphics.giantEffects);
     const density = showBurstEffect ? (particleCount[graphics.particles] || 0) * (giantBurst ? 2 : 1) : 0;
     for (let index = 0; index < density; index++) {
@@ -697,7 +702,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const previousGate = meadow.fieldViews.get(activeBiome?.id)?.gate;
       if (previousGate) previousGate.visible = true;
       activeBiome = biome;
-      const light = OVERWORLD_LIGHT[biome?.id] || BIOME_LIGHT[biome?.id] || meadowLight;
+      const light = SPECIAL_REALM_LIGHT[biome?.id] || OVERWORLD_LIGHT[biome?.id] || BIOME_LIGHT[biome?.id] || meadowLight;
       for (const key of Object.keys(atmosphere)) atmosphere[key].set(light[key]);
       const midX = biome?.x || 0;
       const midZ = biome?.z || 0;
@@ -877,7 +882,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function placeCompanion(entry, leader, facing, index, giantIndex, dt, time, snap = false, task, occupied) {
-    const huge = oversized(entry.variant);
+    const huge = oversized(entry.form);
     const slot = huge ? giantIndex : index;
     const row = Math.floor(slot / 2);
     const pair = slot % 2 ? -1 : 1;
@@ -907,7 +912,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       const task = harvestTask?.id === id && harvestTask.ends > now ? harvestTask.node : undefined;
       placeCompanion(entry, traveler.position, heading, regular, giant, dt, time, snap, task, occupied);
       occupied.push(entry);
-      if (oversized(entry.variant)) giant++;
+      if (oversized(entry.form)) giant++;
       else regular++;
     }
   }
@@ -926,8 +931,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function animatePet(entry, leader, heading, dt, time, snap, working, pose) {
-    const { group, label, variant, shadow } = entry;
-    const huge = oversized(variant);
+    const { group, label, variant, form, shadow } = entry;
+    const huge = oversized(form);
     const displayed = huge && graphics.compactGiants ? 1.55 : entry.scale;
     const renderScale = snap ? displayed : THREE.MathUtils.lerp(group.scale.x, displayed, 1 - Math.exp(-dt * 10));
     group.scale.setScalar(renderScale);
@@ -991,7 +996,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     const turn = dt > 0 && !snap ? clamp(angleDelta(group.rotation.y, previousHeading) / dt, -5, 5) : 0;
     if (group.userData.aura) {
-      group.userData.aura.visible = graphics.petGlow && (variant !== 'shiny' || graphics.shinyEffects) && (!huge || graphics.giantEffects);
+      group.userData.aura.visible = graphics.petGlow && (!form.shiny || graphics.shinyEffects) && (!huge || graphics.giantEffects);
       if (animating && group.userData.aura.visible) group.userData.aura.rotation.z = time * .74;
     }
     if (!rig && !group.userData.overworldMotion) {
@@ -1075,7 +1080,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     workshop.update(dt, { ...generator, reducedMotion: graphics.reducedMotion }, traveler);
     animateExplorer(traveler, { ...movement, dt, groundAt: groundHeight, crank: generator.active, reducedMotion: graphics.reducedMotion });
     meadow.rebirthCave?.update(traveler.position, { reducedMotion: graphics.reducedMotion });
-    meadow.updateScenery?.(time, graphics, traveler.position);
+    meadow.updateScenery?.(time, graphics, traveler.position, progress);
     storyCharacters.update(time, traveler.position, graphics.reducedMotion);
     animateRewards(dt, time);
 
@@ -1155,6 +1160,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
     updateAtmosphere(dt);
     if (renderSuspended) return;
+    meadow.sky.follow(camera.position);
     renderQuality.draw(traveler.position);
     if (!ready) {
       ready = true;

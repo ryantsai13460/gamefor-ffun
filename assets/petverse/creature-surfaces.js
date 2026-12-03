@@ -81,13 +81,14 @@ export function creatureSurface(kit, spec, variant, base) {
   const [finish, scale] = profile;
   const key = `surface:${base.id}:${finish}:${variant}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
-  const metallic = ['metallic', 'gold', 'titanium'].includes(variant);
+  const chrome = variant === 'chrome' || variant === 'shiny-chrome';
+  const metallic = chrome || ['metallic', 'gold', 'titanium', 'giant-titanium'].includes(variant);
   const pattern = metallic ? 'forged' : finish;
   if (!kit.textures.has(pattern)) kit.textures.set(pattern, relief(finishes[pattern]));
   const material = base.clone();
   material.name = `Petverse ${pattern} relief`;
   material.bumpMap = kit.textures.get(pattern);
-  material.bumpScale = metallic ? .018 : scale;
+  material.bumpScale = chrome ? .007 : metallic ? .018 : scale;
   kit.materials.set(key, material);
   return material;
 }

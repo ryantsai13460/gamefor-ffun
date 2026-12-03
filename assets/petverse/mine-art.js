@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-3';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261202-7';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },

@@ -25,6 +25,68 @@
   font-size: .75rem;
 }
 
+.pv-collection-gallery {
+  --pv-gallery-accent: #8da892;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(10px, 2vw, 16px);
+  border: 1px solid color-mix(in srgb, var(--pv-gallery-accent) 75%, var(--pv-line));
+  border-radius: 10px;
+  background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--pv-gallery-accent) 34%, transparent), transparent 76%), var(--pv-card);
+}
+
+.pv-gallery-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.pv-gallery-title h3 {
+  margin-block: 0 4px;
+  font-size: clamp(1.06rem, 2.5vw, 1.38rem);
+  line-height: 1.12;
+}
+
+.pv-gallery-select select {
+  width: 100%;
+  min-width: 0;
+}
+
+.pv-gallery-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--pv-muted);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-gallery-progress .pv-progress { width: 100%; }
+
+.pv-museum-calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.pv-museum-calendar .pv-button { padding-inline: 4px; }
+.pv-museum-calendar .pv-button:first-child { grid-column: span 2; }
+
+.pv-collection-card[data-discovered="false"] .pv-pet-silhouette {
+  background: radial-gradient(circle, #e6ece0, #c1ccbe);
+  opacity: 1;
+  filter: none;
+}
+
+.pv-pet-silhouette .pv-pet-head,
+.pv-pet-silhouette .pv-pet-render {
+  filter: brightness(0) opacity(.64);
+}
+
 .pv-pet-filters {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -131,4 +193,8 @@
   .pv-inventory-screen .pv-pet-filters {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+@media (max-width: 360px) {
+  .pv-gallery-top { grid-template-columns: 1fr; }
 }

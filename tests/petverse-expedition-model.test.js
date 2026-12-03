@@ -25,13 +25,14 @@ function hatchSpecies(progress, biome, index, { variantSample = 0 } = {}) {
 }
 
 test('regional eggs require both earned admission and reaching their own station', () => {
-  for (const biome of TRAVEL_BIOMES) {
+  for (const biome of TRAVEL_BIOMES.filter(area => area.eggId)) {
     const action = { type: 'hatch', eggId: biome.eggId };
     const novice = explorer(biome.level - 1, biome.rebirths);
     assert.equal(applyAction(novice, action, { position: biome.egg }).event.code, 'egg-locked');
     if (biome.rebirths) {
       const beforeRebirth = explorer(biome.level, biome.rebirths - 1);
-      assert.equal(applyAction(beforeRebirth, action, { position: biome.egg }).event.code, 'generation-locked');
+      assert.equal(applyAction(beforeRebirth, action, { position: biome.egg }).event.code,
+        biome.rebirths <= 2 ? 'generation-locked' : 'egg-locked');
     }
     const ready = explorer(biome.level, biome.rebirths);
     const price = hatchPlan(ready, biome.eggId).unitCost;
@@ -97,7 +98,7 @@ test('stronger regional pets improve the equipped team and require an unlocked d
   const best = applyAction(progress, { type: 'equip-best' }).progress;
   assert.deepEqual(best.equipped, ['pet-4', 'pet-3']);
   const originalBiomeIds = new Set(EXPEDITION_BIOMES.map(({ id }) => id));
-  const originalPets = PETS.filter(pet => !pet.bestiary && (!pet.biomeId || originalBiomeIds.has(pet.biomeId)));
+  const originalPets = PETS.filter(pet => !pet.bestiary && !pet.seasonMonth && (!pet.biomeId || originalBiomeIds.has(pet.biomeId)));
   assert.ok(progression(progress).capacity >= originalPets.length);
   const novice = explorer(2, 0);
   const offered = applyAction(novice, { type: 'hatch', eggId: 'sunmeadow' }, { random: () => 0 }).progress;
@@ -122,5 +123,5 @@ test('the charged generator respects Generation 3 admission and hatches away fro
   assert.equal(result.event.spent, generatorEggCost(EGGS.find(egg => egg.id === biome.eggId)));
   assert.equal(generatorPlan(result.progress).energy, 0);
   assert.deepEqual(generationStatus(result.progress).map(item => [item.id, item.total, item.unlocked]),
-    [[1, 293, true], [2, 153, true], [3, 76, true]]);
+    [1, 2, 3].map(id => [id, PETS.filter(pet => pet.generation === id).length, true]));
 });

@@ -72,7 +72,7 @@ test('the mobile collection replays the strike, reveals only discovered appearan
   await open(game, 'Inspect Twigpup').click();
   const studio = game.getByRole('dialog', { name: 'Twigpup' });
   const face = studio.getByLabel('Discovered appearance');
-  await expect(face.locator('option')).toHaveText(['Standard', 'Titanium']);
+  await expect(face.locator('option')).toHaveText(['Normal', 'Titanium']);
   await face.selectOption('titanium');
   const details = studio.locator('.pv-studio-stats');
   await expect(details).toContainText('Titanium');

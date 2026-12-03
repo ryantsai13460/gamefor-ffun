@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { GENERATOR_SITE } from './generator.js?v=20261123-3';
+import { GENERATOR_SITE } from './generator.js?v=20261202-7';
 
 const tau = Math.PI * 2;
 const center = { x: GENERATOR_SITE.x + .78, z: GENERATOR_SITE.z - 2.15 };

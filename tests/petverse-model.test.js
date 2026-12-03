@@ -42,16 +42,17 @@ function farmNode(progress, node, now) {
   return collected.progress;
 }
 
-test('all eggs disclose the exact weighted chances for 522 playable species and nine forms', () => {
-  assert.equal(PETS.length, 522);
-  assert.equal(EGGS.length, 31);
+test('all 40 eggs disclose exact weights for permanent species and each of the 12 forms', () => {
+  assert.equal(PETS.length, 684);
+  assert.equal(EGGS.length, 40);
   assert.equal(PETS.filter(pet => pet.bestiary).length, 460);
   assert.equal(EGGS.filter(egg => egg.bestiary).length, 20);
-  assert.equal(VARIANTS.length, 9);
-  assert.deepEqual(new Set(EGGS.flatMap(egg => egg.pool.map(entry => entry.speciesId))), new Set(PETS.map(pet => pet.id)));
+  assert.equal(VARIANTS.length, 12);
+  assert.deepEqual(new Set(EGGS.flatMap(egg => egg.pool.map(entry => entry.speciesId))),
+    new Set(PETS.filter(pet => !pet.seasonMonth).map(pet => pet.id)));
   for (const egg of EGGS) {
     const standardSize = egg.bestiary ? 23 : egg.biomeId || egg.generation > 1 ? 5 : 10;
-    assert.equal(egg.pool.length, egg.id === 'caldera-relic' ? 2 : standardSize);
+    if (!egg.special) assert.equal(egg.pool.length, egg.id === 'caldera-relic' ? 2 : standardSize);
     assert.equal(egg.pool.reduce((sum, pet) => sum + pet.weight, 0), 10_000);
   }
   assert.equal(VARIANTS.reduce((sum, variant) => sum + variant.weight, 0), 10_000);

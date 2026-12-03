@@ -1,4 +1,4 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261202-1";
+import { WORLD_EXTENT } from "./biomes.js?v=20261202-7";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -14,7 +14,7 @@ const roomSteps = new Set(["regenerate", "close"]);
 const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
 const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
-  "survey-landmark", "story-talk"]);
+  "survey-landmark", "story-talk", "seasonVisit"]);
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
@@ -225,7 +225,7 @@ function readLeaderboard(message, metric) {
 }
 
 function parseMessage(value) {
-  if (typeof value !== "string" || value.length > 400_000) return null;
+  if (typeof value !== "string" || value.length > 512 * 1024) return null;
   try {
     const message = JSON.parse(value);
     return message && typeof message === "object" && typeof message.type === "string" ? message : null;
@@ -293,6 +293,10 @@ export function createOnlineClient({ onProgress, onPeers, onPosition, onTrade, o
     if (active !== session) return;
     const message = parseMessage(value);
     if (!message) return protocolError(session);
+    if ((message.type === "welcome" || message.type === "farm") &&
+        Number.isSafeInteger(message.serverNow) && message.serverNow > 0 && message.serverNow <= 8.64e15) {
+      session.seasonClock = { epoch: message.serverNow, receivedAt: performance.now() };
+    }
 
     if (!session.connected) {
       if (message.type === "error") return close(session, serverError(message, "Petverse refused the connection."), true);
@@ -510,5 +514,10 @@ export function createOnlineClient({ onProgress, onPeers, onPosition, onTrade, o
     if (active) close(active, clientError("The Petverse player was closed.", "closed"), false, false);
   }
 
-  return { connect, command, trade, room, leaderboard, move, disconnect, destroy };
+  function currentSeasonTime() {
+    const anchor = active?.seasonClock;
+    return anchor ? anchor.epoch + Math.max(0, Math.floor(performance.now() - anchor.receivedAt)) : null;
+  }
+
+  return { connect, command, trade, room, leaderboard, move, disconnect, destroy, currentSeasonTime };
 }

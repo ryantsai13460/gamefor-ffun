@@ -1,13 +1,15 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=20261123-4';
-import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, OVERWORLD_SURVEYS,
-  TRAVEL_BIOMES } from './biomes.js?v=20261202-1';
-import { createExpeditionTerrain } from './expedition-art.js?v=20261202-3';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-3';
-import { GENERATOR_SITE } from './generator.js?v=20261123-4';
-import { REBIRTH_ALTAR } from './model.js?v=20261202-5';
+import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_SURVEYS,
+  TRAVEL_BIOMES } from './biomes.js?v=20261202-7';
+import { createExpeditionTerrain } from './expedition-art.js?v=20261202-7';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261202-7';
+import { GENERATOR_SITE } from './generator.js?v=20261202-7';
+import { REBIRTH_ALTAR } from './model.js?v=20261202-7';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
-import { STORY_POSTS } from './story.js?v=20261202-5';
+import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261202-7';
+import { createWinterScenery } from './winter-art.js?v=20261202-7';
+import { STORY_POSTS } from './story.js?v=20261202-7';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
 import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
 import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
@@ -64,7 +66,7 @@ export function skyBackdrop(scene) {
   sky.renderOrder = -20;
   sky.frustumCulled = false;
   scene.add(sky);
-  return material.uniforms;
+  return { ...material.uniforms, follow: position => sky.position.copy(position) };
 }
 
 export function createMeadow(scene, kit, nodes, eggs) {
@@ -97,7 +99,7 @@ export function createMeadow(scene, kit, nodes, eggs) {
     ...nodes.map(({ x, z }) => ({ x, z, radius: 1.2 })),
     ...CRYSTAL_SITES.map(({ x, z }) => ({ x, z, radius: 1.5 }))
   ]);
-  const terrainHeight = (x, z) => Math.max(sunstepHeight(x, z), overworldHeight(x, z, OVERWORLD_BIOMES));
+  const terrainHeight = (x, z) => Math.max(sunstepHeight(x, z), overworldHeight(x, z, OVERWORLD_BIOMES), specialRealmHeight(x, z));
 
   function groupAt(x, y, z, parent = world) {
     const group = new THREE.Group();
@@ -304,7 +306,9 @@ export function createMeadow(scene, kit, nodes, eggs) {
   const expedition = createExpeditionTerrain(kit, { groupAt, ground, label, path, batch: batchPlantedMeshes, sites: CRYSTAL_SITES, eggs });
   const overworld = createOverworldTerrain(kit, { groupAt, ground, label, batch: batchPlantedMeshes, sites: CRYSTAL_SITES, eggs,
     biomes: OVERWORLD_BIOMES, stationRadius: EXPEDITION_STATION_RADIUS });
-  for (const [id, view] of [...expedition.fieldViews, ...overworld.fieldViews]) fieldViews.set(id, view);
+  const realms = createSpecialRealms(kit, { groupAt, label, batch: batchPlantedMeshes, sites: CRYSTAL_SITES, eggs,
+    winterScenery: createWinterScenery });
+  for (const [id, view] of [...expedition.fieldViews, ...overworld.fieldViews, ...realms.fieldViews]) fieldViews.set(id, view);
 
   const creek = buildMeadowWater(world, kit, meadowMaterial);
   obstacles.push(...creek.obstacles);
@@ -412,13 +416,14 @@ export function createMeadow(scene, kit, nodes, eggs) {
   mesh(caveTrail, 'gem', paint('#87bfb2', .16), -.16, 1.38, .104, .135, .14, .046);
   label(caveTrail, 'Rebirth Cave', '#c6e7d3', 2.36);
 
-  const originalSites = CRYSTAL_SITES.filter(site => !expedition.fieldViews.has(site.areaId) && !overworld.fieldViews.has(site.areaId));
+  const originalSites = CRYSTAL_SITES.filter(site => !expedition.fieldViews.has(site.areaId) &&
+    !overworld.fieldViews.has(site.areaId) && !realms.fieldViews.has(site.areaId));
   const limits = [...nodes, ...interactables, ...originalSites, ...fieldSigns, ...storyPosts, rebirthCave.waitingArea,
     { x: 0, z: 11 }, { x: 7.4, z: 5.5 }];
-  interactables.push(...expedition.interactables, ...overworld.interactables);
-  obstacles.push(...expedition.obstacles, ...overworld.obstacles);
+  interactables.push(...expedition.interactables, ...overworld.interactables, ...realms.interactables);
+  obstacles.push(...expedition.obstacles, ...overworld.obstacles, ...realms.obstacles);
   const markers = new Map();
-  for (const survey of OVERWORLD_SURVEYS) {
+  for (const survey of REGION_SURVEYS) {
     const marker = groupAt(survey.x, 0, survey.z);
     marker.name = survey.label;
     mesh(marker, 'beam', '#758b86', 0, .18, 0, .74, .36, .74);
@@ -570,11 +575,12 @@ export function createMeadow(scene, kit, nodes, eggs) {
   }
 
   const horizon = sculptSunstepHorizon(world, kit, batchPlantedMeshes);
-  function updateScenery(time, graphics, position) {
+  function updateScenery(time, graphics, position, progress) {
     creek.update(time, graphics);
     portalLight.opacity = graphics.reducedMotion ? .26 : .26 + Math.sin(time * 1.65) * .048;
     horizon.visible = !position || Math.max(Math.abs(position.x), Math.abs(position.z)) < 60;
     overworld.updateScenery(time, graphics, position);
+    realms.updateScenery(time, graphics, position, progress);
   }
 
   return { interactables, obstacles, nodeViews, rebirthCave, fieldViews, sky, terrainHeight, updateScenery, markers };

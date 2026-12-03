@@ -1,9 +1,14 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-5';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-7';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
 const clamp = (value, lower, upper) => Math.max(lower, Math.min(upper, value));
+const lightPresets = {
+  daylight: ['#fff0d2', 2.85, '#9beeff', 2.7, '#ffd6a9', .9, '#fffff5', '#737293', 1.9],
+  moonlight: ['#d5dcff', 2.6, '#99b7ff', 3.15, '#baa9ec', .62, '#dce4ff', '#263765', 1.65],
+  neutral: ['#fffefe', 3.2, '#e7efff', 1.6, '#fffefe', 1.1, '#ffffff', '#8b929a', 2.05]
+};
 
 function contactShadow() {
   const size = 32;
@@ -32,10 +37,11 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
   const key = new THREE.DirectionalLight('#fff0d2', 2.85);
   const rim = new THREE.DirectionalLight('#9beeff', 2.7);
   const fill = new THREE.DirectionalLight('#ffd6a9', .9);
+  const ambient = new THREE.HemisphereLight('#fffff5', '#737293', 1.9);
   key.position.set(2, 5, 5);
   rim.position.set(-3, 3, -4);
   fill.position.set(-4, -1, 4);
-  scene.add(key, rim, fill, new THREE.HemisphereLight('#fffff5', '#737293', 1.9));
+  scene.add(key, rim, fill, ambient);
 
   const target = new THREE.Group();
   const crystal = kit.paint('#6ec2c7', .19, .24, 'polished');
@@ -169,6 +175,23 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
     schedule();
   }
 
+  function setLighting(preset) {
+    if (!Object.hasOwn(lightPresets, preset)) return;
+    const [primary, primaryIntensity, edge, edgeIntensity, front, frontIntensity,
+      sky, ground, ambientIntensity] = lightPresets[preset];
+    key.color.set(primary);
+    key.intensity = primaryIntensity;
+    rim.color.set(edge);
+    rim.intensity = edgeIntensity;
+    fill.color.set(front);
+    fill.intensity = frontIntensity;
+    ambient.color.set(sky);
+    ambient.groundColor.set(ground);
+    ambient.intensity = ambientIntensity;
+    stage.dataset.lighting = preset;
+    schedule();
+  }
+
   function orbit(dx, dy) {
     view.yaw -= dx * .012;
     view.pitch = clamp(view.pitch + dy * .010, -.18, 1.05);
@@ -234,5 +257,5 @@ export function mountPetStudio(stage, species, { reducedMotion = false, onUnavai
     renderer.forceContextLoss();
   }
 
-  return { setVariant, setMode, setView, zoom, dispose };
+  return { setVariant, setMode, setView, setLighting, zoom, dispose };
 }

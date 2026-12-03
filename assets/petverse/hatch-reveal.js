@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-5';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances } from './models.js?v=20261202-7';
 
 const TAU = Math.PI * 2;
 const crackAt = .70;
@@ -19,14 +19,15 @@ const styles = {
 };
 
 const variantLights = {
-  shiny: '#fff0ad', metallic: '#adc8ff', gold: '#ffbb54', diamond: '#b4fbff', obsidian: '#b591ed',
-  titanium: '#7fffe5', mythic: '#fbacd7', giant: '#ffd692'
+  shiny: '#fff0ad', metallic: '#adc8ff', chrome: '#d8f1ff', 'shiny-chrome': '#ecddff', gold: '#ffbb54',
+  diamond: '#b4fbff', obsidian: '#b591ed', titanium: '#7fffe5', mythic: '#fbacd7', giant: '#ffd692',
+  'giant-titanium': '#a1ffeb'
 };
 
 export function eggRevealStyle(egg, charged = false) {
-  if (charged || /forgeglow/i.test(egg.id)) return 'mechanical';
-  if (/starforged/i.test(egg.id)) return 'celestial';
-  if (/gemrift/i.test(egg.id)) return 'crystal';
+  if (charged || /forgeglow|mechanical|cybernetic/i.test(egg.id)) return 'mechanical';
+  if (/starforged|galaxy/i.test(egg.id)) return 'celestial';
+  if (/gemrift|chromatic|winter|snowflake|peppermint/i.test(egg.id)) return 'crystal';
   const name = `${egg.id} ${egg.habitatId || ''} ${egg.biomeId || ''}`;
   if (/glasswater|coast|tidal|tide|ocean|shore/i.test(name)) return 'ocean';
   if (/cinder|relic|ember|caldera|volcan/i.test(name)) return 'volcanic';
