@@ -445,8 +445,8 @@ function makeDragon(kit, anatomy, palette, spec) {
   for (const side of sides) {
     const hornBend = .06 + ((seed >>> 12) % 6) * .029;
     dragonHorn(kit, skull, light, side, breadth, hornBend, lineage.horns * (.92 + (seed % 5) * .045), lineage.spread);
-    eye(kit, rig, skull, { x: side * .245 * breadth, y: .123, z: .204,
-      radius: .075, yaw: side * .77, iris: palette.accent.color || palette.accent });
+    eye(kit, rig, skull, { x: side * .194 * breadth, y: .109, z: .193,
+      radius: .069, yaw: side * .58, iris: palette.accent.color || palette.accent });
     const scute = joint(skull, 'Sculpted cheek guard', side * .213 * breadth, -.026, .057);
     loft(kit, scute, 'Angled cheek scales', mantle, [[.009, .013, -.22], [.082, .105, -.13, .02],
       [.092, .08, -.04], [.059, .058, .11, -.021], [.009, .014, .21, -.027]], 10);
