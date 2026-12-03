@@ -42,6 +42,11 @@
   height: clamp(200px, 52dvh, 520px);
   border-color: color-mix(in srgb, var(--pv-hatch-spotlight), var(--pv-hatch-room) 72%);
 }
+.pv-hatch-cinematic[data-hatch-light="titanium"] .pv-hatch-stage {
+  border-color: #78b5b5;
+  background: var(--pv-hatch-room);
+}
+.pv-hatch-cinematic[data-hatch-light="titanium"] .pv-hatch-spotlight { color: #d6fff7; }
 .pv-hatch-stage > canvas { display: block; width: 100%; height: 100%; }
 .pv-hatch-stage[hidden], .pv-hatch-cinematic-results[hidden] { display: none; }
 .pv-hatch-cinematic-status { margin: .65rem .12rem; min-height: 1.4rem; font-size: .89rem; color: #e5f0e8; }

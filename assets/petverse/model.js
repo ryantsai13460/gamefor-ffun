@@ -14,9 +14,9 @@ import { applyArmoryAction, ARMORY_ACTIONS, ARMORY_UPGRADES, armoryFormDamage, a
   removePetLoadouts, restoreArmory } from './armory.js?v=20261203-5';
 import { activateCrystalBuff, CRYSTAL_RESEARCH, crystalMagnetBonuses, restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
 import { GIANT_EGGS, GIANT_PETS } from './giant-pets.js?v=20261203-3';
-import { applyResearchHubAction, fusionScholarReward, restoreResearchHub } from './research-hub.js?v=20261203-5';
+import { applyResearchHubAction, fusionScholarReward, restoreResearchHub } from './research-hub.js?v=20261203-6';
 import { discoveryIndex, giantPulse, metalTrait, VARIANT_RESEARCH, variantResearchLock } from './variant-research.js?v=20261203-5';
-import { hatchInterval, hatchVariantWeights, RARITY_SHOP_UPGRADES, rarityShopMultiplier, rarityUpgradePreview } from './rarity-shop.js?v=20261203-5';
+import { hatchInterval, hatchVariantWeights, RARITY_SHOP_UPGRADES, rarityShopMultiplier, rarityUpgradePreview } from './rarity-shop.js?v=20261203-6';
 import { ATLAS_EGGS, ATLAS_PETS } from './wildlife-atlas.js?v=20261203-5';
 
 export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES, VARIANTS };
@@ -235,7 +235,7 @@ export const ACHIEVEMENTS = frozenCatalog([
     source: 'giantSpecies', target: 5, reward: 9, points: 100 },
   { id: 'giant-resonance-complete', name: 'Keepers of Aetherwatch', description: 'Discover every species in the Giant Resonance collection.',
     source: 'giantExclusives', target: GIANT_PETS.length, reward: 16, points: 200 },
-  { id: 'metal-index-complete', name: 'Every Colour of Metal', description: 'Register a companion in every Metallic Index tier.',
+  { id: 'metal-index-complete', name: 'Every Colour of Metal', description: 'Register a companion in all five Chromatic tiers and the original Metallic form.',
     source: 'metallicTiers', target: 6, reward: 12, points: 155 },
   { id: 'first-crystal', name: 'The First Fracture', description: 'Have your pets break a crystal.', source: 'crystalsDestroyed', target: 1, reward: 1, points: 10 },
   { id: 'crystal-century', name: 'Steady Work', description: 'Have your pets break a hundred crystals.', source: 'crystalsDestroyed', target: 100, reward: 3, points: 45 },

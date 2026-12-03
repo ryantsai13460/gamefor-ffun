@@ -53,8 +53,10 @@ test('the research directory, an in-world quest, and an in-world purchase work a
   await expect(button(game, 'View Endgame Merchant')).toBeVisible();
   await button(game, 'View Metallic Specialist').click();
   await expect(button(game, 'Accept Metals of the meadow')).toBeDisabled();
-  await button(game, 'Metallic Index').click();
-  await expect(game.getByRole('heading', { name: 'Metallic Index', exact: true })).toBeVisible();
+  await button(game, 'Chromatic Index').click();
+  await expect(game.getByRole('heading', { name: 'Chromatic Index', exact: true })).toBeVisible();
+  await expect(game.getByText('Original Metallic form', { exact: true })).toBeVisible();
+  await expect(game.getByText('Chromatic tier', { exact: true })).toHaveCount(5);
   await button(game, 'View registered Chrome').click();
   await expect(button(game, 'Inspect Twigpup')).toBeVisible();
   await button(game, 'Close menu').click();

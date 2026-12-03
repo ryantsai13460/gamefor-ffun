@@ -17,8 +17,8 @@ const quests = {
   }],
   'metallic-specialist': [{
     id: 'metal-samples', title: 'Metals of the meadow',
-    description: 'Register three metal specimens. A species counts once for each metal finish you discover on it.',
-    source: 'metalForms', target: 3, objective: 'Metallic specimens registered', reward: { crystals: 18, sunbeams: 300 }
+    description: 'Register three Metallic or Chromatic specimens. A species counts once for each finish you discover on it.',
+    source: 'metalForms', target: 3, objective: 'Metallic and Chromatic specimens registered', reward: { crystals: 18, sunbeams: 300 }
   }],
   'traveling-merchant': [{
     id: 'trail-receipts', title: 'Supplies for the road',
@@ -90,7 +90,7 @@ const offers = {
     requires: { quest: 'giant-field-notes', level: 6, rebirths: 1 }
   }],
   'metallic-specialist': [{
-    id: 'archive-budfinch', title: 'Metallic Budfinch', description: 'Adopt a known metallic form from the specialist’s reserve.',
+    id: 'archive-budfinch', title: 'Metallic Budfinch', description: 'Adopt an original Metallic form from the specialist’s reserve.',
     cost: { sunbeams: 1500, crystals: 18 }, reward: { pet: { speciesId: 'budfinch', variant: 'metallic' } },
     requires: { quest: 'metal-samples', level: 5 }
   }],
@@ -130,7 +130,7 @@ const offers = {
 
 const dialogue = {
   'giant-pet-researcher': ['Look at the width of this footprint. Our notes track the Giant form that left it.', 'Bring a verified journal record and I can calibrate a stronger resonance for your Giants.'],
-  'metallic-specialist': ['Polish alone can fool the eye. Chrome, Diamond, and Titanium reflect the lamp differently.', 'Register distinct metal forms and I’ll open the specialist reserve.'],
+  'metallic-specialist': ['Our original Metallic form has its own glow. The Chromatic tiers reflect the lamp differently.', 'Register different forms from the Chromatic Index and I’ll open the specialist reserve.'],
   'traveling-merchant': ['I bring two offers each day. Today’s prices and forms are written below.', 'The stock sheet changes at midnight UTC.'],
   'daily-quest-master': ['Pick a task, do the work, then come back for your payment and the patrol requisition.', 'The log resets at midnight UTC. Only progress after acceptance counts.'],
   'pet-fusion-scientist': ['Fusion tells me how the same species carries a stronger form.', 'Finish my resonance study to earn one Crystal after each future fusion and access the reserve enclosure.'],

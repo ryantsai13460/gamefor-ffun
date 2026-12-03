@@ -3,9 +3,9 @@ import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=2
 import { BIOME_LIGHT } from './expedition-art.js?v=20261203-5';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
 import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-5';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261203-5';
-import { createMeadow } from './meadow.js?v=20261203-5';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-5';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261203-6';
+import { createMeadow } from './meadow.js?v=20261203-6';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-6';
 import { STORY_POSTS } from './story.js?v=20261203-5';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
 import { createMineView } from './mine-art.js?v=20261203-5';
@@ -17,7 +17,7 @@ import { mountPointerLock } from './pointer-lock.js?v=20261203-2';
 import { PLAYER_SLOW_SPEED, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261203-2';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
 import { animateExplorer } from './explorer-model.js?v=20261202-5';
-import { cameraFovDegrees, controlDefaults } from './preferences.js?v=20261203-5';
+import { cameraFovDegrees, controlDefaults, rareGlowStrength } from './preferences.js?v=20261203-6';
 import { petForm } from './pet-forms.js?v=20261203-5';
 import { controlAction } from './control-bindings.js?v=20261203-2';
 import { readController } from './controller-input.js?v=20261203-2';
@@ -564,7 +564,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       });
       entry.fadedMaterials = { originals, clones };
     }
-    for (const [source, clone] of entry.fadedMaterials.clones) clone.opacity = source.opacity * opacity;
+    for (const [source, clone] of entry.fadedMaterials.clones) {
+      clone.opacity = source.opacity * opacity;
+      if (clone.isMeshStandardMaterial) clone.emissiveIntensity = source.emissiveIntensity;
+    }
   }
 
   function releaseCharacter(entry) {
@@ -720,6 +723,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       }
       renderQuality.update(graphics);
       kit.setMetalReflections?.(graphics.environmentReflections);
+      kit.setRareGlow(rareGlowStrength(graphics));
     }
     if (nextControls) {
       const previous = controls;

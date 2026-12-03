@@ -27,7 +27,7 @@ test('all 500 Wildlife Atlas pets use their own coat and keep their ornament in 
         assert.ok(marks.every(mark => mark.parent === rig.body), spec.id);
         assert.ok(coat?.map.isDataTexture, spec.id);
         if (variant === 'normal') coats.add(coat.map);
-        else assert.ok(coat.envMap && coat.metalness > .8, spec.id);
+        else assert.ok(coat.envMap && coat.metalness > .7 && coat.emissiveIntensity > .2, spec.id);
         disposeModelInstances(pet);
       }
     }

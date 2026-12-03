@@ -1,5 +1,5 @@
 import { WORLD_EXTENT } from "./biomes.js?v=20261203-5";
-import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261203-5";
+import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261203-6";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";

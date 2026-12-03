@@ -23,7 +23,7 @@ import { animateGroundCreature, groundModels } from './remaster-ground.js?v=2026
 import { animateRemasterRig } from './remaster-rig.js?v=20261203-5';
 import { addWildlifeAtlasOrnaments, wildlifeAtlasAnatomies } from './wildlife-atlas-art.js?v=20261203-5';
 import { petForm } from './pet-forms.js?v=20261203-5';
-import { animateRareAppearance, finishRareAnatomy } from './rare-appearance.js?v=20261203-5';
+import { animateRareAppearance, finishRareAnatomy } from './rare-appearance.js?v=20261203-6';
 import { createMetalLighting } from './rare-reflections.js?v=20261203-5';
 export { companionStrikePose } from './companion-strikes.js?v=20261203-5';
 
@@ -114,7 +114,19 @@ export function createModelKit() {
   const materials = new Map();
   const textures = new Map();
   const metalLighting = createMetalLighting();
+  const rareGlow = new Map();
+  let glowAmount = 1;
   let reflection;
+  function setRareGlow(amount) {
+    const next = THREE.MathUtils.clamp(Number.isFinite(amount) ? amount : 1, 0, 1);
+    if (next === glowAmount) return;
+    glowAmount = next;
+    for (const [material, intensity] of rareGlow) material.emissiveIntensity = intensity * glowAmount;
+  }
+  function registerRareGlow(material, intensity) {
+    rareGlow.set(material, intensity);
+    material.emissiveIntensity = intensity * glowAmount;
+  }
   function paint(color, emissive = 0, metalness = 0, finish = 'matte') {
     const hex = new THREE.Color(color).getHex();
     const key = `${hex}:${emissive}:${metalness}:${finish}`;
@@ -153,12 +165,13 @@ export function createModelKit() {
   }
 
   return { mesh, paint, steel, geometries, materials, textures, setMetalLighting: metalLighting.set,
-    setMetalReflections: metalLighting.setEnabled, dressMetalMaterial: metalLighting.dress, dispose() {
+    setMetalReflections: metalLighting.setEnabled, dressMetalMaterial: metalLighting.dress, setRareGlow, registerRareGlow, dispose() {
     for (const geometry of Object.values(geometries)) geometry.dispose();
     for (const material of materials.values()) material.dispose();
     for (const texture of textures.values()) texture.dispose();
     metalLighting.dispose();
     reflection?.dispose();
+    rareGlow.clear();
     materials.clear();
     textures.clear();
   } };

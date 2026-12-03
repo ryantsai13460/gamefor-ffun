@@ -142,3 +142,76 @@ test('metallic glints use one bounded draw and do not switch on shiny effects', 
     kit.dispose();
   }
 });
+
+test('Titanium and Giant Titanium have bright alloys and controllable material emission', () => {
+  const kit = createModelKit();
+  const low = createModelKit();
+  try {
+    const coat = pet => pet.getObjectByName('Sculpted dragon ribs and haunches').material;
+    const standard = coat(createPet(dragon, 'metallic', kit));
+    const titanium = createPet(dragon, 'titanium', kit);
+    const shell = coat(titanium);
+    const plates = titanium.getObjectByName('Scalloped batwing membrane').material;
+    const giant = coat(createPet(dragon, 'giant-titanium', kit));
+    const brightness = material => material.color.r + material.color.g + material.color.b;
+    assert.ok(brightness(shell) > brightness(standard) * 1.40);
+    assert.equal(brightness(shell), brightness(giant));
+    assert.ok(plates.emissiveIntensity > .15 && shell.emissiveIntensity > 1);
+    assert.ok(giant.emissiveMap === shell.emissiveMap);
+
+    const color = shell.color.getHex();
+    const full = shell.emissiveIntensity;
+    createPet(dragon, 'titanium', kit);
+    assert.equal(shell.color.getHex(), color);
+    kit.setRareGlow(.30);
+    assert.equal(shell.emissiveIntensity, full * .30);
+    assert.equal(giant.emissiveIntensity, full * .30);
+    kit.setRareGlow(0);
+    assert.equal(shell.emissiveIntensity, 0);
+    assert.equal(plates.emissiveIntensity, 0);
+    assert.equal(shell.color.getHex(), color);
+    assert.ok(plates.envMap.isDataTexture);
+    kit.setRareGlow(1);
+    assert.equal(shell.emissiveIntensity, full);
+
+    low.setRareGlow(0);
+    assert.equal(coat(createPet(dragon, 'titanium', low)).emissiveIntensity, 0);
+    assert.equal(shell.emissiveIntensity, full);
+  } finally {
+    kit.dispose();
+    low.dispose();
+  }
+});
+
+test('legacy Metallic and Titanium add a soft halo and drifting glints with the metallic toggle', () => {
+  const kit = createModelKit();
+  try {
+    const shiny = createPet(dragon, 'shiny', kit);
+    animateCompanion(shiny, 2, { appearanceEffects: high });
+    const shinyGlow = appearance(shiny).geometry.getAttribute('alpha').getX(17);
+    for (const variant of ['metallic', 'titanium', 'giant-titanium']) {
+      const pet = createPet(dragon, variant, kit);
+      animateCompanion(pet, 2, { appearanceEffects: { ...high, shine: false } });
+      const points = appearance(pet);
+      const count = variant === 'giant-titanium' ? 24 : 18;
+      assert.equal(points.geometry.drawRange.count, count + 5);
+      assert.ok(points.geometry.getAttribute('alpha').getX(count - 1) > shinyGlow * 1.9);
+      const activeHalos = () => points.geometry.getAttribute('glitter').array
+        .slice(0, points.geometry.drawRange.count).filter(kind => kind < 0).length;
+      assert.equal(activeHalos(), variant === 'metallic' ? 1 : 4);
+      const prior = points.geometry.getAttribute('position').getX(1);
+      animateCompanion(pet, 4, { appearanceEffects: high });
+      assert.notEqual(points.geometry.getAttribute('position').getX(1), prior);
+      animateCompanion(pet, 4, { appearanceEffects: high, reducedMotion: true });
+      const still = points.geometry.getAttribute('position').getX(1);
+      assert.equal(activeHalos(), 1);
+      animateCompanion(pet, 7, { appearanceEffects: high, reducedMotion: true });
+      assert.equal(points.geometry.getAttribute('position').getX(1), still);
+      animateCompanion(pet, 7, { appearanceEffects: { ...high, metalGlints: false } });
+      assert.equal(points.visible, false);
+      disposeModelInstances(pet);
+    }
+  } finally {
+    kit.dispose();
+  }
+});

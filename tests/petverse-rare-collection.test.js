@@ -25,7 +25,7 @@ function explorer() {
   return progress;
 }
 
-test('Metallic materials and hybrids are exactly one in two million ordinary base rolls', () => {
+test('Metallic and Chromatic forms together are exactly one in two million ordinary base rolls', () => {
   const all = hatchVariantTable(base);
   const byId = forms(all);
   const metallic = hatchGroupChance(all, 'metallic');

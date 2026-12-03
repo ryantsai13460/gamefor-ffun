@@ -30,7 +30,7 @@ test('Wildlife Atlas shows its nursery odds and hatches a saved Titanium compani
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const control = name => game.getByRole('button', { name, exact: true });
   await control('Hatch').click();
-  await expect(game.getByText('Your Metallic odds · 1 in 2,000,000 per random-form egg')).toBeVisible();
+  await expect(game.getByText('Your Metallic & Chromatic odds · 1 in 2,000,000 per random-form egg')).toBeVisible();
   await control('Wildlife Atlas eggs').click();
   await expect(game.getByLabel('Egg habitat').locator('option')).toHaveCount(6);
   await control('Hatch ' + egg.name).click();

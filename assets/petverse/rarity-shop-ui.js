@@ -1,6 +1,5 @@
-import { formatHatchChance, hatchGroupChance, RARITY_SHOP_UPGRADES, rarityUpgradePreview } from './rarity-shop.js?v=20261203-5';
-
-const labels = { shiny: 'Shiny', metallic: 'Metallic', giant: 'Giant' };
+import { formatHatchChance, hatchGroupChance, HATCH_VARIANT_GROUPS, RARITY_SHOP_UPGRADES,
+  rarityUpgradePreview } from './rarity-shop.js?v=20261203-6';
 
 export function variantChanceLabel(records, group) {
   const { weight, total } = hatchGroupChance(records, group);
@@ -15,7 +14,7 @@ export function renderRarityShop(ui, { site, progress, position, level, onMark, 
     row(button('Egg nursery', onHatch), ...(!inRange ? [button('Mark Opal’s shop', onMark, { primary: true })] : [])));
 
   const chances = el('dl', 'pv-workshop-stats pv-rare-odds');
-  for (const [group, title] of Object.entries(labels)) metric(chances, title, variantChanceLabel(odds, group));
+  for (const { id, label } of HATCH_VARIANT_GROUPS) metric(chances, label, variantChanceLabel(odds, id));
   area.append(el('h3', '', 'Your current hatch odds'), chances,
     el('p', 'pv-summary', 'Per egg with a random form. A combined form counts in each of its groups.'));
 

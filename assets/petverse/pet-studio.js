@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-5';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-6';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };
@@ -25,7 +25,7 @@ function contactShadow() {
 }
 
 export function mountPetStudio(stage, species, {
-  reducedMotion = false, appearanceEffects, environmentReflections = true, large = false, onUnavailable
+  reducedMotion = false, appearanceEffects, environmentReflections = true, glowStrength = 1, large = false, onUnavailable
 } = {}) {
   const canvas = stage.querySelector('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -35,6 +35,7 @@ export function mountPetStudio(stage, species, {
   renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio || 1));
   const kit = createModelKit();
   kit.setMetalReflections?.(environmentReflections);
+  kit.setRareGlow(glowStrength);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, .025, 100);
   const key = new THREE.DirectionalLight('#fff0d2', 2.85);

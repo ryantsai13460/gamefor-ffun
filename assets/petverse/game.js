@@ -1,15 +1,15 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, giantAwakeningPlan, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-5';
-import { createOnlineClient } from './online.js?v=20261203-5';
-import { cameraFovDegrees, defaultPreferences, preferencesKey, readPreferences, writeStorage } from './preferences.js?v=20261203-5';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-6';
+import { createOnlineClient } from './online.js?v=20261203-6';
+import { cameraFovDegrees, defaultPreferences, preferencesKey, rareGlowStrength, readPreferences, writeStorage } from './preferences.js?v=20261203-6';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
-import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-5';
+import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-6';
 import { createSound } from './sound.js?v=20261202-7';
-import { createPetPreviews } from './pet-preview.js?v=20261203-5';
+import { createPetPreviews } from './pet-preview.js?v=20261203-6';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
-  inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261202-7';
+  inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261203-6';
 import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261203-2';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
   farmSettings, farmingAreaAt } from './farming.js?v=20261203-5';
@@ -31,13 +31,14 @@ import { ARMORY_BLACKSMITH, ARMORY_COLLECTIONS, ARMORY_ITEMS, ARMORY_PRESET_SLOT
 import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuck, crystalResearchPreview,
   restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
 import { RARITY_SHOP_SITE, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
-import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261203-5';
-import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261203-5';
+import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261203-6';
+import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261203-6';
 import { discoveryIndex, giantPulse, metalTrait, traitDescription, variantResearchLock, variantResearchPreview } from './variant-research.js?v=20261203-5';
 import { GIANT_PETS } from './giant-pets.js?v=20261203-3';
 import { renderGiantIndex } from './giant-index.js?v=20261203-4';
-import { formatHatchChance } from './rarity-shop.js?v=20261203-5';
-import { renderRarityShop, variantChanceLabel } from './rarity-shop-ui.js?v=20261203-5';
+import { formatHatchChance, HATCH_VARIANT_GROUPS } from './rarity-shop.js?v=20261203-6';
+import { renderRarityShop, variantChanceLabel } from './rarity-shop-ui.js?v=20261203-6';
+import { chromaticIndex, isChromaticMaterial, materialResearch, metallicAndChromatic } from './appearance-labels.js?v=20261203-6';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -786,7 +787,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   loadingHatchReveal = true;
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-5');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261203-6');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -997,8 +998,11 @@ function oddsList(records, name, odds) {
 function variantOddsList(records) {
   const list = el('dl', 'pv-odds-list');
   const total = records.reduce((sum, record) => sum + record.weight, 0);
-  for (const record of records) list.append(el('dt', '', record.name),
-    el('dd', '', `${formatHatchChance(record.weight, total)} · ×${record.damageMultiplier} damage`));
+  for (const record of records) {
+    const group = isChromaticMaterial(record.material) ? ' · Chromatic' : '';
+    list.append(el('dt', '', record.name + group),
+      el('dd', '', `${formatHatchChance(record.weight, total)} · ×${record.damageMultiplier} damage`));
+  }
   return list;
 }
 
@@ -1217,7 +1221,7 @@ function renderHatch() {
   modes.setAttribute('role', 'group');
   modes.setAttribute('aria-label', 'Egg groups');
   const standardForms = hatchOdds(progress, EGGS[0].id).variants;
-  area.append(stats, statLine(`Your Metallic odds · ${variantChanceLabel(standardForms, 'metallic')} per random-form egg`),
+  area.append(stats, statLine(`Your ${metallicAndChromatic} odds · ${variantChanceLabel(standardForms, 'metallic')} per random-form egg`),
     row(button('Shiny Upgrade Shop', () => openScreen('Shiny Shop'))), modes);
   if (progress.upgrades.autoHatch) area.append(select('Auto-hatch session limit', prefs.hatching.autoLimit,
     [['none', 'Until a stop rule'], ['10', '10 eggs'], ['25', '25 eggs'], ['50', '50 eggs'], ['100', '100 eggs']], value => {
@@ -1667,7 +1671,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   world?.update({ renderSuspended: true });
   setAppearance();
   refreshWardrobe();
-  void import('./pet-studio.js?v=20261203-5').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261203-6').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     const graphics = prefs.graphics;
@@ -1675,6 +1679,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
       intensity: graphics.sparkleIntensity * (graphics.reducedEffects ? .32 : 1),
       particles: graphics.reducedEffects && graphics.particles !== 'off' ? 'low' : graphics.particles };
     studio = mountPetStudio(stage, species, { reducedMotion: graphics.reducedMotion, appearanceEffects,
+      glowStrength: rareGlowStrength(graphics),
       environmentReflections: graphics.environmentReflections, large: giantIndex, onUnavailable: unavailable });
     setAppearance();
     loading.hidden = true;
@@ -1850,7 +1855,7 @@ function renderPets() {
     if (view === 'Collection') noteGuideAction('collection');
     refreshPanel();
   }, { pressed: petView === view })), button('Pet Armory', () => openScreen('Armory')),
-    button('Giant Index', () => openJournal('Giant Index')), button('Metallic Index', () => openJournal('Metallic Index'))));
+    button('Giant Index', () => openJournal('Giant Index')), button(chromaticIndex, () => openJournal(chromaticIndex))));
   if (petView === 'Fusion') {
     renderFusion(area);
     panel.append(area);
@@ -1921,7 +1926,7 @@ function renderPets() {
       filterVariant = value;
       filterChanged();
     }), select('Companion traits', inventoryTraitFilter, [['', 'Any trait'], ['giant', 'Giant Resonance'],
-      ['metal', 'Metallic material'], ['equipped', 'Equipped'], ['protected', 'Protected']], value => {
+      ['metal', metallicAndChromatic], ['equipped', 'Equipped'], ['protected', 'Protected']], value => {
       inventoryTraitFilter = value;
       filterChanged();
     }), select('Sort pets', prefs.inventory.sort,
@@ -2244,7 +2249,7 @@ function renderResearchHub() {
   if (view.resetAt > currentSeasonTime()) nextResearchRefresh = view.resetAt;
   const shortcuts = {
     'giant-pet-researcher': [['Giant Index', () => openJournal('Giant Index')], ['Giant Research', () => openResearch('Giant')]],
-    'metallic-specialist': [['Metallic Index', () => openJournal('Metallic Index')], ['Metallic Research', () => openResearch('Metallic')]],
+    'metallic-specialist': [[chromaticIndex, () => openJournal(chromaticIndex)], [materialResearch, () => openResearch('Metallic')]],
     'pet-fusion-scientist': [['Fusion', () => { petView = 'Fusion'; openScreen('Pets'); }]],
     'upgrade-merchant': [['Workshop upgrades', () => { upgradeView = 'All'; openScreen('Upgrades'); }]],
     'endgame-merchant': [['Giant Nursery', () => { eggView = 'giant'; openScreen('Hatch'); }]],
@@ -2295,7 +2300,8 @@ function renderGenerator() {
 
 function renderUpgrades() {
   const facts = progression(progress);
-  const researchTitle = Object.values(SPECIAL_RESEARCH_SITES).find(site => site.group === researchView)?.label;
+  const researchTitle = researchView === 'Metallic' ? materialResearch :
+    Object.values(SPECIAL_RESEARCH_SITES).find(site => site.group === researchView)?.label;
   const area = section(upgradeView === 'Research' ? researchTitle || researchView + ' Research' : 'Meadow workshop');
   const stats = magnetStats(progress);
   const precise = value => Number(value.toFixed(2));
@@ -2307,7 +2313,8 @@ function renderUpgrades() {
   area.append(button('Shiny Upgrade Shop', () => openScreen('Shiny Shop')));
   if (upgradeView === 'Research') {
     const groups = [...new Set(UPGRADES.filter(item => item.group && !item.shop).map(item => item.group))];
-    area.append(select('Research collection', researchView, groups.map(group => [group, group]), value => {
+    area.append(select('Research collection', researchView, groups.map(group =>
+      [group, group === 'Metallic' ? materialResearch : group]), value => {
       researchView = value;
       refreshPanel();
     }));
@@ -2335,9 +2342,9 @@ function renderUpgrades() {
       const current = hatchOdds(progress, EGGS[0].id).variants;
       const next = cost === undefined ? null : hatchOdds({ ...progress, upgrades: { ...progress.upgrades, variantLuck: rank + 1 } }, EGGS[0].id).variants;
       const values = el('dl', 'pv-workshop-stats');
-      for (const [id, title] of [['shiny', 'Shiny forms'], ['metallic', 'Metallic forms'], ['giant', 'Giant forms']]) {
+      for (const { id, label } of HATCH_VARIANT_GROUPS) {
         const chance = variantChanceLabel(current, id);
-        metric(values, title, next ? `${chance} → ${variantChanceLabel(next, id)}` : chance);
+        metric(values, label, next ? `${chance} → ${variantChanceLabel(next, id)}` : chance);
       }
       card.append(values);
     }
@@ -2400,7 +2407,7 @@ function refreshSeasonMuseum() {
 function renderJournal() {
   const scores = collectionMetrics(progress);
   const area = section('Meadow journal', format(scores.collectionScore) + ' collection points · Generation ' + scores.generation);
-  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards', 'Seasonal Museum', 'Giant Index', 'Metallic Index'].map(view =>
+  area.append(row(...['Milestones', 'Quests', 'Rebirth Cave', 'Leaderboards', 'Seasonal Museum', 'Giant Index', chromaticIndex].map(view =>
     button(view, () => openJournal(view), { pressed: view === journalView }))));
   area.append(button('Researchers and merchants', () => { selectedNpc = ''; openScreen('Research Hub'); }));
   panel.append(area);
@@ -2418,7 +2425,7 @@ function renderJournal() {
   else if (journalView === 'Rebirth Cave') renderRebirth();
   else if (journalView === 'Leaderboards') renderRanks(scores);
   else if (journalView === 'Giant Index') renderCompleteGiantIndex();
-  else if (journalView === 'Metallic Index') {
+  else if (journalView === chromaticIndex) {
     const known = new Set(progress.variantDiscoveries);
     panel.append(...renderVariantIndex(researchUi, {
       progress, index: discoveryIndex(progress, speciesById), filter: metalIndexTier, speciesById, variantById,
@@ -2472,7 +2479,7 @@ function renderCompleteGiantIndex() {
   intro.append(el('p', 'pv-summary', 'Choose any pet to see its Giant form in 3D. You can awaken an owned pet from your inventory.'),
     row(button('Giant research', () => openResearch('Giant'), { primary: true }),
       button('Find Dr. Lark', () => openResearchNpc('giant-pet-researcher')),
-      button('Metallic Index', () => openJournal('Metallic Index'), { label: 'Switch to Metallic Index' })),
+      button(chromaticIndex, () => openJournal(chromaticIndex), { label: 'Switch to ' + chromaticIndex })),
     statLine(`Resonance · +${percent.format(giantPulse(petForm('giant'), progress.upgrades))} damage on every fourth landed crystal hit.`));
   const grid = renderGiantIndex(researchUi, {
     catalog: giantCatalog, registered: index.giants, owned: giants, state: giantIndexState,
@@ -2720,9 +2727,9 @@ function renderSettings() {
     select('Particles', prefs.graphics.particles, [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
       value => changePreference('graphics', 'particles', value)), slider('Camera sensitivity', 'cameraSensitivity', 'graphics'),
     choice('graphics', 'ambientOcclusion', 'Ambient occlusion', 'Adds contact shadows on High and Ultra.'),
-    choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the surroundings on Metallic pets and in High and Ultra environments.'),
-    choice('graphics', 'chromeSparkles', 'Metallic sparkles'), slider('Sparkle intensity', 'sparkleIntensity', 'graphics'),
-    choice('graphics', 'reducedEffects', 'Reduced effects', 'Softens sparkles and turns off bloom and shake.'),
+    choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the surroundings on Metallic and Chromatic pets and in High and Ultra environments.'),
+    choice('graphics', 'chromeSparkles', metallicAndChromatic + ' sparkles'), slider('Sparkle intensity', 'sparkleIntensity', 'graphics'),
+    choice('graphics', 'reducedEffects', 'Reduced effects', 'Softens pet glow and sparkles and turns off bloom and shake.'),
     slider('HUD size', 'hudSize', 'graphics', value => Math.round(80 + value * .4) + '%'),
     choice('graphics', 'showHudDetails', 'Show farming HUD'),
     choice('graphics', 'compactGiants', 'Compact Giant and Titanium pets', 'Makes oversized pets smaller on this screen while keeping their stats and farming positions.'));
@@ -2795,7 +2802,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-5');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261203-6');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -2848,7 +2855,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-5');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-6');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -3576,7 +3583,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261203-5');
+    const { mountWorld } = await import('./world.js?v=20261203-6');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),

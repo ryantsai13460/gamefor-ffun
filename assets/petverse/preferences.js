@@ -11,6 +11,11 @@ export function cameraFovDegrees(setting) {
   return 34 + Math.max(0, Math.min(1, setting)) * 26;
 }
 
+export function rareGlowStrength({ petGlow = true, reducedEffects = false } = {}) {
+  if (!petGlow) return 0;
+  return reducedEffects ? .3 : 1;
+}
+
 export function defaultPreferences() {
   return {
     reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true },
