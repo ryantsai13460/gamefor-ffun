@@ -4,7 +4,7 @@ Gamefor Ffun brings together built-in games, a game directory, films, lyric vide
 
 ## Run locally
 
-Use Python 3.9 or later and Node.js 20 or later.
+Use Python 3.9 or later for the static preview. The full test suite requires Node.js 22.13 or later.
 
 ```sh
 npm run dev
@@ -23,6 +23,10 @@ npm run test:browser
 ```
 
 The browser suite uses a local test server. You can set `ARCADE_CHROMIUM` to a compatible installed Chromium executable. The report covers provider fixtures and third-party playback limits. [Verification report](docs/qa.md)
+
+## Private arcade deployment
+
+The private arcade runs on a Cloudflare Worker with Access sign-in and a D1 database for approval, invitations, and aggregate activity. The Worker checks permission before serving arcade pages or game files. Deploy it on a verified hostname, move local saves, and disable the current public Pages deployment during cutover. [Owner dashboard and deployment setup](docs/private-access.md)
 
 ## Deploy on GitHub Pages
 

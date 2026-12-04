@@ -1,4 +1,4 @@
-const release = new URL(import.meta.url).search;
+const release = import.meta.url?.match(/\?[^#]*/)?.[0] ?? '';
 const [{ indieRacingGames }, { openWebGames }, { publisherGames }, { independentGames },
   { platformerSpotlights, existingPlatformerDetails }, { platformerGames }] = await Promise.all([
   import(`./indie-racing.js${release}`),

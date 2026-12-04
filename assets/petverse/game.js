@@ -1,11 +1,11 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, giantAwakeningPlan, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261203-6';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261204-1';
 import { createOnlineClient } from './online.js?v=20261203-6';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, rareGlowStrength, readPreferences, writeStorage } from './preferences.js?v=20261203-6';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
-import { maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261203-6';
+import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261204-1';
 import { createSound } from './sound.js?v=20261202-7';
 import { createPetPreviews } from './pet-preview.js?v=20261203-6';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
@@ -2855,7 +2855,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261203-6');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261204-1');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -2882,10 +2882,10 @@ async function watchOpening(restarting = false) {
   } finally { loadingOpening = false; }
 }
 
-function changeSave(change, reload = true) {
+function changeSave(change, reload = true, failureMessage) {
   if (self || connecting) return;
   if ((!storageAvailable && !saveSlots.saveProgress(solo)) || !change()) {
-    showFeedback('This browser could not update your save slots. Export any unsaved progress before reloading.', { error: true });
+    showFeedback(failureMessage ?? 'This browser could not update your save slots. Export any unsaved progress before reloading.', { error: true });
     return;
   }
   storageAvailable = true;
@@ -2911,6 +2911,48 @@ function exportSaveFile(file) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function importSaveControl(online) {
+  const picker = el('input');
+  picker.type = 'file';
+  picker.accept = '.json,application/json';
+  picker.hidden = true;
+  const trigger = button('Import Save', () => {
+    if (!saveSlots.hasImportSpace()) {
+      showFeedback('All five adventure slots are in use. Keep your backup until a slot is available.', { error: true });
+      return;
+    }
+    picker.click();
+  }, { disabled: online });
+
+  picker.addEventListener('change', async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    if (file.size > maxAdventureBackupBytes) {
+      showFeedback('Choose a Petverse adventure backup under 3 MiB.', { error: true });
+      return;
+    }
+    trigger.disabled = true;
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      showFeedback('This browser could not read the backup file.', { error: true });
+      return;
+    } finally {
+      trigger.disabled = Boolean(self || connecting);
+    }
+    if (self || connecting) return;
+    if (activeAction || crankPending) {
+      showFeedback('An action is still finishing. Try importing again in a moment.', { error: true });
+      return;
+    }
+    changeSave(() => saveSlots.importBackup(text), true,
+      'Could not import this adventure. Check your Petverse backup and make sure this browser has a free slot and storage space.');
+  });
+  return [trigger, picker];
 }
 
 function confirmDeleteAdventure(slot) {
@@ -3001,6 +3043,7 @@ function renderSaveManagement(group) {
     'Each solo adventure keeps its own pets, Gold, quests, and tutorial progress in this browser.'),
   row(button('Continue Adventure', closeMenu, { primary: true, disabled: online }),
     button('Create New Adventure', () => changeSave(() => saveSlots.create()), { disabled: online || slots.length >= maxSaveSlots }),
+    ...importSaveControl(online),
     button('Restart Tutorial Only', restartTutorial, { disabled: online })));
   const cards = el('ul', 'pv-cards');
   for (const slot of slots) {
@@ -3583,7 +3626,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261203-6');
+    const { mountWorld } = await import('./world.js?v=20261204-1');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       onGather: nodeId => void act({ type: 'gather', nodeId }),

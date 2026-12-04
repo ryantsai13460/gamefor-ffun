@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProgress } from '../assets/petverse/model.js';
 import { soloKey } from '../assets/petverse/preferences.js';
-import { maxSaveSlots, openSaveSlots, saveSlotsKey } from '../assets/petverse/save-slots.js';
+import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots, saveSlotsKey } from '../assets/petverse/save-slots.js';
 
 const progressWith = sunbeams => {
   const progress = createProgress();
@@ -101,6 +101,74 @@ test('the save limit preserves every existing adventure', () => {
   const atLimit = openSaveSlots(storage);
   assert.equal(atLimit.create(), false);
   assert.equal(atLimit.list().length, maxSaveSlots);
+});
+
+test('imports a version-one solo export into vacant space and preserves existing adventures', () => {
+  const source = storageFor({ [soloKey]: progressWith(424) });
+  const sourceSlots = openSaveSlots(source, { now: () => 10 });
+  assert.equal(sourceSlots.saveGuide({ mode: 'free', step: 3, waypoints: false }), true);
+  const backup = sourceSlots.export(1);
+  backup.progress.sessionToken = 'unused field';
+  backup.resumeToken = 'unused field';
+
+  const empty = storageFor();
+  assert.equal(openSaveSlots(empty, { now: () => 30 }).importBackup(JSON.stringify(backup)), true);
+  const imported = openSaveSlots(empty);
+  assert.equal(imported.activeId, 1);
+  assert.equal(imported.list().length, 1);
+  assert.equal(imported.export(1).savedAt, 10);
+  assert.equal(imported.export(1).progress.wallet.sunbeams, 424);
+  assert.equal(imported.getGuide().step, 3);
+  assert.equal(imported.getGuide().waypoints, false);
+  assert.equal(imported.getProgress().sessionToken, undefined);
+  assert.equal(imported.export(1).resumeToken, undefined);
+
+  const occupied = storageFor({ [soloKey]: progressWith(127) });
+  assert.equal(openSaveSlots(occupied).importBackup(JSON.stringify(backup)), true);
+  const restored = openSaveSlots(occupied);
+  assert.deepEqual(restored.list().map(({ id, gold }) => [id, gold]), [[1, 127], [2, 424]]);
+  assert.equal(restored.activeId, 2);
+  assert.equal(JSON.parse(occupied.getItem(soloKey)).wallet.sunbeams, 424);
+
+  const restarting = storageFor({ [soloKey]: progressWith(18) });
+  assert.equal(openSaveSlots(restarting).restart(1), true);
+  assert.equal(openSaveSlots(restarting).importBackup(JSON.stringify(backup)), true);
+  assert.equal(openSaveSlots(restarting).activeId, 2);
+  assert.equal(JSON.parse(restarting.getItem(saveSlotsKey)).slots[0].restartStage, 'opening');
+});
+
+test('rejects incompatible, oversized, full, stale and unsavable imports without altering stored data', () => {
+  const storage = storageFor({ [soloKey]: progressWith(225) });
+  const first = openSaveSlots(storage);
+  const backup = first.export(1);
+  const valid = JSON.stringify(backup);
+  const wrongPet = structuredClone(backup);
+  wrongPet.progress.inventory[0].speciesId = 'missing-species';
+  const badBackups = ['{', '{}', ' '.repeat(maxAdventureBackupBytes + 1),
+    JSON.stringify({ ...backup, schema: 2 }), JSON.stringify(wrongPet)];
+  for (const invalid of badBackups) {
+    assert.equal(first.importBackup(invalid), false);
+    assert.equal(storage.getItem(saveSlotsKey), null);
+  }
+  storage.blocked = true;
+  assert.equal(first.importBackup(valid), false);
+  assert.equal(storage.getItem(saveSlotsKey), null);
+  storage.blocked = false;
+
+  for (let i = 1; i < maxSaveSlots; i += 1) {
+    assert.equal(openSaveSlots(storage).create(), true);
+    if (i > 1) assert.equal(openSaveSlots(storage).saveProgress(progressWith(i)), true);
+  }
+  assert.equal(first.importBackup(valid), false);
+  const last = openSaveSlots(storage);
+  assert.equal(last.hasImportSpace(), true);
+  assert.equal(last.importBackup(valid), true);
+  const full = openSaveSlots(storage);
+  assert.deepEqual(full.list().map(({ id, gold }) => [id, gold]), [[1, 225], [2, 225], [3, 2], [4, 3], [5, 4]]);
+  assert.equal(full.hasImportSpace(), false);
+  const after = storage.getItem(saveSlotsKey);
+  assert.equal(full.importBackup(valid), false);
+  assert.equal(storage.getItem(saveSlotsKey), after);
 });
 
 test('restarts an inactive adventure in place and resumes each introduction checkpoint after refresh', () => {
