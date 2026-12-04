@@ -1,3 +1,6 @@
 node_modules/
 playwright-report/
 test-results/
+private-arcade/dist/
+private-arcade/.wrangler/
+private-arcade/.dev.vars*

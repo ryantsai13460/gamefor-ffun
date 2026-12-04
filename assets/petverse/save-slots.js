@@ -1,16 +1,32 @@
 import { soloKey } from './preferences.js?v=20261203-6';
+import { restoreProgress } from './model.js?v=20261204-1';
 
 export const saveSlotsKey = 'ffun-petverse-save-slots-v1';
 export const maxSaveSlots = 5;
+export const maxAdventureBackupBytes = 3 * 1024 * 1024;
 
 const schema = 1;
 const defaultGuide = () => ({ mode: 'unselected', step: 0, waypoints: true });
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const vacant = slot => slot.progress === null && !slot.restartStage;
 
 function cleanGuide(guide) {
   const mode = ['unselected', 'guided', 'free'].includes(guide?.mode) ? guide.mode : 'unselected';
   return { mode, step: count(guide?.step) ? guide.step : 0, waypoints: guide?.waypoints !== false };
+}
+
+function parseAdventureBackup(text, now) {
+  if (typeof text !== 'string' || text.length > maxAdventureBackupBytes ||
+      new TextEncoder().encode(text).byteLength > maxAdventureBackupBytes) return null;
+  try {
+    const file = JSON.parse(text);
+    if (file?.game !== 'Petverse Online' || file.schema !== schema || !count(file.adventure) || file.adventure < 1 ||
+        !count(file.savedAt) || file.savedAt > 8.64e15 || !record(file.progress) || !record(file.progress.wallet) ||
+        !record(file.guide)) return null;
+    const progress = restoreProgress(file.progress, { now, strict: true });
+    return progress && { savedAt: file.savedAt, progress, guide: cleanGuide(file.guide) };
+  } catch { return null; }
 }
 
 function newSlot(id, savedAt, progress = null, guide = defaultGuide()) {
@@ -120,6 +136,21 @@ export function openSaveSlots(storage, { initialGuide, now = Date.now } = {}) {
         ...state, activeId: state.nextId, nextId: state.nextId + 1,
         slots: [...state.slots, newSlot(state.nextId, now())]
       } : null, { selection: true });
+    },
+    hasImportSpace() { return current.slots.length < maxSaveSlots || current.slots.some(vacant); },
+    importBackup(text) {
+      const backup = parseAdventureBackup(text, now());
+      if (!backup) return false;
+      return transact(state => {
+        const empty = state.slots.find(vacant);
+        if (empty) {
+          const restored = { ...empty, ...backup, revision: empty.revision + 1 };
+          return { ...state, activeId: empty.id, slots: state.slots.map(slot => slot === empty ? restored : slot) };
+        }
+        if (state.slots.length >= maxSaveSlots) return null;
+        const restored = newSlot(state.nextId, backup.savedAt, backup.progress, backup.guide);
+        return { ...state, activeId: restored.id, nextId: restored.id + 1, slots: [...state.slots, restored] };
+      }, { selection: true });
     },
     select(id) {
       return transact(state => state.slots.some(slot => slot.id === id) ? { ...state, activeId: id } : null,

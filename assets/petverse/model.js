@@ -686,8 +686,8 @@ function restoreDrops(progress, value, now) {
   }
 }
 
-export function restoreProgress(value, { now = Date.now() } = {}) {
-  if (!value || value.version !== SAVE_VERSION || !Array.isArray(value.inventory)) return createProgress();
+export function restoreProgress(value, { now = Date.now(), strict = false } = {}) {
+  if (!value || value.version !== SAVE_VERSION || !Array.isArray(value.inventory)) return strict ? null : createProgress();
   const progress = createProgress();
   progress.story = restoreStory(value.story);
   progress.seasonal = restoreSeasons(value.seasonal);
@@ -705,7 +705,7 @@ export function restoreProgress(value, { now = Date.now() } = {}) {
     const pet = cleanPet(item);
     if (pet && !inventory.has(pet.id)) inventory.set(pet.id, pet);
   }
-  if (!inventory.size) return createProgress();
+  if (!inventory.size || strict && inventory.size !== value.inventory.length) return strict ? null : createProgress();
   progress.inventory = [...inventory.values()];
   progress.armory = restoreArmory(value.armory, progress.inventory, petById);
   progress.crystalBuffs = restoreCrystalBuffs(value.crystalBuffs);

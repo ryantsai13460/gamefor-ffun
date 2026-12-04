@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Private arcade · Gamefor Ffun</title>
+  <link rel="stylesheet" href="/access/static/lobby.css">
+  <script type="module" src="/access/static/lobby.js"></script>
+</head>
+<body>
+  <main class="lobby-shell">
+    <div class="lobby-intro">
+      <div class="lobby-brand">
+        <span class="lobby-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7.4 8h9.2a4 4 0 0 1 3.9 3.1l1 4.5a2 2 0 0 1-3.3 2L15.3 15H8.7l-2.9 2.6a2 2 0 0 1-3.3-2l1-4.5A4 4 0 0 1 7.4 8Z"></path>
+            <path d="M7.8 10.4v3.8m-1.9-1.9h3.8m5.1-.9h.04m2.8 1.9h.04"></path>
+          </svg>
+        </span>
+        <span>Gamefor <strong>Ffun</strong></span>
+      </div>
+      <h1>Private arcade<span>.</span></h1>
+      <p>Sign in to check your access, request approval, or use an invitation code from the owner.</p>
+      <div class="lobby-art" aria-hidden="true">
+        <div class="lobby-orbit lobby-orbit-inner"></div>
+        <div class="lobby-orbit lobby-orbit-outer"></div>
+        <span class="lobby-orbit-light"></span>
+        <svg viewBox="0 0 180 152" fill="none">
+          <path d="M90 8 153 30v42c0 33-21 55-63 72-42-17-63-39-63-72V30L90 8Z" fill="#0f2145" stroke="#73a5ff" stroke-width="2"></path>
+          <path d="m90 20 52 18v34c0 27-17 46-52 60-35-14-52-33-52-60V38l52-18Z" stroke="#304b7c" stroke-width="1.5"></path>
+          <rect x="74" y="72" width="32" height="27" rx="7" fill="#75a8ff" stroke="#c6daff" stroke-width="1.4"></rect>
+          <path d="M81 72v-7a9 9 0 0 1 18 0v7" stroke="#accaff" stroke-width="4" stroke-linecap="round"></path>
+          <path d="M90 83v6" stroke="#13244c" stroke-width="3" stroke-linecap="round"></path>
+        </svg>
+      </div>
+    </div>
+    <section class="lobby-card" aria-labelledby="lobby-title" data-state="signed-out">
+      <p class="lobby-state"><span class="lobby-state-dot" aria-hidden="true"></span><span id="lobby-state">Signed out</span></p>
+      <div class="lobby-status" role="status" aria-atomic="true">
+        <h2 id="lobby-title">Sign in to continue</h2>
+        <p id="lobby-description">Cloudflare handles sign-in for this arcade.</p>
+      </div>
+      <p id="lobby-reopen" class="lobby-reopen" hidden></p>
+      <div class="lobby-actions">
+        <a class="lobby-button lobby-primary" id="lobby-sign-in" href="/access/sign-in">Sign in</a>
+        <a class="lobby-button lobby-primary" id="lobby-enter" href="/" hidden>Enter arcade</a>
+        <button class="lobby-button lobby-primary" id="lobby-request" type="button" hidden>Request access</button>
+        <button class="lobby-button" id="lobby-refresh" type="button" hidden>Check status</button>
+        <a class="lobby-button" id="lobby-admin" href="/access/admin" hidden>Owner dashboard</a>
+        <a class="lobby-sign-out" id="lobby-sign-out" href="/access/sign-out" hidden>Sign out</a>
+      </div>
+      <p id="lobby-feedback" class="lobby-feedback" role="status" hidden></p>
+      <details class="lobby-invite" id="lobby-invite" hidden>
+        <summary>Have an invitation code?</summary>
+        <form id="lobby-invite-form" method="post" action="/access/api/redeem" autocomplete="off">
+          <label for="lobby-code">Invitation code</label>
+          <input id="lobby-code" name="code" type="text" required maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button class="lobby-button" id="lobby-redeem" type="submit">Use invitation code</button>
+        </form>
+      </details>
+      <details class="lobby-privacy">
+        <summary>Activity and privacy</summary>
+        <p>Gamefor Ffun records aggregate visits and game launches by approved players. It keeps each account’s latest activity time to count how many players are currently online.</p>
+        <p>The arcade uses your verified account to manage access. Cloudflare processes sign-in. Gamefor Ffun’s analytics collect no browsing history, page addresses, location, passwords, IP addresses, device fingerprints, or third-party tracking data.</p>
+      </details>
+      <noscript><p class="lobby-feedback">Enable JavaScript to check your access, request approval, or enter an invitation code.</p></noscript>
+    </section>
+  </main>
+</body>
+</html>

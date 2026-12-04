@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080c15">
+  <title>Manage access · Gamffun</title>
+  <link rel="stylesheet" href="/access/static/admin.css">
+  <script type="module" src="/access/static/admin.js"></script>
+</head>
+<body>
+  <a class="access-skip" href="#main">Skip to dashboard</a>
+  <header class="access-bar">
+    <div class="access-shell access-bar-inner">
+      <a class="access-brand" href="/" aria-label="Gamffun arcade">
+        <span class="access-brand-mark" aria-hidden="true">G</span>
+        <span>Gamffun</span>
+      </a>
+      <nav aria-label="Admin navigation">
+        <a href="/" class="access-button">Open arcade</a>
+        <a href="/access/sign-out" class="access-button access-button-quiet">Sign out</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="access-shell access-main" tabindex="-1">
+    <header class="access-heading">
+      <div>
+        <h1>Manage access</h1>
+        <p>Manage who can play on your private arcade.</p>
+      </div>
+      <button class="access-button" id="refresh-dashboard" type="button">Refresh</button>
+    </header>
+    <p id="dashboard-status" class="access-feedback" role="status">Loading dashboard…</p>
+    <div id="dashboard-error" class="access-panel access-state" role="alert" hidden>
+      <h2>Dashboard unavailable</h2>
+      <p id="dashboard-error-message"></p>
+      <a id="dashboard-sign-in" class="access-button" href="/access/" hidden>Return to sign-in</a>
+    </div>
+    <noscript><p class="access-panel access-state">Enable JavaScript to manage access.</p></noscript>
+
+    <div id="access-dashboard" hidden>
+      <section class="access-overview" aria-label="Access overview">
+        <div class="access-metric access-metric-live">
+          <span><i aria-hidden="true"></i> Players online</span>
+          <strong id="online-count"></strong>
+          <small id="online-detail"></small>
+        </div>
+        <a href="#activity" class="access-metric">
+          <span>Visits today</span>
+          <strong id="today-count"></strong>
+          <small>UTC day</small>
+        </a>
+        <a href="#activity" class="access-metric">
+          <span>Visits this week</span>
+          <strong id="week-count"></strong>
+          <small>Last 7 days</small>
+        </a>
+        <a href="#site" class="access-metric">
+          <span>Site access</span>
+          <strong id="site-count"></strong>
+          <small id="site-count-detail"></small>
+        </a>
+        <a href="#accounts" class="access-metric">
+          <span>Approved accounts</span>
+          <strong id="account-count"></strong>
+          <small id="account-count-detail"></small>
+        </a>
+        <a href="#invitations" class="access-metric">
+          <span>Active invitations</span>
+          <strong id="invitation-count"></strong>
+          <small id="invitation-count-detail"></small>
+        </a>
+      </section>
+
+      <div id="activity" class="access-activity-grid">
+        <section class="access-panel access-activity" aria-labelledby="activity-heading">
+          <header class="access-section-heading">
+            <h2 id="activity-heading">Daily visits</h2>
+            <p>Choose a day to see its visit count. Dates use UTC.</p>
+          </header>
+          <div id="activity-chart" class="access-chart" role="group" aria-label="Visits by day"></div>
+          <p id="activity-detail" class="access-chart-detail"></p>
+        </section>
+        <section class="access-panel access-top-games" aria-labelledby="top-games-heading">
+          <header class="access-section-heading access-split">
+            <div>
+              <h2 id="top-games-heading">Popular games</h2>
+              <p>Ranked by recorded plays.</p>
+            </div>
+            <div>
+              <label class="access-label" for="games-period">Period</label>
+              <select id="games-period" class="access-field">
+                <option value="week">Last 7 days</option>
+                <option value="today">Today</option>
+              </select>
+            </div>
+          </header>
+          <ol id="popular-games" class="access-list access-ranked-games"></ol>
+          <p id="games-empty" class="access-empty" hidden>No game activity yet.</p>
+        </section>
+      </div>
+
+      <div class="access-dashboard-grid">
+        <section id="accounts" class="access-panel access-accounts" aria-labelledby="accounts-heading">
+          <header class="access-section-heading">
+            <h2 id="accounts-heading">Accounts</h2>
+            <p>Review requests and change access for individual accounts.</p>
+          </header>
+          <div class="access-filter-row">
+            <div>
+              <label class="access-label" for="account-filter">Find an account</label>
+              <input id="account-filter" class="access-field" type="search" placeholder="Search by email" maxlength="150" autocomplete="off">
+            </div>
+            <div>
+              <label class="access-label" for="account-status-filter">Account status</label>
+              <select id="account-status-filter" class="access-field">
+                <option value="">All accounts</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="suspended">Suspended</option>
+                <option value="revoked">Revoked</option>
+                <option value="denied">Denied</option>
+              </select>
+            </div>
+          </div>
+          <ul id="account-list" class="access-list"></ul>
+          <p id="account-empty" class="access-empty" hidden></p>
+          <div id="accounts-pages" class="access-paging" aria-label="Accounts pages" hidden>
+            <button class="access-button" type="button" id="accounts-previous">Previous accounts</button>
+            <span id="accounts-page"></span>
+            <button class="access-button" type="button" id="accounts-next">Next accounts</button>
+          </div>
+        </section>
+
+        <section id="site" class="access-panel access-site" aria-labelledby="site-heading">
+          <header class="access-section-heading">
+            <h2 id="site-heading">Site access</h2>
+            <p id="site-description"></p>
+          </header>
+          <form id="site-form" class="access-control-grid">
+            <div id="site-duration">
+              <label class="access-label" for="site-minutes">Close for</label>
+              <select id="site-minutes" class="access-field">
+                <option value="15">15 minutes</option>
+                <option value="60" selected>1 hour</option>
+                <option value="1440">24 hours</option>
+              </select>
+            </div>
+            <button id="site-toggle" class="access-button access-button-warning" type="submit">Close arcade</button>
+          </form>
+        </section>
+
+        <section id="invitations" class="access-panel access-invitations" aria-labelledby="invitations-heading">
+          <header class="access-section-heading">
+            <h2 id="invitations-heading">Invitations</h2>
+            <p>Create a private code to share directly with a friend.</p>
+          </header>
+          <form id="invitation-form" class="access-control-grid">
+            <label class="access-label" for="invite-hours">Code expires in</label>
+            <select id="invite-hours" class="access-field">
+              <option value="1">1 hour</option>
+              <option value="24" selected>24 hours</option>
+              <option value="72">3 days</option>
+              <option value="168">7 days</option>
+            </select>
+            <button id="create-invitation" class="access-button access-button-primary" type="submit">Create invitation</button>
+          </form>
+          <section id="invite-result" class="access-invite-result" aria-labelledby="new-invite-heading" hidden>
+            <h3 id="new-invite-heading">Invitation ready</h3>
+            <p>Copy this private code now. Ask your friend to enter it on the <a href="/access/">sign-in page</a>.</p>
+            <label class="access-label" for="invite-code">Invitation code</label>
+            <div class="access-action-row">
+              <input id="invite-code" class="access-field" type="text" readonly autocomplete="off" spellcheck="false">
+              <button id="copy-invite" class="access-button" type="button">Copy code</button>
+              <button id="hide-invite" class="access-button access-button-quiet" type="button">Hide code</button>
+            </div>
+          </section>
+          <label class="access-label" for="invitation-status-filter">Invitation status</label>
+          <select id="invitation-status-filter" class="access-field">
+            <option value="">All invitations</option>
+            <option value="active">Active</option>
+            <option value="expired">Expired</option>
+            <option value="consumed">Used</option>
+            <option value="revoked">Revoked</option>
+          </select>
+          <ul id="invitation-list" class="access-list"></ul>
+          <p id="invitation-empty" class="access-empty" hidden>No invitations yet.</p>
+          <div id="invitations-pages" class="access-paging" aria-label="Invitation pages" hidden>
+            <button class="access-button" type="button" id="invitations-previous">Previous invitations</button>
+            <span id="invitations-page"></span>
+            <button class="access-button" type="button" id="invitations-next">Next invitations</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <dialog id="confirm-change" class="access-dialog" aria-labelledby="confirm-heading" aria-describedby="confirm-description">
+      <form method="dialog">
+        <h2 id="confirm-heading"></h2>
+        <p id="confirm-description"></p>
+        <div class="access-action-row">
+          <button class="access-button" value="cancel" autofocus>Cancel</button>
+          <button class="access-button access-button-warning" id="confirm-action" value="confirm"></button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

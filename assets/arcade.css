@@ -325,6 +325,7 @@ select.field { cursor: pointer; }
 .settings-option input { width: 17px; height: 17px; accent-color: var(--accent); }
 .settings-grid .info-panel { align-content: start; min-width: 0; overflow-wrap: anywhere; }
 .settings-grid select.field { width: 100%; min-width: 0; }
+.arcade-progress-settings { margin-top: 13px; }
 .game-background-settings { margin-top: 13px; grid-template-columns: minmax(0, 1fr); }
 .game-background-settings label {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: min(100%, 320px); min-width: 0;

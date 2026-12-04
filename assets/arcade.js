@@ -1,4 +1,5 @@
 import { createSearchFullscreen } from './search-fullscreen.js';
+import { connectPrivateArcade } from './private-arcade-client.js?v=20261204-1';
 
 const assetVersion = new URL(import.meta.url).search;
 const petverseId = 'petverse-online';
@@ -6,19 +7,22 @@ const [{ games }, { createLibrary, defaultProfileName, discoverySearchHistoryKey
   queryLibrary, restorePreferences, themeOptions, validateProfileName },
   { gatewayConnected, renderGatewaySettings, searchGateway, searchGatewayPage },
   { gameBackgroundOptions, readGameBackground, saveGameBackground, showGameBackground, prepareGameBackground },
-  { arcadeModes }, { arcadeEmbed, gamepadPermission, localGameFile }, { createGameAddressLookup, isGamePortalAddress }] = await Promise.all([
+  { arcadeModes }, { arcadeEmbed, gamepadPermission, localGameFile }, { createGameAddressLookup, isGamePortalAddress },
+  { arcadeProgressByteLimit, exportArcadeProgress, importArcadeProgress, readArcadeBestTimes }] = await Promise.all([
   import(`./catalog.js${assetVersion}`),
   import(`./library.js${assetVersion}`),
   import(`./service-gateway.js${assetVersion}`),
   import(`./game-background.js${assetVersion}`),
   import(`./arcade-modes.js${assetVersion}`),
   import(`./embedded-content.js${assetVersion}`),
-  import(`./game-play-policy.js${assetVersion}`)
+  import(`./game-play-policy.js${assetVersion}`),
+  import(`./arcade-progress-transfer.js${assetVersion}`)
 ]);
 
 const storageKey = 'gamefor-ffun-complete-v2';
 const pageSize = 24;
 const library = createLibrary(games);
+const privateArcade = connectPrivateArcade(document.querySelector('meta[name="private-arcade"]')?.content);
 const lookupGameAddress = createGameAddressLookup(games);
 const content = document.getElementById('arcade-content');
 const globalQuery = document.getElementById('global-query');
@@ -370,6 +374,7 @@ function launch(game) {
   prefs.recent = [game.id, ...prefs.recent.filter(id => id !== game.id)].slice(0, 30);
   prefs.launches[game.id] = Math.min((prefs.launches[game.id] || 0) + 1, Number.MAX_SAFE_INTEGER);
   savePreferences();
+  void privateArcade?.play(game.id);
 }
 
 function featuredGame() {
@@ -1597,10 +1602,19 @@ function renderSettings(target, params) {
   sections.setAttribute('aria-label', 'Settings sections');
   sections.append(link('Gamffun profile', '#settings?panel=profile', 'chip'), link('Colors & modes', '#settings?panel=appearance', 'chip'),
     link('Game backgrounds', '#settings?panel=background', 'chip'),
-    link('Home preferences', '#settings?panel=home', 'chip'));
+    link('Home preferences', '#settings?panel=home', 'chip'),
+    link('Arcade progress', '#settings?panel=progress', 'chip'));
   header.append(sections);
   const profile = profileSettings();
   target.append(header, profile);
+  if (privateArcade) {
+    const access = element('section', 'info-panel');
+    const actions = element('div', 'interaction-row');
+    if (privateArcade.role === 'admin') actions.append(link('Admin dashboard', '/access/admin', 'button'));
+    actions.append(link('Access and privacy', '/access/?privacy=1', 'button'), link('Sign out', '/access/sign-out', 'button'));
+    access.append(element('h2', '', 'Private arcade access'), actions);
+    target.append(access);
+  }
   const appearance = element('div', 'appearance-settings');
   appearance.tabIndex = -1;
   const modes = element('section', 'info-panel mode-settings');
@@ -1710,12 +1724,71 @@ function renderSettings(target, params) {
   row.append(visuals, home, privacy);
   target.append(row);
   const panel = gameBackgroundSettings();
-  target.append(panel);
-  const highlighted = new Map([['profile', profile], ['appearance', appearance], ['background', panel], ['home', row]]).get(params.get('panel'));
+  const progress = arcadeProgressSettings();
+  target.append(progress, panel);
+  const highlighted = new Map([['profile', profile], ['appearance', appearance], ['background', panel],
+    ['home', row], ['progress', progress]]).get(params.get('panel'));
   if (highlighted) {
     highlighted.focus({ preventScroll: true });
     highlighted.scrollIntoView({ block: 'start' });
   }
+}
+
+function arcadeProgressSettings() {
+  const panel = element('section', 'info-panel arcade-progress-settings');
+  panel.tabIndex = -1;
+  const status = element('p');
+  status.setAttribute('role', 'status');
+  const fileField = element('input');
+  fileField.type = 'file';
+  fileField.accept = '.json,application/json';
+  fileField.hidden = true;
+  let importing = false;
+  const actions = element('div', 'interaction-row');
+  actions.append(action('Export arcade progress', () => {
+    try {
+      const contents = exportArcadeProgress(prefs, readArcadeBestTimes(localStorage), library.byId);
+      const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
+      const download = link('', url);
+      download.download = 'gamffun-arcade-progress.json';
+      download.hidden = true;
+      document.body.append(download);
+      download.click();
+      download.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = 'Arcade progress backup downloaded.';
+    } catch {
+      status.textContent = 'Could not download arcade progress. Check your browser’s download settings.';
+    }
+  }), action('Import arcade progress', () => {
+    if (!importing) fileField.click();
+  }));
+  fileField.addEventListener('change', async () => {
+    const file = fileField.files[0];
+    fileField.value = '';
+    if (!file || importing) return;
+    if (file.size > arcadeProgressByteLimit) {
+      status.textContent = 'Choose an Arcade Progress JSON file no larger than 512 KiB.';
+      return;
+    }
+    importing = true;
+    status.textContent = 'Reading arcade progress backup…';
+    try {
+      const contents = await file.text().catch(() => { throw new Error('The browser could not read this file.'); });
+      if (!panel.isConnected) return;
+      const progress = importArcadeProgress(contents, { storage: localStorage, preferencesKey: storageKey, prefs, byId: library.byId });
+      Object.assign(prefs, progress);
+      status.textContent = 'Arcade progress imported. Your saved games and personal bests were combined.';
+    } catch (error) {
+      status.textContent = error.message || 'Could not import arcade progress.';
+    } finally {
+      importing = false;
+    }
+  });
+  panel.append(element('h2', '', 'Arcade progress'), element('p', '',
+    'Move your favorites, recent games, play counts, and timed personal bests to another browser with a local backup file. Use Petverse’s game menu for Petverse saves.'),
+  actions, fileField, status);
+  return panel;
 }
 
 function gameBackgroundSettings() {
