@@ -126,10 +126,10 @@ test('metallic glints use one bounded draw and do not switch on shiny effects', 
     animateCompanion(chrome, 3, { appearanceEffects: { ...high, metalGlints: false }, attackEffects: false });
     assert.equal(appearance(chrome), undefined);
     animateCompanion(chrome, 3, { appearanceEffects: high, attackEffects: false });
-    assert.equal(appearance(chrome).geometry.drawRange.count, 5);
+    assert.equal(appearance(chrome).geometry.drawRange.count, 13);
     const shinyChrome = createPet(dragon, 'shiny-chrome', kit);
     animateCompanion(shinyChrome, 5, { appearanceEffects: high, attackEffects: false });
-      assert.equal(appearance(shinyChrome).geometry.drawRange.count, 29);
+    assert.equal(appearance(shinyChrome).geometry.drawRange.count, 29);
     assert.ok(appearance(shinyChrome).material === appearance(chrome).material);
     for (const variant of ['shiny-giant', 'giant-shiny']) {
       if (petForm(variant).size !== 'giant' || !petForm(variant).shiny) continue;

@@ -39,20 +39,37 @@ const spectrum = `
   vec3 pvSpectrum = .56 + .35 * cos(6.2831853 * (pvWave * .43 +
     vec3(.07, .36, .70)) - pvFinishTime * .22);
 `;
+const polishedGlow = {
+  metallic: ['.52, .68, .86', .10, .27, .13],
+  chrome: ['.75, .89, 1.', .15, .53, .25],
+  gold: ['1., .62, .20', .17, .49, .26],
+  diamond: ['.40, .87, 1.', .18, .54, .26],
+  obsidian: ['.45, .27, 1.', .045, .39, .32],
+  titanium: ['.56, .79, 1.', .22, .72, .41]
+};
+
+function polishedLight(finish) {
+  const [tint, base, sweep, edge] = polishedGlow[finish];
+  return `totalEmissiveRadiance += vec3(${tint}) *
+    (${base} + ${sweep} * pvSweep + ${edge} * pvRim) * pvFinishStrength;`;
+}
+
 const finishLights = {
-  metallic: 'totalEmissiveRadiance += vec3(.38, .59, .82) * (.052 * pvBand + .018 * pvRim) * pvFinishStrength;',
-  chrome: 'totalEmissiveRadiance += vec3(.72, .87, 1.) * (.13 * pvBand + .023 * pvRim) * pvFinishStrength;',
-  gold: 'totalEmissiveRadiance += vec3(1., .51, .11) * (.097 * pvBand + .035 * pvRim) * pvFinishStrength;',
+  metallic: polishedLight('metallic'),
+  chrome: polishedLight('chrome'),
+  gold: polishedLight('gold'),
   diamond: spectrum + `
     diffuseColor.rgb *= mix(vec3(.84, .95, 1.), .58 + pvSpectrum, .33 * pvRim);
     totalEmissiveRadiance += mix(vec3(.25, .82, 1.), pvSpectrum, .38) *
       (.10 * pvBand + .063 * pvRim) * pvFinishStrength;
+    ${polishedLight('diamond')}
   `,
-  obsidian: 'totalEmissiveRadiance += vec3(.44, .29, .84) * (.083 * pvBand + .073 * pvRim) * pvFinishStrength;',
+  obsidian: polishedLight('obsidian'),
   titanium: `
     diffuseColor.rgb *= mix(vec3(.80, .91, 1.), vec3(1.05, 1.05, 1.), smoothstep(-.38, .66, pvWave));
     totalEmissiveRadiance += mix(vec3(.21, .50, 1.), vec3(.82, .93, 1.), pvBand) *
       (.17 * pvBand + .105 * pvRim) * pvFinishStrength;
+    ${polishedLight('titanium')}
   `,
   chromatic: spectrum + `
     diffuseColor.rgb *= .38 + pvSpectrum * mix(.88, 1.10, pvRim);
@@ -81,6 +98,8 @@ function movingFinish(kit, material, finish) {
         float pvRim = pow(1. - pvFacing, 3.5);
         float pvWave = dot(vPvSurface, vec3(.56, .82, -.44)) + .58 * normal.x + .35 * normal.y;
         float pvBand = pow(.5 + .5 * cos(4.2 * pvWave - 1.14 * pvFinishTime), 10.);
+        // A broad, slow-moving highlight leaves room for the darker reflection underneath.
+        float pvSweep = pow(.5 + .5 * cos(3.1 * pvWave - .78 * pvFinishTime), 3.);
         ${finishLights[finish]}
       `);
   };
@@ -124,6 +143,11 @@ function reflectCoat(kit, material, finish) {
     material.color.lerp(chromaticPearl, .29);
     kit.registerRareGlow(material, material.emissiveMap ? .71 : .08);
   } else if (material.emissiveMap) kit.registerRareGlow(material, material.emissiveIntensity);
+  if (Object.hasOwn(polishedGlow, finish)) {
+    material.roughness *= .82;
+    material.bumpScale *= .52;
+    material.envMapIntensity *= 1.12;
+  }
   kit.dressMetalMaterial(material, mirrorFinish(finish));
   movingFinish(kit, material, finish);
   return material;
@@ -142,8 +166,10 @@ function polishAccent(kit, source, finish, hue, [metalness, roughness, envMapInt
   accent.color.copy(color);
   accent.emissiveIntensity = source.envMap || source.emissiveIntensity === 1 ? 0 : source.emissiveIntensity * .72;
   accent.metalness = metalness;
-  accent.roughness = roughness;
-  accent.envMapIntensity = envMapIntensity;
+  const luminous = Object.hasOwn(polishedGlow, finish);
+  accent.roughness = luminous ? roughness * .86 : roughness;
+  if (luminous) accent.bumpScale *= .52;
+  accent.envMapIntensity = luminous ? envMapIntensity * 1.12 : envMapIntensity;
   accent.flatShading = false;
   if (finish === 'titanium') {
     accent.emissive.copy(titaniumEnergy);
@@ -202,7 +228,10 @@ const typeColors = {
 };
 const auras = {
   shiny: { palette: palette('#ffd36f', '#fff3bc', '#ffb07e'), length: 1, brightness: 1, radius: 1, core: .11 },
-  chrome: { palette: palette('#e9baff', '#ffedce', '#bcd9ff'), length: 1, brightness: 1, radius: 1, core: .12 },
+  chrome: { palette: typeColors.chrome, length: 1.18, brightness: 1.13, radius: 1.12, core: .15, halo: 2 },
+  gold: { palette: typeColors.gold, length: 1.19, brightness: 1.16, radius: 1.12, core: .17, halo: 2 },
+  diamond: { palette: typeColors.diamond, length: 1.22, brightness: 1.20, radius: 1.15, core: .17, halo: 2 },
+  obsidian: { palette: typeColors.obsidian, length: 1.17, brightness: 1.13, radius: 1.12, core: .12, halo: 2 },
   metallic: { palette: typeColors.metallic, length: 1.36, brightness: 1.15, radius: 1.12, core: .23 },
   titanium: { palette: typeColors.titanium, length: 1.45, brightness: 1.20, radius: 1.21, core: .20, halo: 4 },
   chromatic: { palette: typeColors.chromatic, length: 1.45, brightness: 1.15, radius: 1.26, core: .22, halo: 4 }
@@ -400,10 +429,11 @@ export function animateRareAppearance(pet, kit, traits, time, options, petBounds
     return;
   }
   if (!frame) frame = initialize(pet, kit, traits, petBounds(pet));
-  const polishAura = metal && ['metallic', 'titanium', 'chromatic'].includes(traits.material);
+  const polishAura = metal && Object.hasOwn(auras, traits.material);
   const profile = auras[polishAura || (shiny && traits.material === 'chrome') ? traits.material : 'shiny'];
   const capacity = (traits.giant ? giantCapacity : ordinaryCapacity) + (shiny && !reducedMotion ? rarityMotes[traits.rarity] || 0 : 0);
-  const count = shiny || polishAura ? Math.ceil(capacity * (reducedMotion ? .19 : detail)) : 0;
+  const auraCapacity = shiny || traits.giant || ['metallic', 'titanium', 'chromatic'].includes(traits.material) ? capacity : 8;
+  const count = shiny || polishAura ? Math.ceil(auraCapacity * (reducedMotion ? .19 : detail)) : 0;
   const glints = metal ? Math.ceil(metallicCapacity * (reducedMotion ? .20 : detail)) : 0;
   const phase = pet.userData.facePhase || 0;
   const strike = !reducedMotion && strikeAge > .14 && strikeAge < .68 ? Math.sin(Math.PI * (strikeAge - .14) / .54) : 0;

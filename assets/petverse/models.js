@@ -23,7 +23,7 @@ import { animateGroundCreature, groundModels } from './remaster-ground.js?v=2026
 import { animateRemasterRig } from './remaster-rig.js?v=20261207-1';
 import { addWildlifeAtlasOrnaments, wildlifeAtlasAnatomies } from './wildlife-atlas-art.js?v=20261207-1';
 import { petForm } from './pet-forms.js?v=20261207-1';
-import { animateRareAppearance, finishRareAnatomy, setRareFinishStrength } from './rare-appearance.js?v=20261207-1';
+import { animateRareAppearance, finishRareAnatomy, setRareFinishStrength } from './rare-appearance.js?v=20261207-2';
 import { createMetalLighting } from './rare-reflections.js?v=20261207-1';
 export { companionStrikePose } from './companion-strikes.js?v=20261203-5';
 
