@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261203-5';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261207-1';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
@@ -9,6 +9,7 @@ const maximumShards = 90;
 const maximumRings = 12;
 const turn = Math.PI * 2;
 const healthColors = ['#8de8b3', '#e5db79', '#ffac72', '#f27779'];
+const giantStageLabels = ['', 'Discovered', 'Fracturing', 'Core exposed', 'Final fracture', 'Shattered'];
 const fractureLines = [
   [[[.10, .17], [.23, .31], [.17, .48], [.24, .64]], [[.23, .31], [.37, .38]]],
   [[[.03, .48], [.20, .45], [.33, .28], [.48, .21], [.72, .12]], [[.33, .28], [.43, .44]],
@@ -45,6 +46,11 @@ function faceCracks(bottom, top, side, angle, routes, thickness) {
   return vertices;
 }
 const formations = {
+  'giant-discovery-crystal': {
+    height: 1.28, width: 1.11, lean: .94, stone: '#41355d', sides: 6, aura: .80, spectrum: .38,
+    shards: [[.47, 2.04, -.35, -.27, -.09], [.40, 1.74, .32, .30, -.14], [.32, 1.39, .49, .14, .30],
+      [.23, 1.02, -.41, -.47, .23], [.21, .80, .28, .56, .05], [.16, 1.03, -.40, -.22, -.43]]
+  },
   'sun-glass': { height: .92, width: 1.01, lean: 1.09, stone: '#776c57', sides: 5,
     shards: [[.34, 1.22, -.12, 0, .06], [.26, .80, .27, .31, -.2], [.16, .66, -.19, -.34, -.15], [.14, .37, .082, -.16, .38]] },
   'moss-opal': { height: .96, width: 1.04, lean: 1.05, stone: '#576956', sides: 7,
@@ -129,7 +135,8 @@ const materialFinish = {
   chromatic: { iridescence: .61 },
   galaxy: { iridescence: .4 },
   celestial: { iridescence: .4 },
-  infinity: { iridescence: .82 }
+  infinity: { iridescence: .82 },
+  'giant-relic': { metalness: .33, roughness: .19, iridescence: .40 }
 };
 
 function prism(radii, offset, faces, shardIndex) {
@@ -311,6 +318,13 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
   const rockMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .91, flatShading: true });
   const crackMaterial = new THREE.MeshBasicMaterial({ color: '#302638', side: THREE.DoubleSide, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const giantCrackMaterial = new THREE.MeshBasicMaterial({ color: '#ffe7a6', side: THREE.DoubleSide, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const giantSparkMaterial = new THREE.MeshBasicMaterial({ color: '#e8ffce', toneMapped: false });
+  const giantCoreMaterial = new THREE.MeshBasicMaterial({ color: '#ffd486', toneMapped: false });
+  const giantBeamMaterial = new THREE.MeshBasicMaterial({ color: '#a2d2ff', transparent: true, opacity: .10,
+    depthWrite: false });
+  const giantBeamGeometry = new THREE.CylinderGeometry(.17, .39, 5.8, 12, 1, true);
   for (const mesh of [shards, shockRings]) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -343,6 +357,32 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       }));
     }
     return materials.get(look.mineral);
+  }
+
+  function buildGiantEffects(group, height) {
+    const floaters = new THREE.Group();
+    floaters.name = 'Drifting Giant Crystal fragments';
+    const fragments = Array.from({ length: 8 }, (_, index) => {
+      const fragment = new THREE.Mesh(kit.geometries.gem, index % 2 ? giantCoreMaterial : giantSparkMaterial);
+      const scale = index % 3 === 0 ? .16 : .068;
+      fragment.scale.set(scale, scale * 1.6, scale * .66);
+      fragment.userData.bloom = true;
+      floaters.add(fragment);
+      return fragment;
+    });
+    const beam = new THREE.Mesh(giantBeamGeometry, giantBeamMaterial);
+    beam.position.set(-.26, height + 2.0, -.18);
+    beam.name = 'Giant Crystal beacon';
+    floaters.add(beam);
+    floaters.visible = false;
+    group.add(floaters);
+    const core = new THREE.Mesh(kit.geometries.gem, giantCoreMaterial);
+    core.name = 'Exposed Giant Crystal core';
+    core.position.set(.09, height * .52, .68);
+    core.scale.set(.47, .72, .44);
+    core.visible = false;
+    group.add(core);
+    return { floaters, fragments, core };
   }
 
   function build(state) {
@@ -382,7 +422,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     channels.userData.bloom = state.specialTier > 0 || look.aura >= .46;
     crystal.add(channels);
     const fractures = Array.from({ length: 3 }, (_, index) => {
-      const crack = new THREE.Mesh(parts['crack' + index], crackMaterial);
+      const crack = new THREE.Mesh(parts['crack' + index], state.giantCrystal ? giantCrackMaterial : crackMaterial);
       crack.name = 'Fracture stage ' + (index + 1);
       crack.visible = false;
       crystal.add(crack);
@@ -403,8 +443,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     chips.visible = false;
     group.add(chips);
     group.add(crystal);
+    const height = scale * parts.geometry.boundingBox.max.y + .4;
+    const giantFx = state.giantCrystal ? buildGiantEffects(group, height) : null;
     scene.add(group);
-    return { group, crystal, channels, rim, fractures, chips, scale, look, height: scale * parts.geometry.boundingBox.max.y + .4,
+    return { group, crystal, channels, rim, fractures, chips, scale, look, height, giantFx,
       ...healthTag(host, state.id) };
   }
 
@@ -435,11 +477,22 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         view = build(state);
         views.set(state.id, view);
         view.title.textContent = view.look.name;
+        if (state.giantCrystal) {
+          view.label.dataset.giantCrystal = '';
+          view.label.style.color = '#fff4c3';
+          view.label.style.background = '#231c38f2';
+          view.label.style.borderColor = '#d2b7f4';
+        }
         if (view.look.sizeLabel) {
           view.label.dataset.crystalSize = view.look.sizeLabel;
           if (view.look.sizeLabel !== 'Exotic') view.size.textContent = view.look.sizeLabel;
         }
         view.health.setAttribute('aria-label', view.look.name + ' health');
+      }
+      if (view.giantFx && view.state?.giantStage !== state.giantStage) {
+        view.size.textContent = giantStageLabels[state.giantStage] || '';
+        view.label.dataset.giantStage = String(state.giantStage);
+        view.giantFx.core.visible = state.health > 0 && state.giantStage >= 3;
       }
       if (view.state?.health !== state.health || view.state?.maxHealth !== state.maxHealth) {
         const ratio = THREE.MathUtils.clamp(state.health / state.maxHealth, 0, 1);
@@ -470,7 +523,8 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       const pulse = event.ability === 'giant-pulse';
       view.hit = breaking ? 0 : pulse ? .34 : .20;
       const amount = graphics.particles === 'low' ? 6 : graphics.particles === 'high' ? 17 : 11;
-      const density = graphics.reducedMotion || graphics.particles === 'off' ? 0 : breaking || pulse ? amount : Math.ceil(amount / 4);
+      const subdued = graphics.reducedMotion || graphics.particles === 'off' || view.giantFx && graphics.reducedEffects;
+      const density = subdued ? 0 : breaking && view.giantFx ? amount + 6 : breaking || pulse ? amount : Math.ceil(amount / 4);
       const attacker = poses.get(event.ownerId)?.get(event.petId);
       const angleOfHit = attacker ? Math.atan2(attacker.z - event.z, attacker.x - event.x) : event.id * 2.17;
       if (density) {
@@ -522,7 +576,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     for (const view of views.values()) {
       const targeted = view.state.targeted || ownerTargets.has(view.state.id);
       const distance = Math.hypot(view.state.x - traveler.x, view.state.z - traveler.z);
-      const visible = targeted && view.state.health > 0 && distance <= 20;
+      const visible = (targeted || view.giantFx) && view.state.health > 0 && distance <= (view.giantFx ? 27 : 20);
       projectLabel(view.group.position, view.label, view.height, visible);
       if (graphics.reducedMotion || Math.abs(view.displayRatio - view.healthRatio) < .001) view.displayRatio = view.healthRatio;
       else view.displayRatio = THREE.MathUtils.damp(view.displayRatio, view.healthRatio, 13, dt);
@@ -535,6 +589,20 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       view.channels.visible = graphics.quality !== 'low' || view.state.specialTier > 0;
       const scale = view.scale * (1 + view.hit * .13);
       view.crystal.scale.set(scale * (1 + view.hit * .16), scale * (1 - view.hit * .11), scale);
+      if (view.giantFx) {
+        const { floaters, fragments, core } = view.giantFx;
+        const effects = !graphics.reducedMotion && !graphics.reducedEffects && graphics.particles !== 'off';
+        floaters.visible = effects && view.state.health > 0 && distance < 38;
+        if (floaters.visible) for (const [index, fragment] of fragments.entries()) {
+          fragment.visible = graphics.particles !== 'low' || index < 4;
+          const angle = index * turn / fragments.length + time * .36;
+          const radius = view.look.radius * (1.02 + view.state.giantStage * .055 + index % 3 * .09);
+          const height = view.height * (.23 + index % 4 * .15) + Math.sin(time * 1.28 + index) * .22;
+          fragment.position.set(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+          fragment.rotation.set(.4 + index, angle, time * .54 + index);
+        }
+        core.rotation.y = effects ? time * .44 : .16;
+      }
     }
     for (let i = numbers.length - 1; i >= 0; i--) {
       const number = numbers[i];
@@ -612,6 +680,11 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     for (const material of materials.values()) material.dispose();
     rockMaterial.dispose();
     crackMaterial.dispose();
+    giantCrackMaterial.dispose();
+    giantSparkMaterial.dispose();
+    giantCoreMaterial.dispose();
+    giantBeamMaterial.dispose();
+    giantBeamGeometry.dispose();
   }
 
   return { sync, emit, animate, destroy, poses, get active() { return Boolean(bursts.length || ripples.length || numbers.length); } };

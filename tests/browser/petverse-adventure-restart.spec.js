@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { canEnterBiome } from '../../assets/petverse/biomes.js';
 import { awardCrystalBreak, collectionMetrics, createProgress, progression, restoreProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
@@ -15,7 +16,7 @@ const action = (scope, name) => scope.getByRole('button', { name, exact: true })
 const nav = game => game.getByRole('navigation', { name: 'Petverse menus' });
 
 async function openSaveManagement(game) {
-  await action(nav(game), 'Settings').press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await action(game, 'Save Management').press('Enter');
 }
 
@@ -74,7 +75,7 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
     [saveSlotsKey, preferencesKey, arcadeKey, roomKey]);
   const readSlot = async id => (await read())[0].slots.find(slot => slot.id === id);
 
-  await expect(action(nav(game), 'Settings')).toBeVisible({ timeout: 30_000 });
+  await expect(action(nav(game), 'More')).toBeVisible({ timeout: 30_000 });
   await openSaveManagement(game);
   await expect(game.getByText('Adventure 1 · Current', { exact: true })).toBeVisible();
   for (const option of ['Continue Adventure', 'Create New Adventure', 'Restart Tutorial Only', 'Reset Settings Only',
@@ -100,7 +101,7 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
   expect((await read())[0]).toEqual(initial);
 
   await page.reload();
-  await expect(action(nav(game), 'Settings')).toBeVisible({ timeout: 30_000 });
+  await expect(action(nav(game), 'More')).toBeVisible({ timeout: 30_000 });
   expect((await read())[0]).toEqual(initial);
   await openSaveManagement(game);
   await trigger.press('Enter');

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { WINTER_BIOME } from '../../assets/petverse/winter-biome.js';
@@ -42,8 +43,7 @@ test('the arcade travels into Winter Wonderland and finishes its quest using wal
   const canvas = game.locator('.pv-world canvas');
   await expect(canvas).toBeVisible({ timeout: 25_000 });
   await named('Play Solo').click();
-  await named('Journal').click();
-  await named('Seasonal Museum').click();
+  await openMoreMenu(game, 'Seasonal Museum');
   await named('December — Winter Wonderland').click();
   await named('Visit Winter Wonderland').click();
   await expect(game.locator('.pv-world-label')).toHaveText('Winter Wonderland');

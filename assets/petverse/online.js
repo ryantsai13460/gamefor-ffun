@@ -1,5 +1,5 @@
 import { WORLD_EXTENT } from "./biomes.js?v=20261203-5";
-import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261203-6";
+import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261207-1";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -21,7 +21,7 @@ const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assig
   "survey-landmark", "story-talk", "seasonVisit", "armoryCraft", "research-hub"]);
 const positionUpgradeIds = new Set(RARITY_SHOP_UPGRADES.map(item => item.id));
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
-const farmEventTypes = new Set(["damage", "break", "respawn"]);
+const farmEventTypes = new Set(["damage", "break", "respawn", "giant-discovery", "giant-stage"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
 
 export function normalizeRoomCode(value) {
@@ -182,7 +182,12 @@ function readGear(value) {
 }
 
 function specialTier(value) {
-  return Number.isInteger(value) && value >= 0 && value <= 2;
+  return Number.isInteger(value) && value >= 0 && value <= 3;
+}
+
+function giantFields(item) {
+  return Number.isInteger(item.giantStage) && item.giantStage >= 1 && item.giantStage <= 5
+    ? { giantCrystal: true, giantStage: item.giantStage } : {};
 }
 
 function readFarmCrystal(item) {
@@ -190,7 +195,7 @@ function readFarmCrystal(item) {
       !farmPoints(item.health) || !farmPoints(item.maxHealth) || !item.maxHealth || item.health > item.maxHealth ||
       !specialTier(item.specialTier)) return null;
   const { id, areaId, familyId, x, z, health, maxHealth, targeted, specialTier: tier, readyAt } = item;
-  return { id, areaId, familyId, x, z, health, maxHealth, specialTier: tier,
+  return { id, areaId, familyId, x, z, health, maxHealth, specialTier: tier, ...giantFields(item),
     targeted: Number.isInteger(targeted) && targeted >= 0 && targeted <= 256 ? targeted : 0,
     readyAt: Number.isSafeInteger(readyAt) && readyAt >= 0 ? readyAt : 0 };
 }
@@ -208,7 +213,7 @@ function readFarmEvent(item) {
   if (!farmPosition(item) || !Number.isSafeInteger(item.id) || item.id < 0 || !farmEventTypes.has(item.type) ||
       !farmId(item.crystalId) || !farmId(item.areaId) || !farmId(item.familyId) || !specialTier(item.specialTier)) return null;
   const { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ownerId, attackerId, petId, damage, gold } = item;
-  return { id, type, crystalId, areaId, familyId, x, z, specialTier: tier,
+  return { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ...giantFields(item),
     ...(type === 'damage' && item.ability === 'giant-pulse' ? { ability: item.ability } : {}),
     ...(farmId(ownerId) ? { ownerId } : {}), ...(farmId(petId) ? { petId } : {}),
     ...(farmId(attackerId) ? { attackerId } : {}),

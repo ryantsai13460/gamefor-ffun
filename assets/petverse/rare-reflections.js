@@ -12,6 +12,7 @@ function captureReflection(light, chrome) {
   const horizon = new THREE.Color(light.horizon).lerp(new THREE.Color('#edf4fd'), .22);
   const sun = new THREE.Color(light.sunlight).lerp(new THREE.Color('#fffaf0'), .29);
   const ground = new THREE.Color(light.ground).lerp(new THREE.Color('#2c3e56'), .36);
+  const rim = new THREE.Color('#c7deff');
   const width = chrome ? 256 : 192;
   const height = width / 2;
   const pixels = new Uint16Array(width * height * 4);
@@ -32,14 +33,16 @@ function captureReflection(light, chrome) {
       const sunDisc = crown ** (chrome ? 180 : 94) * (chrome ? 6.0 : 4.4);
       const sunHalo = crown ** 12 * 1.08;
       const bounce = (1 - skySide) * (.07 + .13 * near(sine, -.49, .051) * (1 + Math.sin(angle + .6)));
-      const fill = radius ** 3 * (.5 + .5 * Math.cos(angle + 2.07)) ** 18 * near(sine, .29, .24) * .64;
+      const fill = radius ** 3 * (.5 + .5 * Math.cos(angle + 2.07)) ** 18 * near(sine, .29, .24) * .72;
+      const satinBand = (.5 + .5 * Math.cos(angle - .72)) ** (chrome ? 22 : 10) *
+        near(sine, .48 + .16 * Math.cos(angle - 1.1), chrome ? .013 : .045) * (chrome ? 1.35 : .81);
       const upper = .021 + skySide * (.59 + .26 * Math.max(0, sine)) + haze;
       const edge = skyline + fill;
       const direct = sunDisc + sunHalo;
       const at = (y * width + x) * 4;
-      pixels[at] = half(ground.r * bounce + sky.r * upper + horizon.r * edge + sun.r * direct);
-      pixels[at + 1] = half(ground.g * bounce + sky.g * upper + horizon.g * edge + sun.g * direct);
-      pixels[at + 2] = half(ground.b * bounce + sky.b * upper + horizon.b * edge + sun.b * direct);
+      pixels[at] = half(ground.r * bounce + sky.r * upper + horizon.r * edge + sun.r * direct + rim.r * satinBand);
+      pixels[at + 1] = half(ground.g * bounce + sky.g * upper + horizon.g * edge + sun.g * direct + rim.g * satinBand);
+      pixels[at + 2] = half(ground.b * bounce + sky.b * upper + horizon.b * edge + sun.b * direct + rim.b * satinBand);
       pixels[at + 3] = half(1);
     }
   }

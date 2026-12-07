@@ -193,7 +193,7 @@ test('fusion discloses the actual three duplicates and protects equipped, favori
 });
 
 test('each rare hatch is controlled only by the enabled variant and discovery conditions', () => {
-  const tests = VARIANTS.slice(1);
+  const tests = hatchOdds(funded(), starterEgg.id).variants.slice(1);
   const total = VARIANTS.reduce((sum, variant) => sum + variant.weight, 0);
   const selectedBit = 1, newSpeciesBit = 2, newVariantBit = 4, unrelatedBit = 8;
   let firstWeight = VARIANTS[0].weight;
@@ -227,7 +227,7 @@ test('earned hatch luck changes the displayed weights and the real paid draw', (
   const base = funded();
   const baseline = hatchOdds(base, starterEgg.id);
   assert.strictEqual(baseline.pool, starterEgg.pool);
-  assert.strictEqual(baseline.variants, VARIANTS);
+  assert.deepEqual(baseline.variants, VARIANTS.filter(variant => variant.weight));
   const speciesLuck = payFor(base, 'eggLuck');
   const both = payFor(speciesLuck, 'variantLuck');
   const improved = hatchOdds(both, starterEgg.id);
@@ -239,7 +239,7 @@ test('earned hatch luck changes the displayed weights and the real paid draw', (
   };
   assert.equal(improved.pool[0].weight, baseline.pool[0].weight);
   assert.equal(improved.pool.at(-1).weight, 46);
-  assert.equal(improved.variants.find(item => item.id === 'titanium').weight, 42);
+  assert.equal(improved.variants.find(item => item.id === 'titanium').weight, 6_000);
   assert.equal(draw(base).variant, 'normal');
   assert.notEqual(draw(both).variant, 'normal');
 });

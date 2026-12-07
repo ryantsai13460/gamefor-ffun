@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dockButton, openMoreMenu } from './petverse-menu.js';
 import { EXPEDITION_BIOMES, expeditionEggAt } from '../../assets/petverse/biomes.js';
 import { applyAction, collectionMetrics, createProgress, EGGS, hatchOdds, PETS, VARIANTS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
@@ -7,7 +8,6 @@ const route = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const surface = frame => frame.locator('.pv-world canvas');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const menu = (frame, name) => button(frame.getByRole('navigation', { name: 'Petverse menus' }), name);
 const eggCard = (frame, egg) => frame.locator(`[data-egg-id="${egg.id}"]`);
 const collectionCards = frame => frame.locator('.pv-collection-card');
 const coast = EXPEDITION_BIOMES.find(biome => biome.id === 'glasswater');
@@ -64,13 +64,12 @@ function speciesRoll(progress, egg, speciesId) {
 }
 
 async function openCollection(frame) {
-  await menu(frame, 'Pets').click();
-  await button(frame, 'Collection').click();
+  await dockButton(frame, 'Collection').click();
   await expect(frame.getByRole('heading', { name: 'Pet journal', exact: true })).toBeVisible();
 }
 
 async function openBestiaryEggs(frame, habitat = 'sunstep') {
-  await menu(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   await button(frame, 'Bestiary eggs').click();
   await frame.getByLabel('Egg habitat', { exact: true }).selectOption(habitat);
 }
@@ -225,7 +224,7 @@ test('a coastal bestiary hatch uses its unlocked physical station and gold cost'
   await expect(eggCard(frame, egg)).toContainText('Hatch at the egg station in Glasswater Coast.');
   await expect(button(eggCard(frame, egg), 'Hatch ' + egg.name)).toHaveCount(0);
 
-  await menu(frame, 'Explore').click();
+  await openMoreMenu(frame, 'Explore');
   await button(frame, 'Travel to ' + coast.label).click();
   await expect.poll(async () => (await readPosition(frame)).x).toBeCloseTo(coast.arrival.x, 1);
   await button(frame, 'Reset camera').click();

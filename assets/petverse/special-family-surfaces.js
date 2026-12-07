@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { dressMetalCoat, metalFinish } from './metallic-finish.js?v=20261203-3';
+import { dressMetalCoat, metalFinish } from './metallic-finish.js?v=20261207-1';
 
 const tau = 2 * Math.PI;
 const families = {
@@ -105,7 +105,8 @@ function sampledMap(kit, pattern, channel) {
 
 function coat(kit, color, pattern, materialVariant, topology) {
   const chrome = ['chrome', 'shiny-chrome'].includes(materialVariant);
-  const alloy = pattern === 'alloy' || ['metallic', 'gold', 'titanium', 'giant-titanium'].includes(materialVariant);
+  const finish = metalFinish(materialVariant);
+  const alloy = pattern === 'alloy' || ['metallic', 'gold', 'titanium', 'chromatic'].includes(finish);
   const gem = materialVariant === 'diamond';
   const glass = materialVariant === 'obsidian';
   const prism = pattern === 'prism' || gem;
@@ -113,7 +114,7 @@ function coat(kit, color, pattern, materialVariant, topology) {
   const key = `family-coat:${color.getHexString()}:${pattern}:${materialVariant}:${topology}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
   const mirror = kit.steel('#f2f7ff', true, chrome || gem);
-  const starlight = nebulous && !['gold', 'diamond', 'obsidian', 'titanium'].includes(metalFinish(materialVariant));
+  const starlight = nebulous && !['gold', 'diamond', 'obsidian', 'titanium', 'chromatic'].includes(finish);
   const material = new THREE.MeshPhysicalMaterial({
     color, roughness: chrome ? .061 : glass ? .22 : alloy ? .32 : prism ? .26 : pattern === 'peppermint' ? .30 : .56,
     metalness: chrome ? .99 : glass ? .27 : alloy ? .72 : prism ? .38 : .05,
@@ -157,7 +158,7 @@ export function specialPalette(spec, variant, kit, base) {
   const plain = variant === 'normal' || variant === 'giant';
   const natural = new THREE.Color(theme ? defaultColor : spec.color || defaultColor);
   const color = (plain ? natural : base.hue.clone()).lerp(new THREE.Color(defaultColor), plain ? .31 : .04);
-  const accent = new THREE.Color(theme ? defaultAccent : spec.accent || defaultAccent);
+  const accent = materialAccent(base, variant, theme ? defaultAccent : spec.accent || defaultAccent);
   const alloyColor = variant === 'gold' ? '#ffd284' : variant === 'chrome' || variant === 'shiny-chrome' ? '#dbeeff' :
     family === 'mechanical' ? '#b9c0c8' : '#bddcea';
   const copper = kit.steel(alloyColor, true, variant === 'chrome' || variant === 'shiny-chrome');
@@ -173,4 +174,9 @@ export function specialPalette(spec, variant, kit, base) {
     shade: kit.paint(color.clone().multiplyScalar(.60), .05, .08, 'soft'),
     accent, hue: color
   };
+}
+
+function materialAccent(base, variant, natural) {
+  if ((variant === 'shiny' || variant === 'shiny-giant') && base.accent) return new THREE.Color(base.accent);
+  return new THREE.Color(natural);
 }

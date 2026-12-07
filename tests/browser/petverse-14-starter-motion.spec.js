@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
 const route = '/#play/petverse-online?start=1&view=embedded';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const menu = (game, name) => button(game.getByRole('navigation', { name: 'Petverse menus' }), name);
 const canvas = game => game.locator('.pv-world canvas');
 const starters = [
   { label: 'ground starters', ids: ['twigpup', 'mosswhisker', 'sundrop'] },
@@ -141,7 +141,7 @@ for (const { label, ids } of starters) {
     const following = await state(game);
     expect(Object.keys(following.events)).toHaveLength(0);
     expect(ids.every(id => following.frames[id].every(frame => !frame.strike))).toBe(true);
-    await menu(game, 'Farming').press('Enter');
+    await openMoreMenu(game, 'Farming', true);
     await game.getByLabel('Change farming area').selectOption('sunstep');
     await button(game, 'Assign selected area').press('Enter');
     await button(game, 'Close menu').press('Enter');
@@ -154,7 +154,7 @@ for (const { label, ids } of starters) {
       });
     }, { timeout: 38_000 }).toBe(true);
 
-    await menu(game, 'Settings').press('Enter');
+    await openMoreMenu(game, 'Settings', true);
     await button(game, 'Accessibility').press('Enter');
     await game.getByRole('checkbox', { name: 'Reduced motion', exact: true }).check();
     await phase(game, 'reduced');

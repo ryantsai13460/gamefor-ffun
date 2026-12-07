@@ -1,5 +1,5 @@
 import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
-import { discoveryIndex } from './variant-research.js?v=20261203-5';
+import { discoveryIndex } from './variant-research.js?v=20261207-1';
 
 export const RESEARCH_HUB_ACTIONS = Object.freeze(['research-hub']);
 export const RESEARCH_HUB_STEPS = Object.freeze(['talk', 'accept', 'claim', 'buy']);
@@ -130,7 +130,7 @@ const offers = {
 
 const dialogue = {
   'giant-pet-researcher': ['Look at the width of this footprint. Our notes track the Giant form that left it.', 'Bring a verified journal record and I can calibrate a stronger resonance for your Giants.'],
-  'metallic-specialist': ['Our original Metallic form has its own glow. The Chromatic tiers reflect the lamp differently.', 'Register different forms from the Chromatic Index and I’ll open the specialist reserve.'],
+  'metallic-specialist': ['The five Metallic finishes reflect the lamp differently. Chromatic companions carry a spectrum of their own.', 'Register different specimens in your Metallic or Chromatic Index and I’ll open the specialist reserve.'],
   'traveling-merchant': ['I bring two offers each day. Today’s prices and forms are written below.', 'The stock sheet changes at midnight UTC.'],
   'daily-quest-master': ['Pick a task, do the work, then come back for your payment and the patrol requisition.', 'The log resets at midnight UTC. Only progress after acceptance counts.'],
   'pet-fusion-scientist': ['Fusion tells me how the same species carries a stronger form.', 'Finish my resonance study to earn one Crystal after each future fusion and access the reserve enclosure.'],
@@ -209,7 +209,8 @@ function entryLock(progress, hub, entry, level, day) {
 function metric(progress, { metrics, speciesById }, id) {
   if (speciesById && (id === 'giantForms' || id === 'metalForms')) {
     const index = discoveryIndex(progress, speciesById);
-    return id === 'giantForms' ? index.giants.size : [...index.materials.values()].reduce((total, entries) => total + entries.size, 0);
+    return id === 'giantForms' ? index.giants.size :
+      [...index.materials.values()].reduce((total, entries) => total + entries.size, index.chromatics.size);
   }
   return safeNumber(metrics?.[id] ?? progress.stats?.[id]);
 }

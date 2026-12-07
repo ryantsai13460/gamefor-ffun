@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dockButton } from './petverse-menu.js';
 import { createProgress, petCombatStats } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -25,7 +26,7 @@ async function play(page, reducedMotion) {
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   await expect(game.locator('.pv-world canvas')).toBeVisible({ timeout: 23_000 });
   await open(game, 'Play Solo').click();
-  await open(game.getByRole('navigation', { name: 'Petverse menus' }), 'Pets').click();
+  await dockButton(game, 'Pets').click();
   return { game, progress };
 }
 
@@ -64,7 +65,7 @@ test('the owned companion uses real 3D camera controls and keeps the inventory a
 test('the mobile collection replays the strike, reveals only discovered appearances and remembers its filter', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   const { game } = await play(page, false);
-  await open(game, 'Collection').click();
+  await dockButton(game, 'Collection').click();
   const search = game.getByRole('searchbox', { name: 'Search pets' });
   await search.fill('Embercoil');
   await expect(open(game, 'Inspect Embercoil')).toHaveCount(0);

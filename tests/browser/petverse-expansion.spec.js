@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { dockButton, openMoreMenu } from './petverse-menu.js';
 import { ACHIEVEMENTS, EGGS, REBIRTH_ALTAR, VARIANTS, createProgress, rebirthPlan } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -108,7 +109,7 @@ test('Titanium can continue and then stop paid auto-hatching according to the sa
   await control(frame, 'Edit stop rules').press('Enter');
   await frame.getByRole('checkbox', { name: /Stop When Titanium/i }).check();
   await control(frame, 'Resume auto hatch').press('Enter');
-  await control(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   await expect(status).toContainText('Stopped · Titanium hatched', { timeout: 10_000 });
   const saved = await canvas(frame).evaluate((_, key) => JSON.parse(localStorage.getItem(key)), soloKey);
   expect(saved.settings.stopVariants.titanium).toBe(true);
@@ -146,7 +147,7 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
   });
 
   const frame = await openMeadow(page);
-  await control(frame, 'Journal').click();
+  await dockButton(frame, 'Quests').click();
   await control(frame, 'Rebirth Cave').click();
   await expect(control(frame, 'Begin rebirth')).toBeDisabled();
   await control(frame, 'Close menu').press('Enter');
@@ -182,7 +183,7 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
   await walk('KeyW', ({ z }) => z, REBIRTH_ALTAR.z + 6);
   await centerOnTrail();
   await walk('KeyW', ({ x, z }) => Math.hypot(x - REBIRTH_ALTAR.x, z - REBIRTH_ALTAR.z), REBIRTH_ALTAR.radius - 0.5);
-  await control(frame, 'Journal').click();
+  await dockButton(frame, 'Quests').click();
   await control(frame, 'Rebirth Cave').click();
   await expect(control(frame, 'Begin rebirth')).toBeEnabled();
   await control(frame, 'Begin rebirth').click();
@@ -191,11 +192,10 @@ test('walking to the Rebirth Cave unlocks the paid second-generation egg and ach
   await expect(ascension).toHaveText(String(rewards.ascension));
   await expect(wallet(frame)).toHaveText(String(egg.cost));
 
-  await control(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   await control(frame, 'Hatch ' + egg.name).click();
   await expect(wallet(frame)).toHaveText('0');
-  await control(frame, 'Journal').click();
-  await control(frame, 'Milestones').click();
+  await openMoreMenu(frame, 'Achievements');
   await control(frame, 'Claim ' + achievement.name).click();
   await expect(ascension).toHaveText(String(rewards.ascension + achievement.reward));
 

@@ -4,8 +4,8 @@ import { TRAVEL_BIOMES } from '../assets/petverse/biomes.js';
 import { CRYSTAL_SITES } from '../assets/petverse/farming.js';
 import { applyAction, awardCrystalBreak, bestiaryCollections, collectionMetrics, createProgress, EGGS, hatchOdds,
   magnetStats, petCombatStats, PETS, progression, restoreProgress, SPAWN, UPGRADES } from '../assets/petverse/model.js';
-import { petForm } from '../assets/petverse/pet-forms.js';
-import { formatHatchChance, hatchGroupChance, hatchVariantTable, hatchVariantWeights, RARITY_SHOP_UPGRADES,
+import { HATCH_TICKETS, METALLIC_HATCH_TIERS, petForm } from '../assets/petverse/pet-forms.js';
+import { formatHatchChance, giantCrystalChance, hatchGroupChance, hatchVariantTable, hatchVariantWeights, RARITY_SHOP_UPGRADES,
   rarityUpgradePreview } from '../assets/petverse/rarity-shop.js';
 import { RARITY_SHOP_SITE } from '../assets/petverse/research-sites.js';
 import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
@@ -25,47 +25,53 @@ function explorer() {
   return progress;
 }
 
-test('Metallic and Chromatic forms together are exactly one in two million ordinary base rolls', () => {
+test('the five base Metallic tiers share an exact one in two million with Chromatic separate', () => {
   const all = hatchVariantTable(base);
   const byId = forms(all);
   const metallic = hatchGroupChance(all, 'metallic');
-  assert.equal(metallic.total, 2_000_000_000);
+  const chromatic = hatchGroupChance(all, 'chromatic');
+  assert.equal(metallic.total, HATCH_TICKETS);
   assert.equal(metallic.weight * 2_000_000, metallic.total);
   assert.equal(formatHatchChance(metallic.weight, metallic.total), '1 in 2,000,000');
-  assert.deepEqual(all.filter(row => row.groups.includes('metallic')).map(form => form.id).sort(),
-    ['chrome', 'diamond', 'giant-titanium', 'gold', 'metallic', 'obsidian', 'shiny-chrome', 'titanium']);
-  const ordered = ['metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium'].map(id => byId[id].weight);
-  assert.ok(ordered.every((weight, index) => index === 0 || ordered[index - 1] > weight));
+  assert.deepEqual(all.filter(row => row.groups.includes('metallic')).map(form => form.id), Object.keys(METALLIC_HATCH_TIERS));
+  for (const [id, percentage] of Object.entries({ chrome: 70, gold: 20, diamond: 7, obsidian: 2.5, titanium: .5 })) {
+    assert.equal(byId[id].weight * 100, metallic.weight * percentage);
+  }
+  assert.deepEqual(byId.chromatic.groups, ['chromatic']);
+  assert.equal(chromatic.weight * 50_000_000, chromatic.total);
   assert.equal(byId.shiny.weight / metallic.total, .062);
-  assert.equal(byId['shiny-giant'].weight / (byId.giant.weight + byId['shiny-giant'].weight), .03);
-  assert.deepEqual(byId['shiny-giant'].groups, ['shiny', 'giant']);
+  assert.equal(hatchGroupChance(all, 'giant').weight, 0);
   assert.ok(all.every(form => Number.isSafeInteger(form.weight) && form.weight > 0));
   const onlyGiant = hatchVariantWeights({ shinyLuck: 4, metallicLuck: 4, giantLuck: 4 }, { giantExclusive: true });
   assert.deepEqual(onlyGiant.map(form => form.id), ['giant']);
   assert.equal(hatchGroupChance(onlyGiant, 'giant').probability, 1);
 });
 
-test('each rank boosts its own traits, hybrids combine applicable bonuses once and maximum odds stay rare', () => {
+test('upgrades preserve exact metallic proportions and only boost relevant live pools', () => {
   const pure = forms(base);
   const shiny = forms(hatchVariantWeights({ shinyLuck: maximum }));
   const metal = forms(hatchVariantWeights({ metallicLuck: maximum }));
-  const giant = forms(hatchVariantWeights({ giantLuck: maximum }));
-  const combined = hatchVariantWeights({ shinyLuck: maximum, metallicLuck: maximum, giantLuck: maximum });
-  const together = forms(combined);
-  assert.equal(shiny.giant.weight, pure.giant.weight);
+  assert.equal(shiny.shiny.weight, pure.shiny.weight * 1.6);
+  assert.equal(shiny.chrome.weight, pure.chrome.weight);
   assert.equal(metal.shiny.weight, pure.shiny.weight);
-  assert.equal(giant.chrome.weight, pure.chrome.weight);
-  assert.equal(shiny['shiny-chrome'].weight, Math.round(pure['shiny-chrome'].weight * 1.6));
-  assert.equal(metal['giant-titanium'].weight, Math.round(pure['giant-titanium'].weight * 2.2));
-  assert.equal(giant['giant-titanium'].weight, Math.round(pure['giant-titanium'].weight * 1.8));
-  assert.equal(together['giant-titanium'].weight, Math.round(pure['giant-titanium'].weight * 2.2 * 1.8));
-  assert.equal(together['shiny-giant'].weight, Math.round(pure['shiny-giant'].weight * 1.6 * 1.8));
-  assert.equal(combined.reduce((sum, form) => sum + form.weight, 0), 2_000_000_000);
-  const max = hatchVariantWeights({ shinyLuck: maximum, metallicLuck: maximum, giantLuck: maximum, variantLuck: 3, seasonalInsight: 3 },
-    { seasonal: true });
-  assert.ok(hatchGroupChance(max, 'metallic').probability < 1 / 380_000);
-  assert.ok(hatchGroupChance(max, 'giant').probability < .002);
-  assert.ok(forms(max).normal.weight > 0);
+  assert.equal(metal.chromatic.weight, pure.chromatic.weight);
+  assert.equal(metal.titanium.weight, pure.titanium.weight * 2.2);
+  assert.strictEqual(hatchVariantWeights({ giantLuck: maximum }), base);
+  assert.equal(giantCrystalChance({}).probability, 1 / 5_000_000);
+  assert.equal(giantCrystalChance({ giantLuck: maximum }).probability, 9 / 25_000_000);
+  for (let variantLuck = 0; variantLuck <= 3; variantLuck++) {
+    for (let seasonalInsight = 0; seasonalInsight <= 3; seasonalInsight++) {
+      const max = hatchVariantWeights({ shinyLuck: maximum, metallicLuck: maximum, variantLuck, seasonalInsight }, { seasonal: true });
+      assert.equal(max.reduce((sum, form) => sum + form.weight, 0), HATCH_TICKETS);
+      const total = hatchGroupChance(max, 'metallic').weight;
+      const weights = forms(max);
+      for (const [id, percentage] of Object.entries(METALLIC_HATCH_TIERS)) {
+        assert.ok(Number.isSafeInteger(weights[id].weight));
+        assert.equal(weights[id].weight * 100, total * percentage);
+      }
+      assert.ok(weights.normal.weight > 0);
+    }
+  }
 });
 
 test('normal, manual and automatic exact-ticket rolls can actually land each rare form', () => {
@@ -76,7 +82,7 @@ test('normal, manual and automatic exact-ticket rolls can actually land each rar
     for (const mode of ['manual', 'auto']) {
       const hatched = applyAction(progress, { type: 'hatch', eggId: ordinary, mode }, {
         now: at, random: () => 0, randomTicket(total) {
-          assert.equal(total, 2_000_000_000);
+          assert.equal(total, HATCH_TICKETS);
           return lower + form.weight - 1;
         }
       });
@@ -85,7 +91,7 @@ test('normal, manual and automatic exact-ticket rolls can actually land each rar
     }
     lower += form.weight;
   }
-  assert.equal(lower, 2_000_000_000);
+  assert.equal(lower, HATCH_TICKETS);
   assert.strictEqual(hatchOdds(progress, ordinary).pool, EGGS.find(egg => egg.id === ordinary).pool);
 });
 

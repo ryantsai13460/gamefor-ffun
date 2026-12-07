@@ -1,5 +1,5 @@
-import { formatHatchChance, hatchGroupChance, HATCH_VARIANT_GROUPS, RARITY_SHOP_UPGRADES,
-  rarityUpgradePreview } from './rarity-shop.js?v=20261203-6';
+import { formatHatchChance, giantCrystalChance, hatchGroupChance, HATCH_VARIANT_GROUPS, RARITY_SHOP_UPGRADES,
+  rarityUpgradePreview } from './rarity-shop.js?v=20261207-1';
 
 export function variantChanceLabel(records, group) {
   const { weight, total } = hatchGroupChance(records, group);
@@ -14,9 +14,13 @@ export function renderRarityShop(ui, { site, progress, position, level, onMark, 
     row(button('Egg nursery', onHatch), ...(!inRange ? [button('Mark Opal’s shop', onMark, { primary: true })] : [])));
 
   const chances = el('dl', 'pv-workshop-stats pv-rare-odds');
-  for (const { id, label } of HATCH_VARIANT_GROUPS) metric(chances, label, variantChanceLabel(odds, id));
+  for (const { id, label } of HATCH_VARIANT_GROUPS) {
+    if (id !== 'giant') metric(chances, label, variantChanceLabel(odds, id));
+  }
+  const giant = giantCrystalChance(progress.upgrades);
+  metric(chances, 'Giant Crystal · per eligible mined respawn', formatHatchChance(giant.weight, giant.total));
   area.append(el('h3', '', 'Your current hatch odds'), chances,
-    el('p', 'pv-summary', 'Per egg with a random form. A combined form counts in each of its groups.'));
+    el('p', 'pv-summary', 'Egg odds apply to eggs with a random form. Giant Crystal odds apply to eligible respawns in Level 3+ fields.'));
 
   const cards = el('div', 'pv-cards');
   for (const upgrade of RARITY_SHOP_UPGRADES) {

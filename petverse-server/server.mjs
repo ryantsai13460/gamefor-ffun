@@ -96,6 +96,7 @@ function cleanAction(action) {
       return { type };
     case 'expedition-travel':
       return validId(action.areaId) ? { type, areaId: action.areaId } : null;
+    case 'claim-mined-giant':
     case 'survey-landmark':
       return validId(action.id) ? { type, id: action.id } : null;
     case 'research-hub': {

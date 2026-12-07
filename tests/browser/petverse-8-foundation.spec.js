@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -69,7 +70,7 @@ const readSave = frame => surface(frame).evaluate((_, key) => JSON.parse(localSt
 const angularDifference = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 async function controlsTab(frame) {
-  await menu(frame, 'Settings').press('Enter');
+  await openMoreMenu(frame, 'Settings', true);
   await button(frame, 'Controls').press('Enter');
 }
 
@@ -194,8 +195,9 @@ test('custom camera controls persist and real fullscreen keeps the canvas when a
   await expect.poll(() => pointerLocked(frame)).toBe(false);
   await page.keyboard.press('c');
   await expect.poll(() => pointerLocked(frame)).toBe(true);
-  await menu(frame, 'Hatch').focus();
+  await menu(frame, 'More').focus();
   await page.keyboard.press('Enter');
+  await openMoreMenu(frame, 'Hatch', true);
   await expect(frame.getByRole('heading', { name: 'Egg nursery', exact: true })).toBeVisible();
   await expect.poll(() => pointerLocked(frame)).toBe(false);
   await expect.poll(() => fullscreen(frame)).toBe('petverse');
@@ -351,7 +353,7 @@ test('equipped pets have real rendered portraits and can be unequipped without l
   start.xp = 120;
   start.wallet.sunbeams = 200;
   const frame = await launchPetverse(page, start);
-  await menu(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   await button(frame, 'Hatch Sunmeadow Egg').click();
   await expect.poll(async () => (await readSave(frame)).inventory.length).toBe(2);
   await menu(frame, 'Upgrades').click();
@@ -400,17 +402,18 @@ test.describe('touch controls', () => {
   test('a real held touch moves the player within the mobile viewport', async ({ page }) => {
     test.setTimeout(65_000);
     const frame = await launchPetverse(page, createProgress(), true);
-    const forward = button(frame, 'Move forward');
-    await expect(forward).toBeVisible();
-    await forward.scrollIntoViewIfNeeded();
+    const stick = frame.locator('.pv-touch-stick');
+    await expect(stick).toBeVisible();
+    await stick.scrollIntoViewIfNeeded();
     const start = await position(frame);
-    const bounds = await forward.boundingBox();
+    const bounds = await stick.boundingBox();
     const session = await page.context().newCDPSession(page);
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
-      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * .22 }
     ] });
     try {
-      await expect(forward).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => stick.evaluate(element => parseFloat(element.style.getPropertyValue('--pv-stick-y'))))
+        .toBeLessThan(-10);
       await expect.poll(async () => {
         const current = await position(frame);
         return Math.hypot(current.x - start.x, current.z - start.z);
@@ -419,7 +422,7 @@ test.describe('touch controls', () => {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await session.detach();
     }
-    await expect(forward).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => stick.evaluate(element => element.style.getPropertyValue('--pv-stick-y'))).toBe('');
     await expect.poll(() => pointerLocked(frame)).toBe(false);
     expect(await surface(frame).evaluate(canvas => canvas.ownerDocument.documentElement.scrollWidth > innerWidth)).toBe(false);
   });

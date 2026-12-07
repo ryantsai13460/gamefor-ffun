@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateRemasterRig, createRemasterRig, eye, joint, loft } from './remaster-rig.js?v=20261203-5';
+import { animateRemasterRig, createRemasterRig, eye, joint, loft } from './remaster-rig.js?v=20261207-1';
 
 const sides = [-1, 1];
 const tau = Math.PI * 2;
@@ -606,7 +606,7 @@ export const waterModels = Object.freeze({
 
 export function animateRemasterWater(rig, time, phase, options = {}) {
   animateRemasterRig(rig, time, phase, options);
-  const activity = clamp(options.activity || 0, 0, 1);
+  const activity = rig.bodyMotion.activity;
   const reduced = options.reducedMotion;
   const speed = rig.heavy ? .72 : 1;
   const strike = !reduced && Number.isFinite(options.strikeAge) && options.strikeAge >= 0 && options.strikeAge < .5
@@ -615,9 +615,13 @@ export function animateRemasterWater(rig, time, phase, options = {}) {
   const greeting = reduced ? 0 : (options.greeting || 0) * .11;
   const hasDistance = Number.isFinite(options.travel);
   const travel = hasDistance ? options.travel * (7.8 / Math.max(.65, options.scale || 1)) : time * 6.3 * speed;
+  const cadence = speed * (2.1 + activity * 2.9);
+  const elapsed = Number.isFinite(options.dt) ? Math.max(0, options.dt) : undefined;
+  const waterClock = rig.waterClock = elapsed !== undefined && rig.waterClock !== undefined ?
+    rig.waterClock + cadence * elapsed : time * cadence;
   for (const movement of rig.waterMotion) {
     const { node, axis, amplitude, tempo = 1, attack = 0, rest = 0, phase: phaseOffset = 0, size, offset, gait } = movement;
-    const cycle = gait ? travel : time * speed * (2.1 + activity * 2.9) * tempo;
+    const cycle = gait ? travel : waterClock * tempo;
     const strength = gait ? activity : (.38 + activity * .62);
     const value = reduced ? 0 : Math.sin(cycle + phase + phaseOffset) * amplitude * strength +
       strike * attack + celebration * Math.sign(amplitude) + greeting * Math.sign(amplitude);

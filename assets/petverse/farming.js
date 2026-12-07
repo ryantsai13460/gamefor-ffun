@@ -2,12 +2,14 @@ import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWO
   WORLD_EXTENT } from './biomes.js?v=20261203-5';
 import { PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
 import { WINTER_BIOME, WINTER_CRYSTAL_OFFSETS, WINTER_OBSTACLES } from './winter-biome.js?v=20261202-7';
-import { petForm } from './pet-forms.js?v=20261203-5';
+import { petForm } from './pet-forms.js?v=20261207-1';
 import { gearForPet } from './armory.js';
 import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?v=20261203-5';
 import { BLACKSMITH_OBSTACLES, ETERNAL_CRYSTAL_BIOME, ETERNAL_CRYSTAL_OBSTACLES, ETERNAL_CRYSTAL_SITES } from './realm16.js';
 import { crystalResearchLuck, crystalRespawnMultiplier, crystalRewardMultiplier,
   crystalStrikeMultiplier } from './crystal-research.js';
+import { pickGiantCrystalSpecies } from './giant-pets.js?v=20261207-1';
+import { giantCrystalChance } from './rarity-shop.js?v=20261207-1';
 
 const field = (id, label, x, z, radius, level, rebirths) => Object.freeze({ id, label, x, z, radius, level, rebirths });
 
@@ -25,7 +27,8 @@ export const FARM_PRIORITIES = Object.freeze([
   priority('value', 'Highest Value Crystal'),
   priority('low-health', 'Lowest Health Crystal'),
   priority('strongest', 'Strongest Crystal'),
-  priority('special', 'Special Crystal Priority')
+  priority('special', 'Special Crystal Priority'),
+  priority('giant', 'Giant Crystals First')
 ]);
 
 const maximumCrystalValue = 1_000_000;
@@ -107,6 +110,9 @@ const winterFamilies = [
   family('peppermint-shard', 'Peppermint Shard', '#c56985', '#ffcadb', 230, 38, 2, 8100, .80, 3, 'Small', 'needle'),
   family('winter-prism', 'Winter Prism', '#689fbb', '#cbfaff', 560, 91, 4, 10400, 1.10, 4, 'Medium', 'pinnacle')
 ];
+const giantDiscoveryFamily = family('giant-discovery-crystal', 'Giant Crystal', '#56439c', '#fff1b0', 880, 115,
+  9, 14_500, 1.68, 6, 'Giant', 'giant-discovery', 'giant-relic');
+const GIANT_DISCOVERY_TIER = 3;
 
 export const CRYSTAL_FAMILIES = Object.freeze([
   family('sun-glass', 'Sunglass', '#edac71', '#fff1b5', 100, 15, 1, 5_800, .58, 2, 'Tiny'),
@@ -126,7 +132,7 @@ export const CRYSTAL_FAMILIES = Object.freeze([
   family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 1550, 255, 6, 12_500, 1.25, 4, 'Large', 'needle'),
   family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 1200, 198, 5, 11_200, 1.02, 3, 'Medium', 'pinnacle'),
   family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 2600, 440, 8, 13_600, 1.30, 5, 'Large', 'pinnacle'),
-  ...Object.values(realmFamilies).flat(), ...winterFamilies, ...advancedFamilies
+  ...Object.values(realmFamilies).flat(), ...winterFamilies, ...advancedFamilies, giantDiscoveryFamily
 ]);
 
 const overworldFamilies = [
@@ -238,6 +244,19 @@ const rounded = value => Math.round(value * 100) / 100;
 
 export function crystalAtId(id) {
   return siteById.get(id);
+}
+
+export function isGiantCrystalSite(site) {
+  const reference = siteById.get(site?.id);
+  if (!reference || site.areaId !== reference.areaId || site.x !== reference.x || site.z !== reference.z ||
+      areaById.get(site.areaId).level < 3) return false;
+  const clearance = giantDiscoveryFamily.radius + .56;
+  return bounded(site) &&
+    Array.from({ length: 8 }, (_, index) => index * Math.PI / 4).every(angle =>
+      bounded({ x: site.x + Math.cos(angle) * clearance, z: site.z + Math.sin(angle) * clearance })) &&
+    FARM_OBSTACLES.every(obstacle => gap(site, obstacle) > obstacle.radius + clearance) &&
+    CRYSTAL_SITES.every(neighbor => neighbor === reference ||
+      gap(site, neighbor) >= giantDiscoveryFamily.radius + familyById.get(neighbor.familyId).radius + .24);
 }
 
 export function farmingAreaAt(position) {
@@ -455,19 +474,25 @@ function nextCrystal(crystal, roll) {
   return { spec: original, specialTier: 0 };
 }
 
-function readyCrystal(crystal, { spec, specialTier }) {
+function readyCrystal(crystal, { spec, specialTier, giantDiscovery = null }) {
   // Rare rolls are measured against the original base, so an Exotic roll
   // cannot multiply the late-field balance twice.
-  const health = spec.material === 'colossal' ? spec.maxHealth : specialTier === 2 ? Math.max(spec.maxHealth * 1.35, spec.baseHealth * 5) :
+  const original = familyById.get(crystal.site.familyId);
+  const health = giantDiscovery ? Math.max(spec.maxHealth, original.maxHealth * 2.7) :
+    spec.material === 'colossal' ? spec.maxHealth : specialTier === 2 ? Math.max(spec.maxHealth * 1.35, spec.baseHealth * 5) :
     spec.maxHealth * (specialTier === 1 ? 1.65 : 1);
-  const gold = spec.material === 'colossal' ? spec.gold : specialTier === 2 ? Math.max(spec.gold * 1.8, spec.baseGold * 8) :
+  const gold = giantDiscovery ? Math.max(spec.gold, original.gold * 2.35) :
+    spec.material === 'colossal' ? spec.gold : specialTier === 2 ? Math.max(spec.gold * 1.8, spec.baseGold * 8) :
     spec.gold * (specialTier === 1 ? 2.35 : 1);
   crystal.spec = spec;
   crystal.specialTier = specialTier;
   crystal.health = crystal.maxHealth = crystalValue(health);
   crystal.gold = crystalValue(gold);
-  crystal.crystals = spec.crystals + (spec.material === 'colossal' ? 0 : [0, 1, 3][specialTier]);
-  crystal.slots = spec.slots + Number(specialTier > 0 && spec.material !== 'colossal');
+  crystal.crystals = giantDiscovery ? Math.max(spec.crystals, original.crystals * 2) :
+    spec.crystals + (spec.material === 'colossal' ? 0 : [0, 1, 3][specialTier]);
+  crystal.slots = spec.slots + Number(specialTier > 0 && spec.material !== 'colossal' && !giantDiscovery);
+  crystal.giantDiscovery = giantDiscovery;
+  crystal.giantStage = giantDiscovery ? 1 : null;
   crystal.readyAt = 0;
   crystal.next = null;
 }
@@ -540,10 +565,15 @@ function targetMetric(policy, pet, crystal, occupants) {
   return travelSeconds(pet, crystal) + occupants.length * 1.45 + Math.log1p(clearSeconds) * .85;
 }
 
-export function createFarmingWorld({ stats = defaultStats, random = Math.random, obstacles = FARM_OBSTACLES } = {}) {
+export function createFarmingWorld({
+  stats = defaultStats, random = Math.random, obstacles = FARM_OBSTACLES,
+  giantRandom = Math.random, giantSpeciesRandom = Math.random, giantId = () => globalThis.crypto.randomUUID(),
+  giantProbability = upgrades => giantCrystalChance(upgrades).probability
+} = {}) {
   const crystals = new Map(CRYSTAL_SITES.map(site => [site.id, newCrystal(site)]));
   const crystalsByArea = new Map(FARM_AREAS.map(area => [area.id, CRYSTAL_SITES.filter(site => site.areaId === area.id)
     .map(site => crystals.get(site.id))]));
+  const giantSites = new Set(CRYSTAL_SITES.filter(isGiantCrystalSite));
   const pets = new Map();
   const attackReadyAt = new Map();
   const nav = navigator(obstacles);
@@ -708,7 +738,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       if (!settings.enabled) continue;
       const prior = pet.crystal;
       const overbooked = prior && pet.state !== 'attack' && covered(prior, pet, occupied.get(prior.site.id));
-      const hunt = settings.preferSpecial || settings.policy === 'special';
+      const giantFirst = settings.policy === 'giant';
+      const hunt = settings.preferSpecial || settings.policy === 'special' || giantFirst;
       if (prior && !overbooked && !hunt) continue;
       const options = [];
       for (const crystal of crystalsByArea.get(area.id)) {
@@ -718,10 +749,11 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         if (group.length >= crystal.slots) continue;
         const overkill = Number(covered(crystal, pet, group));
         if (overbooked && overkill) continue;
-        options.push({ crystal, group, overkill, specialTier: settings.preferSpecial ? crystal.specialTier : 0,
+        options.push({ crystal, group, overkill, giantPriority: Number(giantFirst && Boolean(crystal.giantDiscovery)),
+          specialTier: settings.preferSpecial ? crystal.specialTier : 0,
           score: targetMetric(settings.policy, pet, crystal, group) });
       }
-      options.sort((left, right) => left.overkill - right.overkill || right.specialTier - left.specialTier ||
+      options.sort((left, right) => right.giantPriority - left.giantPriority || left.overkill - right.overkill || right.specialTier - left.specialTier ||
         left.score - right.score || left.crystal.site.id.localeCompare(right.crystal.site.id));
       for (const { crystal, group } of options) {
         if (!assignTarget(pet, crystal, group, now)) continue;
@@ -736,7 +768,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
   function damageCrystal(pet, crystal, now, scheduledAt, owners, award, events) {
     const strike = strikeDamage(pet, crystal);
     const pulse = pulseFraction(pet) && (pet.pulseCharge || 0) + 1 === GIANT_PULSE_INTERVAL ? pulseDamage(pet, strike) : 0;
-    const damage = Math.min(crystal.health, strike + pulse);
+    const damageLimit = crystal.giantDiscovery ? Math.floor(crystal.maxHealth / 4) : crystal.health;
+    const damage = Math.min(crystal.health, strike + pulse, damageLimit);
     const interval = attackInterval(pet);
     attackReadyAt.set(pet.runtimeId, Math.max(scheduledAt, now - Math.min(MAX_TICK_SECONDS * 1000, interval * .4)) + interval);
     const contribution = crystal.contributions.get(pet.ownerId) || { total: 0, pets: new Map() };
@@ -746,7 +779,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     let rewardedGold = 0;
     if (damage === crystal.health) {
       const totals = Array.from(crystal.contributions, ([id, other]) => [id, other.total])
-        .filter(([id]) => id !== pet.ownerId);
+        .filter(([id]) => id !== pet.ownerId && owners.has(id));
       totals.push([pet.ownerId, contribution.total + damage]);
       totals.sort(([first, firstScore], [second, secondScore]) => secondScore - firstScore || first.localeCompare(second));
       ownerId = totals[0][0];
@@ -759,6 +792,7 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
       const reward = { crystalId: crystal.site.id, areaId: crystal.site.areaId, x: crystal.site.x, z: crystal.site.z,
         gold: rewardedGold, crystals: crystal.crystals, specialTier: crystal.specialTier, now };
       reward.petId = winningPet[0];
+      if (crystal.giantDiscovery) reward.giantDiscovery = crystal.giantDiscovery;
       try {
         if (award(ownerId, reward) === false) applied = damage - 1;
       } catch {
@@ -773,15 +807,24 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     if (pulseFraction(pet)) pet.pulseCharge = ((pet.pulseCharge || 0) + 1) % GIANT_PULSE_INTERVAL;
     emit(events, 'damage', crystal, { damage: applied, ownerId: pet.ownerId, petId: pet.id,
       ...(pulse && applied > strike ? { ability: 'giant-pulse' } : {}) });
+    if (crystal.giantDiscovery) {
+      const stage = 5 - Math.ceil(4 * crystal.health / crystal.maxHealth);
+      if (stage > crystal.giantStage) {
+        crystal.giantStage = stage;
+        emit(events, 'giant-stage', crystal, { giantStage: stage });
+      }
+    }
     if (crystal.health > 0) return;
     const { progress } = owners.get(ownerId);
     crystal.luck = Math.max(0, Math.min(5, progress.upgrades?.specialCrystalLuck || 0));
     crystal.chromaticLuck = crystal.site.areaId === 'chromatic-paradise' ? progress.upgrades?.chromaticCrystalLuck || 0 : 0;
     crystal.specialUnlocked = canSpawnExotic(progress);
     crystal.researchLuck = crystalResearchLuck(progress);
+    crystal.giantChance = giantSites.has(crystal.site) ? giantProbability(progress.upgrades) : 0;
     crystal.readyAt = now + Math.round(crystal.spec.respawnMs * crystalRespawnMultiplier(progress));
     crystal.contributions.clear();
-    emit(events, 'break', crystal, { ownerId, attackerId: pet.ownerId, petId: pet.id, gold: rewardedGold });
+    emit(events, 'break', crystal, { ownerId, attackerId: pet.ownerId, petId: pet.id, gold: rewardedGold,
+      ...(crystal.giantDiscovery ? { giantDiscovery: crystal.giantDiscovery } : {}) });
   }
 
   function advance(players, now, award = () => false) {
@@ -811,8 +854,21 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
         crystal.readyAt = now + RESPAWN_RECHECK_MS;
         continue;
       }
+      if (crystal.giantChance > 0 && crystal.giantChance <= 1 &&
+          nav.segmentOpen(site, site, giantDiscoveryFamily.radius + .32) &&
+          !activePlayers.some(owner => gap(owner.position, site) < giantDiscoveryFamily.radius + .42) &&
+          !crystalsByArea.get(site.areaId).some(other => other !== crystal && other.health > 0 &&
+            gap(site, other.site) < other.spec.radius + giantDiscoveryFamily.radius + .24)) {
+        const roll = giantRandom();
+        if (roll >= 0 && roll < crystal.giantChance) {
+          const speciesId = pickGiantCrystalSpecies(giantSpeciesRandom());
+          if (speciesId) next = { spec: giantDiscoveryFamily, specialTier: GIANT_DISCOVERY_TIER,
+            giantDiscovery: Object.freeze({ id: giantId(), speciesId }) };
+        }
+      }
       readyCrystal(crystal, next);
       emit(events, 'respawn', crystal);
+      if (crystal.giantDiscovery) emit(events, 'giant-discovery', crystal, { giantStage: 1 });
     }
     targeted = chooseTargets(now);
     const resting = new Map();
@@ -867,7 +923,8 @@ export function createFarmingWorld({ stats = defaultStats, random = Math.random,
     return {
       crystals: Array.from(crystals.values(), crystal => ({ ...crystal.site, familyId: crystal.spec.id, health: crystal.health,
         maxHealth: crystal.maxHealth, readyAt: crystal.readyAt, targeted: crystal.health ? (targeted.get(crystal.site.id)?.length || 0) : 0,
-        specialTier: crystal.specialTier })),
+        specialTier: crystal.specialTier,
+        ...(crystal.giantDiscovery ? { giantCrystal: true, giantStage: crystal.giantStage } : {}) })),
       pets: Array.from(pets.values()).filter(pet => pet.crystal || pet.context.fixed).map(pet => ({
         ownerId: pet.ownerId, id: pet.id, speciesId: pet.spec.speciesId, variant: pet.spec.variant,
         gear: gearForPet(pet.context.owner.progress, pet.spec).map(item => item.id),

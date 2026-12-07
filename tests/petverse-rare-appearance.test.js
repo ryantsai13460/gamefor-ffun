@@ -17,7 +17,7 @@ test('polished anatomy revises visible wings, horns, and tails while preserving 
   const normal = createPet(dragon, 'normal', kit);
   const normalWing = normal.getObjectByName('Scalloped batwing membrane').material;
   try {
-    for (const variant of ['metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium']) {
+    for (const variant of ['metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium', 'chromatic']) {
       const pet = createPet(dragon, variant, kit);
       for (const name of ['Scalloped batwing membrane', 'Curved brow horn', 'Habitat-shaped tail vane', 'Tapered mandible and chin']) {
         const surface = pet.getObjectByName(name).material;
@@ -129,13 +129,13 @@ test('metallic glints use one bounded draw and do not switch on shiny effects', 
     assert.equal(appearance(chrome).geometry.drawRange.count, 5);
     const shinyChrome = createPet(dragon, 'shiny-chrome', kit);
     animateCompanion(shinyChrome, 5, { appearanceEffects: high, attackEffects: false });
-    assert.equal(appearance(shinyChrome).geometry.drawRange.count, 23);
+      assert.equal(appearance(shinyChrome).geometry.drawRange.count, 29);
     assert.ok(appearance(shinyChrome).material === appearance(chrome).material);
     for (const variant of ['shiny-giant', 'giant-shiny']) {
       if (petForm(variant).size !== 'giant' || !petForm(variant).shiny) continue;
       const giant = createPet(dragon, variant, kit);
       animateCompanion(giant, 3, { appearanceEffects: high, attackEffects: false });
-      assert.equal(appearance(giant).geometry.drawRange.count, 24);
+      assert.equal(appearance(giant).geometry.drawRange.count, 30);
       assert.ok(giant.scale.x > 1);
     }
   } finally {
@@ -156,7 +156,7 @@ test('Titanium and Giant Titanium have bright alloys and controllable material e
     const brightness = material => material.color.r + material.color.g + material.color.b;
     assert.ok(brightness(shell) > brightness(standard) * 1.40);
     assert.equal(brightness(shell), brightness(giant));
-    assert.ok(plates.emissiveIntensity > .15 && shell.emissiveIntensity > 1);
+    assert.ok(plates.emissiveIntensity > 0 && plates.emissiveIntensity < .1 && shell.emissiveIntensity > 1);
     assert.ok(giant.emissiveMap === shell.emissiveMap);
 
     const color = shell.color.getHex();
@@ -188,14 +188,16 @@ test('legacy Metallic and Titanium add a soft halo and drifting glints with the 
   try {
     const shiny = createPet(dragon, 'shiny', kit);
     animateCompanion(shiny, 2, { appearanceEffects: high });
-    const shinyGlow = appearance(shiny).geometry.getAttribute('alpha').getX(17);
-    for (const variant of ['metallic', 'titanium', 'giant-titanium']) {
+    const shinyPoints = appearance(shiny).geometry;
+    const shinyGlow = shinyPoints.getAttribute('alpha').getX(shinyPoints.drawRange.count - 1);
+    for (const variant of ['metallic', 'titanium', 'giant-titanium', 'chromatic', 'giant-chromatic']) {
       const pet = createPet(dragon, variant, kit);
       animateCompanion(pet, 2, { appearanceEffects: { ...high, shine: false } });
       const points = appearance(pet);
-      const count = variant === 'giant-titanium' ? 24 : 18;
+      const count = petForm(variant).size === 'giant' ? 24 : 18;
       assert.equal(points.geometry.drawRange.count, count + 5);
-      assert.ok(points.geometry.getAttribute('alpha').getX(count - 1) > shinyGlow * 1.9);
+      const core = points.geometry.getAttribute('alpha').getX(count - 1);
+      assert.ok(core > shinyGlow && core < .25);
       const activeHalos = () => points.geometry.getAttribute('glitter').array
         .slice(0, points.geometry.drawRange.count).filter(kind => kind < 0).length;
       assert.equal(activeHalos(), variant === 'metallic' ? 1 : 4);
@@ -213,5 +215,50 @@ test('legacy Metallic and Titanium add a soft halo and drifting glints with the 
     }
   } finally {
     kit.dispose();
+  }
+});
+
+test('Titanium and Chromatic keep separate lights, colors and markings and pause when motion is reduced', () => {
+  const kit = createModelKit();
+  const independent = createModelKit();
+  try {
+    const normal = createPet(dragon, 'normal', kit);
+    const polished = createPet(dragon, 'titanium', kit);
+    const chromatic = createPet(dragon, 'chromatic', kit);
+    const giant = createPet(dragon, 'giant-chromatic', kit);
+    const body = pet => pet.getObjectByName('Sculpted dragon ribs and haunches').material;
+    const compile = material => {
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader,
+        fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+      material.onBeforeCompile(shader);
+      return shader;
+    };
+    const titaniumShader = compile(body(polished));
+    const chromaticShader = compile(body(chromatic));
+    const otherShader = compile(body(createPet(dragon, 'chromatic', independent)));
+    assert.notEqual(body(polished).customProgramCacheKey(), body(chromatic).customProgramCacheKey());
+    assert.match(chromaticShader.fragmentShader, /pvSpectrum/);
+    assert.doesNotMatch(titaniumShader.fragmentShader, /pvSpectrum/);
+    assert.notEqual(body(polished).color.getHex(), body(chromatic).color.getHex());
+    assert.ok(body(chromatic).iridescence > body(polished).iridescence);
+    assert.equal(body(chromatic).map, body(normal).map);
+    assert.equal(body(chromatic).bumpMap, body(giant).bumpMap);
+    assert.ok(giant.scale.x > chromatic.scale.x);
+    assert.equal(chromatic.getObjectByName('Dark pupil').material, normal.getObjectByName('Dark pupil').material);
+    assert.notEqual(chromaticShader.uniforms.pvFinishTime, otherShader.uniforms.pvFinishTime);
+    assert.equal(chromaticShader.uniforms.pvFinishStrength.value, 1);
+    kit.setRareGlow(.2);
+    assert.equal(chromaticShader.uniforms.pvFinishStrength.value, .2);
+    animateCompanion(chromatic, 3, { appearanceEffects: high });
+    const colors = appearance(chromatic).geometry.getAttribute('tint').array.slice();
+    animateCompanion(chromatic, 5, { appearanceEffects: high });
+    assert.notDeepEqual(appearance(chromatic).geometry.getAttribute('tint').array, colors);
+    assert.equal(chromaticShader.uniforms.pvFinishTime.value, 5);
+    animateCompanion(chromatic, 7, { appearanceEffects: high, reducedMotion: true });
+    assert.equal(chromaticShader.uniforms.pvFinishTime.value, 0);
+    assert.equal(otherShader.uniforms.pvFinishStrength.value, 1);
+  } finally {
+    kit.dispose();
+    independent.dispose();
   }
 });

@@ -30,3 +30,15 @@ export const GIANT_EGGS = Object.freeze([Object.freeze({
   description: 'Hatched at Aetherwatch Outpost. Every shell contains one of six Giant species.',
   pool: Object.freeze(GIANT_PETS.map((species, index) => Object.freeze({ speciesId: species.id, weight: hatchWeights[index] })))
 })]);
+
+const crystalSpeciesTotal = hatchWeights.reduce((total, weight) => total + weight, 0);
+
+export function pickGiantCrystalSpecies(roll) {
+  if (!Number.isFinite(roll) || roll < 0 || roll >= 1) return null;
+  let target = roll * crystalSpeciesTotal;
+  for (const { speciesId, weight } of GIANT_EGGS[0].pool) {
+    if (target < weight) return speciesId;
+    target -= weight;
+  }
+  return GIANT_PETS.at(-1).id;
+}

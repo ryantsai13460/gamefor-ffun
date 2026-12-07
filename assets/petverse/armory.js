@@ -1,4 +1,4 @@
-import { petForm } from './pet-forms.js?v=20261203-5';
+import { petForm } from './pet-forms.js?v=20261207-1';
 import { BLACKSMITH_SITE } from './realm16.js?v=20261203-2';
 
 export const ARMORY_SLOTS = Object.freeze(['head', 'chest', 'legs', 'wings', 'tail', 'halo', 'equipment']);
@@ -148,9 +148,9 @@ const titaniumEfficiencyPerRank = .12;
 const giantEfficiencyPerRank = .10;
 
 export const ARMORY_UPGRADES = Object.freeze([
-  { id: 'titaniumPower', name: 'Titanium Power', label: 'Titanium damage', effect: 'damage', amount: titaniumPowerPerRank,
+  { id: 'titaniumPower', name: 'Titanium Power', label: 'Titanium and Chromatic damage', effect: 'damage', amount: titaniumPowerPerRank,
     level: 7, rebirths: 2, costs: [8, 15, 30], currency: 'crystals',
-    description: 'Increases damage by 8% per rank for Titanium and Giant Titanium companions.' },
+    description: 'Increases damage by 8% per rank for Titanium and Chromatic companions, including Giants.' },
   { id: 'titaniumEfficiency', name: 'Titanium Armor Efficiency', label: 'Titanium equipment bonuses',
     effect: 'equipment', amount: titaniumEfficiencyPerRank, level: 8, rebirths: 2, costs: [3, 6, 12], currency: 'ascension',
     description: 'Increases the bonuses from a fitted Titanium Drive or Titanium Harvester by 12% of their listed value per rank.' },
@@ -261,14 +261,15 @@ export function gearForPet(progress, pet) {
 }
 
 export function armoryFormDamage(progress, pet) {
-  return petForm(pet?.variant).material === 'titanium' ? 1 + (progress?.upgrades?.titaniumPower || 0) * titaniumPowerPerRank : 1;
+  const material = petForm(pet?.variant).material;
+  return material === 'titanium' || material === 'chromatic' ? 1 + (progress?.upgrades?.titaniumPower || 0) * titaniumPowerPerRank : 1;
 }
 
 export function armoryUpgradeLock(progress, upgrade) {
   const variants = progress.variantDiscoveries || [];
   const discovered = form => variants.some(key => form(petForm(key.slice(key.indexOf(':') + 1))));
-  if (upgrade.id === 'titaniumPower' && !discovered(form => form.material === 'titanium')) {
-    return 'Discover a Titanium companion first.';
+  if (upgrade.id === 'titaniumPower' && !discovered(form => form.material === 'titanium' || form.material === 'chromatic')) {
+    return 'Discover a Titanium or Chromatic companion first.';
   }
   if (upgrade.id === 'titaniumEfficiency' && !progress.armory?.unlocked?.some(id => titaniumEquip.has(id))) {
     return 'Craft a Titanium Drive or Titanium Harvester first.';

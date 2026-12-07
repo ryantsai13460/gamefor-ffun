@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { GENERATOR_SITE, generatorEggCost, generatorStats } from '../../assets/petverse/generator.js';
 import { EGGS, createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
@@ -145,7 +146,7 @@ test('a starter pet damages a crystal and the magnet credits the dropped Gold ex
   expect(collected.wallet.sunbeams - holding.wallet.sunbeams).toBe(pickupGold);
   expect(collected.stats.goldEarned - holding.stats.goldEarned).toBe(pickupGold);
 
-  await control(frame, 'Farming').click();
+  await openMoreMenu(frame, 'Farming');
   await frame.getByRole('checkbox', { name: 'Automatic Crystal Targeting', exact: true }).uncheck();
   await expect.poll(async () => (await readSolo(frame)).farming.enabled).toBe(false);
   const beforeReload = await readSolo(frame);
@@ -166,9 +167,9 @@ test('assigned pets earn remote Gold while a player walks to and operates the cr
   await expect.poll(async () => (await readSolo(frame)).upgrades.remoteMagnet).toBe(1);
   await control(frame, 'Play Solo').click();
 
-  await control(frame, 'Generator').click();
+  await openMoreMenu(frame, 'Generator');
   await expect(control(frame, 'Start Cranking')).toBeDisabled();
-  await control(frame, 'Farming').click();
+  await openMoreMenu(frame, 'Farming');
   await expect(frame.getByLabel('Change farming area').locator('option[value="ember-verge"]')).toHaveCount(0);
   await expect(frame.getByText(/Ember Verge unlocks at Level 3 after 1 rebirth/)).toBeVisible();
   await control(frame, 'Assign Pets Here').click();
@@ -207,16 +208,16 @@ test('assigned pets earn remote Gold while a player walks to and operates the cr
   await expect.poll(async () => (await readSolo(frame)).stats.crystalsDestroyed, { timeout: 35_000 }).toBeGreaterThan(stopped.stats.crystalsDestroyed);
   expect((await readSolo(frame)).generator.energy).toBe(stopped.generator.energy);
 
-  await control(frame, 'Generator').click();
+  await openMoreMenu(frame, 'Generator');
   await control(frame, 'Start Cranking').click();
   await expect.poll(async () => (await readSolo(frame)).generator.operations).toBe(2);
   await page.reload();
   await expect(canvas(frame)).toBeVisible({ timeout: 20_000 });
-  await control(frame, 'Generator').click();
+  await openMoreMenu(frame, 'Generator');
   await expect(stop).toBeHidden();
   expect((await readSolo(frame)).generator.operations).toBe(2);
   expect((await readSolo(frame)).farming.area).toBe('sunstep');
-  await control(frame, 'Farming').click();
+  await openMoreMenu(frame, 'Farming');
   await control(frame, 'Recall All Pets').click();
   await expect.poll(async () => (await readSolo(frame)).farming).toMatchObject({ area: null, enabled: false });
   await control(frame, 'Follow Player').click();
@@ -235,11 +236,11 @@ test('the crank finishes charging an egg and only then grants a pet for Gold and
   await control(frame, 'Play Solo').click();
   await enterWorkshop(page, frame);
 
-  await control(frame, 'Generator').click();
+  await openMoreMenu(frame, 'Generator');
   await expect(control(frame, 'Hatch Charged Egg')).toBeDisabled();
   await control(frame, 'Start Cranking').click();
   await expect(control(frame, 'Close menu')).toBeHidden();
-  await control(frame, 'Generator').click();
+  await openMoreMenu(frame, 'Generator');
   await expect(control(frame, 'Hatch Charged Egg')).toBeEnabled({ timeout: 12_000 });
   await control(frame, 'Hatch Charged Egg').click();
   await expect.poll(async () => (await readSolo(frame)).generator.hatches).toBe(1);
@@ -266,7 +267,7 @@ test('full-screen play keeps the 3D canvas full size when the farming menu opens
   const fullscreen = await surface.boundingBox();
   expect(fullscreen.width).toBeGreaterThanOrEqual(385);
   expect(fullscreen.height).toBeGreaterThanOrEqual(790);
-  await control(frame, 'Farming').click();
+  await openMoreMenu(frame, 'Farming');
   await expect(control(frame, 'Assign Pets Here')).toBeVisible();
   const withMenu = await surface.boundingBox();
   expect(Math.abs(fullscreen.width - withMenu.width)).toBeLessThan(5);

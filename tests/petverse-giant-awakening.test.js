@@ -18,13 +18,13 @@ function funded() {
   return sample;
 }
 
-test('every catalog species comes from an egg with Giant odds or a festival archive', () => {
+test('every catalog species still comes from an egg or festival, and only the special nursery guarantees a Giant', () => {
   const progress = createProgress();
   const covered = new Set(SEASONAL_EVENTS.flatMap(event => event.speciesIds));
   const exclusive = new Set(GIANT_PETS.map(pet => pet.id));
   for (const egg of EGGS) {
     const odds = hatchOdds(progress, egg.id);
-    assert.ok(odds.variants.some(form => form.size === 'giant' && form.weight > 0), egg.id);
+    assert.equal(odds.variants.some(form => form.size === 'giant' && form.weight > 0), egg.giantExclusive === true, egg.id);
     assert.equal(odds.variants.every(form => form.size === 'giant'), egg.giantExclusive === true);
     for (const candidate of odds.pool) {
       assert.equal(exclusive.has(candidate.speciesId), egg.giantExclusive === true);

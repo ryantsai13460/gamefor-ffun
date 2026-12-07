@@ -14,9 +14,14 @@
 .pv-hatch-cinematic::backdrop { background: #13212ad1; }
 .pv-hatch-cinematic h2 { margin: 0 0 .62rem; font-size: clamp(1.2rem, 3vw, 1.7rem); }
 .pv-hatch-cinematic[data-hatch-kind="metallic"],
-.pv-hatch-cinematic[data-hatch-kind="shiny"] {
+.pv-hatch-cinematic[data-hatch-kind="shiny"],
+.pv-hatch-cinematic[data-hatch-kind="titanium"],
+.pv-hatch-cinematic[data-hatch-kind="chromatic"] {
   border-color: color-mix(in srgb, var(--pv-hatch-spotlight), var(--pv-hatch-room) 56%);
   background: linear-gradient(157deg, color-mix(in srgb, var(--pv-hatch-spotlight), var(--pv-hatch-room) 85%), #172229 71%);
+}
+.pv-hatch-cinematic[data-hatch-kind="shiny"] .pv-hatch-stage {
+  border-color: #897d9c;
 }
 .pv-hatch-spotlight {
   margin: -.22rem 0 .65rem;
@@ -43,10 +48,12 @@
   border-color: color-mix(in srgb, var(--pv-hatch-spotlight), var(--pv-hatch-room) 72%);
 }
 .pv-hatch-cinematic[data-hatch-light="titanium"] .pv-hatch-stage {
-  border-color: #78b5b5;
+  border-color: #8ca9d4;
   background: var(--pv-hatch-room);
 }
-.pv-hatch-cinematic[data-hatch-light="titanium"] .pv-hatch-spotlight { color: #d6fff7; }
+.pv-hatch-cinematic[data-hatch-light="titanium"] .pv-hatch-spotlight { color: #d6ebff; }
+.pv-hatch-cinematic[data-hatch-light="chromatic"] .pv-hatch-stage { border-color: #a28dbf; }
+.pv-hatch-cinematic[data-hatch-light="chromatic"] .pv-hatch-spotlight { color: #f3d2ff; }
 .pv-hatch-stage > canvas { display: block; width: 100%; height: 100%; }
 .pv-hatch-stage[hidden], .pv-hatch-cinematic-results[hidden] { display: none; }
 .pv-hatch-cinematic-status { margin: .65rem .12rem; min-height: 1.4rem; font-size: .89rem; color: #e5f0e8; }
@@ -73,7 +80,7 @@
   background: linear-gradient(142deg, color-mix(in srgb, var(--pv-hatch-variant), #20363b 89%), #20363b);
 }
 .pv-hatch-cinematic-results button {
-  min-height: 34px;
+  min-height: 44px;
   margin-top: .36rem;
   padding: .22rem .46rem;
   color: #e5f0e8;
@@ -83,7 +90,13 @@
   border-color: var(--pv-hatch-variant);
   color: var(--pv-hatch-variant);
 }
-.pv-hatch-new { font-size: .69rem; color: #ffe7ad; }
+.pv-hatch-new {
+  display: inline-block;
+  margin-top: .4rem;
+  color: #fff0bd;
+  font-size: .75rem;
+  font-weight: 680;
+}
 .pv-hatch-cinematic-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
 .pv-hatch-cinematic-actions button { min-height: 44px; }
 .pv-hatch-cinematic-actions button[hidden] { display: none; }

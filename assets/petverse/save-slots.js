@@ -1,7 +1,9 @@
-import { soloKey } from './preferences.js?v=20261203-6';
-import { restoreProgress } from './model.js?v=20261204-1';
+import { soloKey } from './preferences.js?v=20261207-1';
+import { restoreProgress } from './model.js?v=20261207-1';
+import { migratePetForm } from './pet-forms.js?v=20261207-1';
 
 export const saveSlotsKey = 'ffun-petverse-save-slots-v1';
+export const preChromaticBackupKey = 'ffun-petverse-pre-chromatic-v1';
 export const maxSaveSlots = 5;
 export const maxAdventureBackupBytes = 3 * 1024 * 1024;
 
@@ -10,6 +12,24 @@ const defaultGuide = () => ({ mode: 'unselected', step: 0, waypoints: true });
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const vacant = slot => slot.progress === null && !slot.restartStage;
+const oldAppearance = value => typeof value === 'string' && migratePetForm(value) !== value;
+
+function needsChromaticBackup(progress) {
+  return progress?.version === 1 && progress.formSchema === undefined && Array.isArray(progress.inventory) &&
+    (progress.inventory.some(pet => oldAppearance(pet?.variant)) ||
+      Array.isArray(progress.variantDiscoveries) && progress.variantDiscoveries.some(key => typeof key === 'string' && oldAppearance(key.split(':')[1])) ||
+      Array.isArray(progress.hatchHistory) && progress.hatchHistory.some(record => Array.isArray(record?.pets) &&
+        record.pets.some(pet => oldAppearance(pet?.variant))));
+}
+
+function saveBeforeChromatic(storage, state) {
+  try {
+    const backup = JSON.parse(storage.getItem(preChromaticBackupKey)) || { slots: [] };
+    if (!Array.isArray(backup.slots)) return;
+    const slots = state.slots.filter(slot => needsChromaticBackup(slot.progress) && !backup.slots.some(saved => saved.id === slot.id));
+    if (slots.length) storage.setItem(preChromaticBackupKey, JSON.stringify({ slots: [...backup.slots, ...slots] }));
+  } catch { /* The normal save remains available if backup storage has no space. */ }
+}
 
 function cleanGuide(guide) {
   const mode = ['unselected', 'guided', 'free'].includes(guide?.mode) ? guide.mode : 'unselected';
@@ -65,6 +85,7 @@ export function openSaveSlots(storage, { initialGuide, now = Date.now } = {}) {
     } catch { /* An unreadable old save leaves the fallback at null. */ }
   }
   const initial = storedAtOpen || { schema, activeId: 1, nextId: 2, slots: [newSlot(1, 0, legacy, cleanGuide(initialGuide))] };
+  if (storedAtOpen !== undefined) saveBeforeChromatic(storage, initial);
   const loadedId = initial.activeId;
   let current = initial;
   let hasStoredState = Boolean(storedAtOpen);
@@ -169,6 +190,14 @@ export function openSaveSlots(storage, { initialGuide, now = Date.now } = {}) {
       const slot = current.slots.find(item => item.id === id);
       return slot?.progress ? { game: 'Petverse Online', schema, adventure: slot.id,
         savedAt: slot.savedAt, progress: slot.progress, guide: cleanGuide(slot.guide) } : null;
+    },
+    exportBeforeChromatic(id) {
+      try {
+        const backup = JSON.parse(storage.getItem(preChromaticBackupKey));
+        const slot = backup?.slots?.find(slot => slot.id === id);
+        return slot?.progress ? { game: 'Petverse Online', schema, adventure: slot.id,
+          savedAt: slot.savedAt, progress: slot.progress, guide: cleanGuide(slot.guide) } : null;
+      } catch { return null; }
     }
   };
 }
