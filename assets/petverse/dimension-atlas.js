@@ -1,32 +1,31 @@
-import { SPECIAL_BIOMES } from './biomes.js?v=20261203-5';
+import { EXPEDITION_BIOMES, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261207-3';
 import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
 import { RESEARCH_DISTRICTS, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
+import { CRYSTAL_FAMILIES, CRYSTAL_SITES } from './farming.js?v=20261207-3';
 
 const area = (id, name) => Object.freeze({ id, name });
 const dimension = (id, name, names) => Object.freeze({
-  id, name, areas: Object.freeze(names.map(name => typeof name === 'string' ? area(name.toLowerCase().replaceAll(' ', '-'), name) : name))
+  id, name, areas: Object.freeze(names)
 });
+
+const destinationArea = region => area(region.id, region.label);
+const resourceFamilies = new Map(CRYSTAL_FAMILIES.map(family => [family.id, family]));
+const liveAreas = new Map(TRAVEL_BIOMES.map(region => [region.id, region]));
+const meadowFields = new Set(['sunstep', 'fernwild', 'ember-verge']);
+
+function regionDeposits(id) {
+  const ids = new Set(CRYSTAL_SITES.filter(site => id === 'meadow' ? meadowFields.has(site.areaId) : site.areaId === id)
+    .map(site => site.familyId));
+  return Array.from(ids, value => resourceFamilies.get(value)).filter(Boolean).sort((a, b) => a.maxHealth - b.maxHealth);
+}
 
 export const dimensions = Object.freeze([
   dimension('overworld', 'The Overworld', [
     area('meadow', 'Sunstep Meadow'), area('blossom-gardens', 'Blossom Gardens'),
     area('emerald-jungle', 'Emerald Jungle'), area('amber-desert', 'Amber Desert'), area('frostveil-mountains', 'Frostveil Mountains')
   ]),
-  ...SPECIAL_BIOMES.map(region => dimension(region.id, region.label, [area(region.id, region.label)])),
-  dimension('mushroom', 'The Mystic Mushroom Realm', ['Mushroom Village', 'Luminous Grove', 'Sporewood Forest', 'Enchanted Hollow', 'Giant Mushroom Sanctuary']),
-  dimension('depths', 'Crystal Depths', ['Sapphire Caverns', 'Emerald Depths', 'Ruby Mines', 'Diamond Grotto', 'Prismatic Core']),
-  dimension('skybound', 'Skybound Islands', ['Cloudstep Village', 'Floating Gardens', 'Storm Islands', 'Sky Crystal Sanctuary', 'Horizon Palace']),
-  dimension('astral', 'The Astral Realm', ['Stardust Plains', 'Lunar Sanctuary', 'Nebula Gardens', 'Astral Observatory', 'Galaxy Core']),
-  dimension('mechanical', 'The Mechanical Realm', ['Gearwork City', 'Automation Factory', 'Energy Laboratory', 'Titanium Foundry', 'Mechanical Citadel']),
-  dimension('celestial', 'The Celestial Kingdom', ['Golden Gardens', 'Celestial Courtyard', 'Radiant Temple', 'Ascension Sanctuary', 'Eternal Palace']),
-  dimension('void', 'The Void', ['Void Entrance', 'Shadow Forest', 'Forgotten Ruins', 'Obsidian Abyss', 'Eternal Rift']),
-  dimension('prismatic', 'The Prismatic Realm', ['Rainbow Valley', 'Prism Gardens', 'Iridescent Caverns', 'Spectrum Sanctuary', 'Chromatic Palace']),
-  dimension('ocean', 'The Ocean Kingdom', ['Coral Gardens', 'Sapphire Reef', 'Ancient Shipwreck', 'Deep Ocean Caverns', 'Atlantis Sanctuary']),
-  dimension('emberdeep', 'Emberdeep', ['Ember Valley', 'Magma Caverns', 'Ashen Highlands', 'Inferno Fortress', 'Phoenix Sanctuary']),
-  dimension('frozen', 'The Frozen Kingdom', ['Snowfall Village', 'Frozen Lake', 'Aurora Forest', 'Glacier Caverns', 'Frost Crown Palace']),
-  dimension('ancient', 'The Ancient World', ['Ancient Jungle', 'Fossil Canyon', 'Lost Temple', 'Colossal Valley', 'Forgotten Kingdom']),
-  dimension('dream', 'The Dream Realm', ['Dream Gardens', 'Moonlight Village', 'Floating Wonderland', 'Crystal Dreams', 'Dreamkeeper Palace']),
-  dimension('infinity', 'The Infinity Realm', ['Infinity Gateway', 'Eternal Crystal Fields', 'Colossal Sanctuary', 'Ascension Citadel', 'Infinity Core'])
+  dimension('expeditions', 'Biome Expeditions', EXPEDITION_BIOMES.map(destinationArea)),
+  ...SPECIAL_BIOMES.map(region => dimension(region.id, region.label, [destinationArea(region)]))
 ]);
 
 const width = 960;
@@ -40,6 +39,9 @@ const territories = {
 };
 
 const realmColors = {
+  'luminous-grove': ['#6c967a', '#446d62', '#d4dc9f', '#385746'],
+  'cloudstep-village': ['#9b9dc2', '#676f9b', '#edd8b3', '#5b5e8d'],
+  'giant-crystal-mine': ['#877f9a', '#5a5874', '#e0b7e0', '#545065'],
   'cybernetic-empire': ['#4f877d', '#35575d', '#9be1cf', '#25585d'],
   'chromatic-paradise': ['#9e91b5', '#716594', '#f2b9d4', '#645683'],
   'galaxy-universe': ['#7975a4', '#4a3a6c', '#bea8e6', '#41416d'],
@@ -53,6 +55,12 @@ const realmColors = {
   [RESEARCH_REALM.id]: ['#8fabbc', '#617590', '#d6ebeb', '#4e6a86'],
   'winter-wonderland': ['#aebbd1', '#637ba0', '#e8f5ff', '#557192']
 };
+
+const expeditionTerritories = Object.fromEntries(EXPEDITION_BIOMES.map((region, index) => [region.id, {
+  x: [750, 465, 205][index], y: [312, 202, 334][index], width: 113, height: 70, tilt: [-.11, .14, -.22][index],
+  color: ['#67a49b', '#a0b9c7', '#af8a8f'][index], shadow: ['#497872', '#6894aa', '#785d74'][index],
+  light: ['#a7d7bc', '#e3e8e0', '#e6b7a0'][index], ink: ['#315e5d', '#456e89', '#68445e'][index]
+}]));
 
 function territoryOf(id) {
   const [color, shadow, light, ink] = realmColors[id];
@@ -101,6 +109,34 @@ function foliage(context, x, y, size, color) {
 }
 
 function decorate(context, id, terrain) {
+  if (id === 'luminous-grove') {
+    for (const [x, y, size] of [[-90, 1, 23], [-38, -31, 34], [28, 20, 23], [82, -11, 22], [-45, 58, 15], [91, 52, 17]]) {
+      context.fillStyle = terrain.ink;
+      context.fillRect(x - 2, y - size * .25, 4, size * .82);
+      context.beginPath();
+      context.ellipse(x, y - size * .24, size * .76, size * .39, 0, Math.PI, Math.PI * 2);
+      context.fillStyle = '#b66e8a';
+      context.fill();
+      context.strokeStyle = terrain.ink;
+      context.lineWidth = 1.45;
+      context.stroke();
+    }
+    return;
+  }
+  if (id === 'cloudstep-village') {
+    for (const [x, y, size] of [[-122, 31, 24], [-83, -22, 28], [23, -53, 41], [104, -9, 28], [135, 48, 23]]) {
+      mountain(context, x, y, size, terrain);
+      context.fillStyle = terrain.ink;
+      context.fillRect(x - 1, y - size * .17, 3, size * .69);
+      context.beginPath();
+      context.moveTo(x, y - size * .14);
+      context.quadraticCurveTo(x + size * .41, y - size * .41, x + size * .52, y + size * .22);
+      context.lineTo(x, y + size * .28);
+      context.fillStyle = terrain.light;
+      context.fill();
+    }
+    return;
+  }
   if (id === RESEARCH_REALM.id) {
     context.strokeStyle = terrain.ink;
     context.lineWidth = 2.5;
@@ -321,12 +357,28 @@ function renderRegion({ el, button }, model, region, data) {
   title.id = 'pv-atlas-region';
   detail.append(title);
   if (!data) {
-    detail.append(badge(el, 'Under development', 'planned'));
+    detail.append(el('p', 'pv-atlas-copy', 'Destination information is temporarily unavailable.'));
     return detail;
   }
 
-  detail.append(badge(el, data.current ? 'You are here' : data.unlocked ? 'Unlocked' : data.requirement,
+  detail.append(badge(el, data.current ? 'You are here' : data.unlocked ? 'Open to visitors' : data.requirement,
     data.current ? 'current' : data.unlocked ? 'open' : 'locked'), el('p', 'pv-atlas-copy', data.description));
+  const deposits = regionDeposits(region.id);
+  if (deposits.length) {
+    const resources = el('div', 'pv-atlas-milestone');
+    const lower = deposits[0].maxHealth;
+    const upper = deposits.at(-1).maxHealth;
+    const suggestedDps = Math.max(1, Math.ceil(lower / 30));
+    const field = liveAreas.get(region.id);
+    resources.append(el('h4', '', 'Mining'),
+      el('strong', '', 'Suggested team damage · ' + model.format(suggestedDps) + ' / sec'),
+      el('p', 'pv-atlas-copy', 'Estimated for the smallest unmodified deposit in 30 seconds.'),
+      el('p', 'pv-atlas-copy', (lower === upper ? model.format(lower) : model.format(lower) + '–' + model.format(upper)) + ' base crystal health'),
+      el('p', 'pv-atlas-copy', deposits.map(deposit => deposit.label).join(' · ')));
+    if (field?.level > 1) resources.append(el('p', '', 'Mining progression · Level ' + field.level +
+      (field.rebirths ? ' · ' + field.rebirths + (field.rebirths === 1 ? ' rebirth' : ' rebirths') : '')));
+    detail.append(resources);
+  }
   if (data.collection?.total > 0) {
     detail.append(collectionPanel(el, 'Species discovered', data.collection.discovered, data.collection.total));
     if (data.species.length) {
@@ -343,7 +395,7 @@ function renderRegion({ el, button }, model, region, data) {
     const list = el('ul');
     for (const egg of data.eggs) {
       const entry = el('li');
-      entry.append(el('span', '', egg.name), el('span', '', model.format(egg.cost) + ' Gold'));
+      entry.append(el('span', '', egg.name), el('span', '', model.format(egg.cost) + ' Gold · Level ' + egg.level));
       list.append(entry);
     }
     eggs.append(list);
@@ -428,9 +480,8 @@ function renderRegion({ el, button }, model, region, data) {
 export function renderDimensionAtlas({ el, button }, model) {
   const realm = dimensions.find(dimension => dimension.id === model.dimension) || dimensions[0];
   const picked = realm.areas.find(region => region.id === model.region) || realm.areas[0];
-  const isPlayable = dimension => dimension.areas.some(region => model.regions.has(region.id));
-  const hasTravel = isPlayable(realm);
-  const chart = realm.id === 'overworld' ? territories : realmColors[realm.id] ? { [realm.id]: territoryOf(realm.id) } : null;
+  const chart = realm.id === 'overworld' ? territories : realm.id === 'expeditions' ? expeditionTerritories :
+    { [realm.id]: territoryOf(realm.id) };
   const atlas = el('article', 'pv-atlas');
   atlas.setAttribute('aria-labelledby', 'pv-atlas-title');
 
@@ -457,7 +508,7 @@ export function renderDimensionAtlas({ el, button }, model) {
   const realms = el('div', 'pv-atlas-realm-list');
   for (const dimension of dimensions) {
     const active = dimension.id === realm.id;
-    const status = isPlayable(dimension) ? 'Playable' : 'Under development';
+    const status = dimension.areas.length > 1 ? dimension.areas.length + ' destinations' : 'Playable';
     const selectRealm = button(dimension.name, () => model.selectDimension(dimension.id), {
       label: dimension.name, key: 'atlas-realm-' + dimension.id, pressed: active
     });
@@ -473,19 +524,17 @@ export function renderDimensionAtlas({ el, button }, model) {
   const center = el('section', 'pv-atlas-center');
   center.setAttribute('aria-label', realm.name + ' areas');
   const heading = el('div', 'pv-atlas-realm-heading');
-  heading.append(el('h3', '', realm.name), badge(el, hasTravel ? 'Playable' : 'Under development', hasTravel ? 'open' : 'planned'));
+  heading.append(el('h3', '', realm.name), badge(el, 'Playable', 'open'));
   center.append(heading);
 
-  const locations = el('div', chart ? 'pv-atlas-map' : 'pv-atlas-planned');
-  if (chart) {
-    const map = el('canvas', 'pv-atlas-cartography');
-    map.setAttribute('aria-hidden', 'true');
-    locations.append(map);
-    paintMap(map, chart);
-  }
+  const locations = el('div', 'pv-atlas-map');
+  const map = el('canvas', 'pv-atlas-cartography');
+  map.setAttribute('aria-hidden', 'true');
+  locations.append(map);
+  paintMap(map, chart);
   for (const region of realm.areas) {
     const data = model.regions.get(region.id);
-    const status = data?.current ? 'You are here' : data?.unlocked ? 'Unlocked' : data?.requirement || 'Under development';
+    const status = data?.current ? 'You are here' : data?.unlocked ? 'Open to visitors' : data?.requirement || 'Unavailable';
     const marker = button(region.name, () => model.selectRegion(region.id), {
       label: region.name, key: 'atlas-region-' + region.id, pressed: region.id === picked.id
     });
@@ -494,22 +543,18 @@ export function renderDimensionAtlas({ el, button }, model) {
     const state = el('small', '', status);
     state.setAttribute('aria-hidden', 'true');
     marker.append(state);
-    if (chart && chart[region.id]) {
-      const territory = chart[region.id];
-      marker.style.setProperty('--atlas-x', (territory.x / width * 100) + '%');
-      marker.style.setProperty('--atlas-y', (territory.y / height * 100) + '%');
-    }
+    const territory = chart[region.id];
+    marker.style.setProperty('--atlas-x', (territory.x / width * 100) + '%');
+    marker.style.setProperty('--atlas-y', (territory.y / height * 100) + '%');
     locations.append(marker);
   }
   center.append(locations);
-  if (chart) {
-    const footer = el('div', 'pv-atlas-caption');
-    const unlocked = realm.areas.filter(region => model.regions.get(region.id)?.unlocked).length;
-    footer.append(el('span', '', realm.id === 'overworld' ? 'Portal routes · schematic' : 'Trails · schematic'),
-      el('span', '', unlocked + ' / ' + realm.areas.length + ' areas unlocked'));
-    mapCompass(el, locations);
-    center.append(footer);
-  }
+  const footer = el('div', 'pv-atlas-caption');
+  const mapDescription = realm.id === 'overworld' ? 'Portal routes · schematic' : realm.id === 'expeditions' ? 'Expedition map · schematic' : 'Trails · schematic';
+  footer.append(el('span', '', mapDescription),
+    el('span', '', realm.areas.length + (realm.areas.length === 1 ? ' destination' : ' destinations')));
+  mapCompass(el, locations);
+  center.append(footer);
   body.append(center, renderRegion({ el, button }, model, picked, model.regions.get(picked.id)));
   atlas.append(body);
   return atlas;

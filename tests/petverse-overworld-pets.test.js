@@ -16,7 +16,8 @@ test('four Overworld stations hatch twenty discoverable species with earned Gold
   for (const egg of OVERWORLD_EGGS) {
     const region = OVERWORLD_BIOMES.find(({ id }) => id === egg.biomeId);
     const habitat = OVERWORLD_HABITATS.find(({ id }) => id === egg.habitatId);
-    assert.ok(EGGS.some(({ id }) => id === egg.id));
+    const nursery = EGGS.find(({ id }) => id === egg.id);
+    assert.ok(nursery);
     assert.equal(egg.id, region.eggId);
     assert.equal(egg.level, region.level);
     assert.equal(egg.generation, region.rebirths + 1);
@@ -26,14 +27,15 @@ test('four Overworld stations hatch twenty discoverable species with earned Gold
     const progress = createProgress();
     progress.xp = 12 * region.level * (region.level - 1);
     progress.rebirths = region.rebirths;
-    progress.wallet.sunbeams = egg.cost * 3;
+    progress.wallet.sunbeams = nursery.cost * 3;
     const action = { type: 'hatch', eggId: egg.id, count: 1 };
     const denied = applyAction(progress, action, { position: { x: 0, z: 11 } });
     assert.equal(denied.event.code, 'egg-out-of-range');
     assert.equal(denied.progress.wallet.sunbeams, progress.wallet.sunbeams);
     const paid = applyAction(progress, action, { now: 4_000, position: region.egg, random: () => .013 });
     assert.equal(paid.event.type, 'hatch');
-    assert.equal(paid.progress.wallet.sunbeams, egg.cost * 2);
+    assert.equal(paid.event.spent, nursery.cost);
+    assert.equal(paid.progress.wallet.sunbeams, nursery.cost * 2);
     const pet = paid.event.pets[0];
     assert.deepEqual(egg.pool.filter(record => record.speciesId === pet.speciesId), [egg.pool[0]]);
     const spec = OVERWORLD_PETS.find(({ id }) => id === pet.speciesId);

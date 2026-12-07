@@ -1,5 +1,5 @@
-import { soloKey } from './preferences.js?v=20261207-1';
-import { restoreProgress } from './model.js?v=20261207-1';
+import { soloKey } from './preferences.js?v=20261207-3';
+import { restoreProgress } from './model.js?v=20261207-3';
 import { migratePetForm } from './pet-forms.js?v=20261207-1';
 
 export const saveSlotsKey = 'ffun-petverse-save-slots-v1';

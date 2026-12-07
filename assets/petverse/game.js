@@ -1,45 +1,46 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, giantAwakeningPlan, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261207-1';
-import { createOnlineClient } from './online.js?v=20261207-1';
-import { cameraFovDegrees, defaultPreferences, preferencesKey, rareGlowStrength, readPreferences, writeStorage } from './preferences.js?v=20261207-1';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261207-3';
+import { createOnlineClient } from './online.js?v=20261207-3';
+import { cameraFovDegrees, defaultPreferences, preferencesKey, rareGlowStrength, readPreferences, writeStorage } from './preferences.js?v=20261207-3';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
-import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261207-1';
-import { createSound, hatchRevealCue, isSpecialHatch } from './sound.js?v=20261207-1';
-import { createPetPreviews } from './pet-preview.js?v=20261207-2';
+import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261207-3';
+import { createSound, hatchRevealCue, isSpecialHatch } from './sound.js?v=20261207-3';
+import { createPetPreviews } from './pet-preview.js?v=20261207-3';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261207-1';
-import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261203-2';
+import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261207-3';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
-  farmSettings, farmingAreaAt } from './farming.js?v=20261207-1';
+  farmSettings, farmingAreaAt } from './farming.js?v=20261207-3';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261202-7';
-import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES,
-  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261203-5';
-import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261203-5';
-import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261203-5';
+import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES, meetsBiomeProgression,
+  MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261207-3';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261207-3';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261207-3';
 import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { researchBonus } from './family-research.js?v=20261202-7';
-import { renderSeasonMuseum } from './seasonal-ui.js?v=20261203-2';
-import { seasonKey } from './seasonal.js?v=20261203-2';
+import { renderSeasonMuseum } from './seasonal-ui.js?v=20261207-3';
+import { seasonKey } from './seasonal.js?v=20261207-3';
 import { WINTER_QUEST_SITES } from './winter-biome.js?v=20261202-7';
-import { SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
+import { GIANT_MINE_STATION, METALLIC_FORGE_SITE, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261207-3';
 import { ARMORY_BLACKSMITH, ARMORY_COLLECTIONS, ARMORY_ITEMS, ARMORY_PRESET_SLOTS, armoryUpgradeLock, canWear,
-  craftStatus, createArmory, equipmentBonuses, gearForPet, nearBlacksmith } from './armory.js?v=20261207-1';
+  craftStatus, createArmory, equipmentBonuses, gearForPet, nearBlacksmith } from './armory.js?v=20261207-3';
 import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuck, crystalResearchPreview,
-  restoreCrystalBuffs } from './crystal-research.js?v=20261203-2';
+  restoreCrystalBuffs } from './crystal-research.js?v=20261207-3';
 import { RARITY_SHOP_SITE, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
 import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261207-1';
 import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261207-1';
 import { discoveryIndex, giantPulse, metalTrait, traitDescription, variantResearchLock, variantResearchPreview } from './variant-research.js?v=20261207-1';
-import { GIANT_PETS } from './giant-pets.js?v=20261207-1';
+import { GIANT_PETS } from './giant-pets.js?v=20261207-3';
 import { renderGiantIndex } from './giant-index.js?v=20261203-4';
 import { formatHatchChance, giantCrystalChance, HATCH_VARIANT_GROUPS } from './rarity-shop.js?v=20261207-1';
 import { renderRarityShop, variantChanceLabel } from './rarity-shop-ui.js?v=20261207-1';
 import { appearanceCatalog, renderAppearanceIndex } from './appearance-index.js?v=20261207-1';
 import { chromaticIndex, isChromaticMaterial, materialResearch, metallicAndChromatic } from './appearance-labels.js?v=20261207-1';
+import { metallicProfile } from './metallic-forge.js?v=20261207-3';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -47,6 +48,16 @@ const { signal } = scope;
 const sound = createSound();
 const petPreviews = createPetPreviews();
 let petStudioDialog;
+let wardrobeDialog;
+let openingWardrobe = false;
+let renderForgePanel;
+let forgeLoad;
+let forgeFailure = false;
+let mineModule;
+let mineLoad;
+let mineFailure = false;
+const forgeSelection = { view: 'collection', tierId: 'chrome', profileId: 'chrome', petId: '' };
+let requestedGiantSpecies = '';
 let landmarkDialog;
 const speciesById = new Map(PETS.map(pet => [pet.id, pet]));
 const researchNpcsById = new Map(RESEARCH_NPCS.map(npc => [npc.id, npc]));
@@ -248,9 +259,14 @@ function format(value) { return number.format(value || 0); }
 
 const header = el('header', 'pv-header');
 const brand = el('div', 'pv-brand');
-const badge = el('span', 'pv-mark', '✦');
-badge.setAttribute('aria-hidden', 'true');
-const title = el('h1', 'pv-title', 'Petverse Online');
+const badge = el('img', 'pv-mark pv-paw');
+badge.src = './brand/paw.svg';
+badge.alt = '';
+badge.width = 34;
+badge.height = 34;
+const title = el('h1', 'pv-title');
+title.setAttribute('aria-label', 'Petverse Online');
+title.append(el('span', '', 'Petverse'), el('span', 'pv-wordmark-online', 'Online'));
 const status = el('span', 'pv-status', 'Solo');
 brand.append(badge, title, status);
 const wallet = el('ul', 'pv-wallet');
@@ -489,13 +505,16 @@ function renderMore() {
   }));
   append('Hatch', () => openScreen('Hatch'));
   append('Farming', () => openScreen('Farming'));
+  append('Giant Crystal Mine', () => openScreen('Giant Mine'));
+  append('Metallic Forge', () => openForge('craft'));
+  append('Wardrobe', () => void openWardrobe());
   append('Generator', () => openScreen('Generator'));
   append('Explore', () => openScreen('Explore'));
   append('Achievements', () => openJournal('Milestones'));
   append('Statistics', () => openJournal('Statistics'));
   append('Settings', () => openScreen('Settings'));
   append('Giant Index', () => openJournal('Giant Index'));
-  append('Metallic Index', () => openJournal('Metallic Index'));
+  append('Metallic Index', () => openForge('collection'));
   append(chromaticIndex, () => openJournal(chromaticIndex));
   append('Shiny Index', () => openJournal('Shiny Index'));
   append('Seasonal Museum', () => openJournal('Seasonal Museum'));
@@ -504,6 +523,150 @@ function renderMore() {
   append('Help', () => openScreen('Help'));
   area.append(actions);
   panel.append(area);
+}
+
+async function openWardrobe(firstVisit = false) {
+  if (openingWardrobe || wardrobeDialog?.open) return;
+  openingWardrobe = true;
+  const trigger = document.activeElement;
+  world?.releaseShiftLock();
+  releaseStick();
+  try {
+    const { showWardrobe } = await import('./wardrobe.js?v=20261207-3');
+    if (signal.aborted || root.querySelector('dialog[open]')) return;
+    wardrobeDialog = showWardrobe(root, {
+      appearance: prefs.avatar, progress, firstVisit, reducedMotion: prefs.graphics.reducedMotion,
+      onSave(appearance) {
+        prefs.avatar = appearance;
+        world?.setAppearance(appearance);
+        if (!writeStorage(preferencesKey, prefs)) showFeedback('Your appearance is available for this visit. The browser could not save it.', { error: true });
+      },
+      onClose() {
+        wardrobeDialog = undefined;
+        if (firstVisit && !world && !signal.aborted) void startWorld();
+        updateWorld();
+        if (trigger?.isConnected && trigger !== document.body) trigger.focus({ preventScroll: true });
+      }
+    });
+    updateWorld();
+  } catch {
+    showFeedback('The wardrobe could not load. You can reopen it from More.', { error: true });
+  } finally { openingWardrobe = false; }
+}
+
+function openForge(view) {
+  forgeSelection.view = view;
+  openScreen('Metallic Forge');
+}
+
+function nearSite(site, position = world?.getPosition()) {
+  return Boolean(position && Math.hypot(position.x - site.x, position.z - site.z) <= site.radius);
+}
+
+function renderForge() {
+  if (renderForgePanel) {
+    panel.append(renderForgePanel({ el, button, row, section, statLine, select, format, petPortrait }, {
+      progress, position: world?.getPosition(), speciesById, areaById: biomesById, selection: forgeSelection, onRefresh: refreshPanel,
+      nearForge: nearSite(METALLIC_FORGE_SITE), inChrome: visibleBiome === METALLIC_FORGE_SITE.areaId, canTravel: worldReady,
+      onTravel: () => void routeToSite(METALLIC_FORGE_SITE),
+      onVisitMine: id => void travelTo(id),
+      onInspect: (species, variant, metallicId) => inspectPet(species, [variant], variant,
+        null, null, { previewMetallicId: metallicId }),
+      onCraft: (petId, profileId) => void act({ type: 'metallic-craft', petId, profileId, confirm: true }),
+      onResearch: id => void act({ type: 'metallic-research', id })
+    }));
+    return;
+  }
+  panel.append(section('Metallic Forge', forgeFailure ? 'The forge could not load. Reopen the menu to try again.' : 'Opening the forge…'));
+  if (forgeLoad || forgeFailure) return;
+  forgeLoad = import('./metallic-forge-ui.js?v=20261207-3').then(module => {
+    renderForgePanel = module.renderMetallicForge;
+  }, () => { forgeFailure = true; }).finally(() => {
+    forgeLoad = undefined;
+    if (screen === 'Metallic Forge') refreshPanel();
+    forgeFailure = false;
+  });
+}
+
+function renderGiantMine() {
+  const inMine = visibleBiome === GIANT_MINE_STATION.areaId;
+  const nearStation = nearSite(GIANT_MINE_STATION);
+  const area = section('Giant Crystal Mine', 'Bring a mining team to the excavation floor. Mine deposits to earn fragments and expand your equipment.');
+  area.append(row(button(inMine ? 'Mark the mine controls' : 'Travel to Giant Crystal Mine',
+    () => void routeToSite(GIANT_MINE_STATION), { disabled: !worldReady || nearStation }),
+    button('Farming controls', () => openScreen('Farming'))));
+  panel.append(area);
+  if (!mineModule) {
+    area.append(statLine(mineFailure ? 'The mining journal could not load. Try reopening it.' : 'Opening the mining journal…'));
+    if (!mineLoad && !mineFailure) {
+      mineLoad = import('./giant-mining.js?v=20261207-3').then(module => { mineModule = module; },
+        () => { mineFailure = true; }).finally(() => {
+        mineLoad = undefined;
+        if (screen === 'Giant Mine') refreshPanel();
+        mineFailure = false;
+      });
+    }
+    return;
+  }
+  const mining = mineModule.giantMiningStatus(progress);
+  const assignment = farmSettings(progress);
+  const deployed = assignment.enabled && assignment.area === GIANT_MINE_STATION.areaId;
+  area.append(button(deployed ? 'Team assigned to the mine' : 'Assign team to the mine',
+    () => void updateFarmSettings({ area: GIANT_MINE_STATION.areaId, policy: 'giant', enabled: true }),
+    { disabled: deployed || !canFarmArea(progress, GIANT_MINE_STATION.areaId) }));
+  if (!mining.available) area.append(statLine('Excavation unlocks at level 12 with two rebirths.'));
+  if (!nearStation) area.append(statLine('Approach the mine controls to upgrade equipment or awaken a Giant.'));
+  const facts = el('dl', 'pv-workshop-stats');
+  metric(facts, 'Fragments', format(mining.fragments));
+  metric(facts, 'Deposits broken', format(mining.breaks));
+  metric(facts, 'Recorded strikes', format(mining.strikes));
+  area.append(facts);
+  if (mining.nextMilestone) {
+    const { level, breaks, strikes, fragments } = mining.nextMilestone;
+    area.append(statLine(`Milestone ${level} · ${format(mining.breaks)} / ${format(breaks)} deposits · ` +
+      `${format(mining.strikes)} / ${format(strikes)} strikes · ${format(fragments)} bonus fragments`));
+  }
+  area.append(el('h3', '', 'Mining equipment'));
+  for (const upgrade of mining.equipment) {
+    const card = el('article', 'pv-card');
+    card.append(el('h4', '', upgrade.name), statLine(`Rank ${upgrade.rank} / ${upgrade.maxRank}`), statLine(upgrade.effect));
+    if (upgrade.cost) card.append(statLine(`${format(upgrade.cost.sunbeams)} Gold · ${format(upgrade.cost.crystals)} Crystals`));
+    if (upgrade.requiresMilestone > mining.milestone) card.append(statLine(`Requires milestone ${upgrade.requiresMilestone}`));
+    card.append(button('Upgrade ' + upgrade.name, () => void act({ type: 'upgrade-giant-mining', id: upgrade.id }),
+      { disabled: !nearStation || !upgrade.eligible || progress.wallet.sunbeams < (upgrade.cost?.sunbeams ?? Infinity) ||
+        progress.wallet.crystals < (upgrade.cost?.crystals ?? Infinity) }));
+    area.append(card);
+  }
+  const awakeningPrice = `${format(mining.claimCost.fragments)} fragments · ${format(mining.claimCost.sunbeams)} Gold · ${format(mining.claimCost.crystals)} Crystals`;
+  area.append(el('h3', '', 'Awaken from fragments'), statLine(awakeningPrice),
+    el('p', 'pv-summary', 'Register a Titanium companion of the same species before using fragments to awaken its Giant.'));
+  if (!mining.eligibleSpecies.length) area.append(statLine('No Titanium species eligible yet.'));
+  else {
+    if (!mining.eligibleSpecies.includes(requestedGiantSpecies)) requestedGiantSpecies = mining.eligibleSpecies[0];
+    area.append(select('Giant species', requestedGiantSpecies, mining.eligibleSpecies.map(id =>
+      [id, speciesById.get(id)?.name || id]), id => { requestedGiantSpecies = id; }),
+      button('Awaken with fragments', () => confirmFragmentAwakening(requestedGiantSpecies, awakeningPrice),
+        { disabled: !nearStation || !mining.available || mining.fragments < mining.claimCost.fragments || progress.wallet.sunbeams < mining.claimCost.sunbeams ||
+          progress.wallet.crystals < mining.claimCost.crystals }));
+  }
+}
+
+function confirmFragmentAwakening(speciesId, price) {
+  const trigger = document.activeElement;
+  const dialog = el('dialog', 'pv-dialog');
+  const question = 'Awaken Giant ' + speciesById.get(speciesId)?.name + '?';
+  dialog.setAttribute('aria-label', question);
+  dialog.append(el('h2', '', question), statLine(price),
+    row(button('Cancel', () => dialog.close()), button('Confirm awakening', () => {
+      dialog.close();
+      void act({ type: 'claim-giant-fragments', speciesId });
+    }, { primary: true })));
+  root.append(dialog);
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
 }
 
 function renderHelp() {
@@ -521,7 +684,7 @@ function showFeedback(text, options = {}) {
   banner.dataset.error = String(Boolean(options.error));
   if (options.pet) {
     const species = speciesById.get(options.pet.speciesId);
-    toast.replaceChildren(petPortrait(species, options.pet.variant), el('strong', '', text));
+    toast.replaceChildren(petPortrait(species, options.pet.variant, true, options.pet.metallicId), el('strong', '', text));
     toast.hidden = false;
     feedbackTimer = setTimeout(() => { toast.hidden = true; }, 4500);
   } else {
@@ -637,8 +800,8 @@ function updateWorld(farmingEvents) {
   world?.update({ progress: visibleProgress, peers, graphics: prefs.graphics, controls: prefs.controls,
     overlayOpen: Boolean(screen || modalOpen),
     farmingMovement: screen === 'Farming' && prefs.workshop.moveWhileFarming && !modalOpen,
-    renderSuspended: Boolean(connecting || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open ||
-      screen === 'Journal' && journalView === 'Giant Index'),
+    renderSuspended: Boolean(connecting || wardrobeDialog?.open || petStudioDialog?.open || openingDialog?.open || hatchDialog?.open || labDialog?.open ||
+      screen === 'Metallic Forge' || screen === 'Journal' && journalView === 'Giant Index'),
     magnetPreview: screen === 'Upgrades', waypoint: activeWaypoint(),
     farming, farmingEvents, farmOwnerId: self?.id || 'solo', generator: { active: crankActive, ratio: generator.ratio,
       tier: generator.tier, rate: generator.speed, animate: prefs.workshop.crankAnimations } });
@@ -670,6 +833,8 @@ function refreshPanel({ resetScroll = false } = {}) {
   if (screen === 'Hatch') renderHatch();
   if (screen === 'Pets') renderPets();
   if (screen === 'Farming') renderFarming();
+  if (screen === 'Giant Mine') renderGiantMine();
+  if (screen === 'Metallic Forge') renderForge();
   if (screen === 'Armory') renderArmory();
   if (screen === 'Research Hub') renderResearchHub();
   if (screen === 'Shiny Shop') renderShinyShop();
@@ -698,6 +863,7 @@ function openScreen(next) {
   if (!next || next === 'More') backToMore = false;
   if (next && storyDialog?.open) storyDialog.close();
   if (next && petStudioDialog?.open) petStudioDialog.close();
+  if (next && wardrobeDialog?.open) wardrobeDialog.close();
   if (screen === 'Atlas' && next !== 'Atlas' && atlasOwnsFullscreen) {
     atlasOwnsFullscreen = false;
     if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
@@ -792,7 +958,7 @@ function setGuideMode(mode, { reset = false } = {}) {
     guide.step = 0;
   }
   guide.mode = mode;
-  if (mode === 'guided' && canEnterBiome(progress, 'blossom-gardens')) noteGuideAction('unlock');
+  if (mode === 'guided' && meetsBiomeProgression(progress, 'blossom-gardens')) noteGuideAction('unlock');
   saveGuide();
   if (screen === 'Settings') refreshPanel();
   else if (!storyDialog?.open) terrain.querySelector('canvas')?.focus({ preventScroll: true });
@@ -875,7 +1041,7 @@ function commit(next, farmingEvents, { alreadySaved = false } = {}) {
   }
   updateHeader();
   updateWorld(farmingEvents);
-  if (activeGuideStep() && canEnterBiome(progress, 'blossom-gardens')) noteGuideAction('unlock');
+  if (activeGuideStep() && meetsBiomeProgression(progress, 'blossom-gardens')) noteGuideAction('unlock');
 }
 
 function toggleSetting(data) {
@@ -922,6 +1088,8 @@ async function executeAction(action, { quiet = false, automatic = false } = {}) 
 function describePet(pet) {
   const species = speciesById.get(pet.speciesId);
   const variant = variantById.get(pet.variant);
+  const finish = pet.metallicId && metallicProfile(pet)?.name;
+  if (finish && !pet.nickname) return [petForm(pet.variant).size === 'giant' ? 'Giant' : '', finish, species?.name].filter(Boolean).join(' ');
   return pet.nickname || [variant?.id !== 'normal' ? variant?.name : '', species?.name].filter(Boolean).join(' ');
 }
 
@@ -940,8 +1108,9 @@ async function revealHatch(result, { cue, animate = true } = {}) {
     const species = speciesById.get(pet.speciesId);
     if (!species) return [];
     return [{ pet, species, rarity: petRarityById.get(species.rarity)?.label || species.rarity,
-      variant: variantById.get(pet.variant)?.name || pet.variant, discovered: discoveries.delete(species.id),
-      appearanceDiscovered: firstForms.has(pet.id) }];
+      variant: pet.metallicId && metallicProfile(pet)?.name || variantById.get(pet.variant)?.name || pet.variant,
+      discovered: discoveries.delete(species.id),
+      appearanceDiscovered: firstForms.has(pet.id), previousPet: event.previousPet }];
   });
   if (!entries.length) {
     if (cue) sound.play(cue);
@@ -951,7 +1120,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   releaseStick();
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261207-2');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261207-3');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -1021,6 +1190,12 @@ function reportAction(event, action, { quiet, automatic }) {
     if (prefs.reveal.animations && !prefs.graphics.reducedMotion) world?.showBurst({ kind: 'hatch', variant: event.pet.variant });
     sound.play('fusion');
     showFeedback('Fused ' + describePet(event.pet) + (event.researchCrystals ? ` · +${event.researchCrystals} Crystal` : ''), { pet: event.pet });
+  } else if (event.type === 'metallic-crafted') {
+    showFeedback('Forged ' + describePet(event.pet), { pet: event.pet });
+    if (prefs.reveal.animations && prefs.reveal.specialAnimations && !prefs.graphics.reducedMotion) {
+      void revealHatch({ source: 'metallic-forge', event: { pets: [event.pet], previousPet: event.previousPet,
+        newSpecies: [], newVariants: event.freshVariant ? [event.pet.id] : [] } }, { cue: 'fusion' });
+    } else sound.play('fusion');
   } else if (event.type === 'giant-claimed') {
     reportGiantDiscovery(event);
   } else if (event.type === 'giant-awakened') {
@@ -1079,15 +1254,16 @@ function reportAction(event, action, { quiet, automatic }) {
   }
 }
 
-function petPortrait(species, variant = 'normal', showColors = true) {
+function petPortrait(species, variant = 'normal', showColors = true, metallicId) {
   const portrait = el('span', 'pv-pet-symbol');
   portrait.setAttribute('aria-hidden', 'true');
   portrait.dataset.shape = species?.shape || 'round';
   portrait.dataset.variant = variant;
+  if (metallicId) portrait.dataset.metallic = metallicId;
   portrait.style.setProperty('--pv-pet-color', species?.color || '#b39268');
   portrait.style.setProperty('--pv-pet-accent', species?.accent || '#fff5d6');
   portrait.append(el('span', 'pv-pet-head'));
-  if (species) petPreviews.attach(portrait, species, variant);
+  if (species) petPreviews.attach(portrait, species, variant, metallicId);
   if (!showColors) portrait.classList.add('pv-pet-silhouette');
   return portrait;
 }
@@ -1187,7 +1363,7 @@ function expeditionAccessKey() {
 
 function atlasAccessKey() {
   return [worldReady, visibleBiome, progress.discovered.length, progress.achievements.length, progress.surveyed?.length,
-    ...[...OVERWORLD_BIOMES, ...SPECIAL_BIOMES].map(biome => canEnterBiome(progress, biome.id))].join('/');
+    ...TRAVEL_BIOMES.map(biome => canEnterBiome(progress, biome.id))].join('/');
 }
 
 function openAtlas() {
@@ -1231,7 +1407,7 @@ function renderAtlas() {
     collection: { discovered: meadowDiscovered.length, total: meadowSpecies.size },
     eggs: meadowEggs, species: meadowDiscovered, achievement: achievements.get('meadow-complete')
   }]]);
-  for (const biome of [...OVERWORLD_BIOMES, ...SPECIAL_BIOMES]) {
+  for (const biome of TRAVEL_BIOMES) {
     const egg = eggsById.get(biome.eggId);
     regions.set(biome.id, {
       current: current === biome.id, unlocked: canEnterBiome(progress, biome.id), requirement: unlockRequirement(biome),
@@ -1247,8 +1423,8 @@ function renderAtlas() {
     toggleFullscreen: toggleAtlasFullscreen, close: closeMenu,
     selectDimension(id) {
       atlasDimension = id;
-      atlasRegion = id === 'overworld' && overworldIds.has(current) ? current :
-        dimensions.find(dimension => dimension.id === id).areas[0].id;
+      const destination = dimensions.find(dimension => dimension.id === id);
+      atlasRegion = destination.areas.some(area => area.id === current) ? current : destination.areas[0].id;
       atlasError = '';
       refreshPanel();
     },
@@ -1271,14 +1447,14 @@ function renderAtlas() {
 function renderExpedition() {
   expeditionAccess = expeditionAccessKey();
   const location = biomeAt(world?.getPosition());
-  const area = section('Biome expeditions', 'Travel to an unlocked field to mine new crystals and find its egg station.');
+  const area = section('Biome expeditions', 'Travel to a field, find its egg station, and build a team strong enough to mine its crystals.');
   const current = el('div', 'pv-expedition-location');
   current.append(el('span', '', 'Current location'), el('strong', '', location?.label || 'Sunstep Meadow'));
   if (location) current.append(button('Return to Sunstep Meadow', () => void travelTo('meadow'), { disabled: !worldReady }));
   area.append(current, button('Dimension Atlas', openAtlas, { label: 'Open Dimension Atlas', primary: true }));
   const outpost = section(RESEARCH_REALM.label, RESEARCH_REALM.description);
   const outpostOpen = canEnterBiome(progress, RESEARCH_REALM.id);
-  outpost.append(statLine(outpostOpen ? 'Unlocked · Giant nursery and endgame merchant' : unlockRequirement(RESEARCH_REALM)),
+  outpost.append(statLine('Giant nursery and endgame merchant · ' + unlockRequirement(RESEARCH_REALM)),
     row(button('Travel to ' + RESEARCH_REALM.label, () => void travelTo(RESEARCH_REALM.id), { disabled: !worldReady || !outpostOpen || location?.id === RESEARCH_REALM.id }),
       button('Researchers and merchants', () => { selectedNpc = ''; openScreen('Research Hub'); })));
   const sets = new Map(expeditionCollections(progress).map(collection => [collection.id, collection]));
@@ -1290,7 +1466,7 @@ function renderExpedition() {
     const status = el('span', 'pv-expedition-status', location?.id === biome.id ? 'You are here' : open ? 'Open' : unlockRequirement(biome));
     const heading = el('div', 'pv-expedition-heading');
     heading.append(el('h3', '', biome.label), status);
-    card.append(heading, el('p', 'pv-summary', biome.description),
+    card.append(heading, el('p', 'pv-summary', biome.description), statLine('Hatching and mining · ' + unlockRequirement(biome)),
       statLine(egg.name + ' · ' + format(egg.cost) + ' Gold · ' + sets.get(biome.id).discovered + ' / ' + sets.get(biome.id).total + ' species'),
       button('Travel to ' + biome.label, () => void travelTo(biome.id), { primary: open, disabled: !worldReady || !open || location?.id === biome.id }));
     area.append(card);
@@ -1411,9 +1587,9 @@ function renderHatch() {
     if (eggView === 'bestiary') return egg.bestiary && !egg.wildlifeAtlas && egg.habitatId === eggHabitat;
     if (eggView === 'wildlife') return egg.wildlifeAtlas && egg.habitatId === eggHabitat;
     if (eggView === 'overworld') return overworldIds.has(egg.biomeId);
-    if (eggView === 'giant') return egg.giantExclusive;
+    if (eggView === 'giant') return egg.biomeId === RESEARCH_REALM.id;
     if (eggView === 'special') return !egg.giantExclusive && specialRealmIds.has(egg.biomeId);
-    return !egg.bestiary && !egg.giantExclusive && !overworldIds.has(egg.biomeId) && !specialRealmIds.has(egg.biomeId);
+    return !egg.bestiary && egg.biomeId !== RESEARCH_REALM.id && !overworldIds.has(egg.biomeId) && !specialRealmIds.has(egg.biomeId);
   });
   const orderedEggs = selected?.biomeId && visibleEggs.includes(selected) ?
     [selected, ...visibleEggs.filter(egg => egg !== selected)] : visibleEggs;
@@ -1429,14 +1605,16 @@ function renderHatch() {
     const head = el('div', 'pv-card-head');
     head.append(eggArt, name);
     card.append(head, el('p', 'pv-summary', egg.description));
-    if (egg.giantExclusive) card.append(statLine('Guaranteed Giant · Hatch at the outpost nursery'));
+    if (egg.giantExclusive) card.append(statLine('Guaranteed Giant from the matching Titanium species you’ve registered'));
     const biome = biomesById.get(egg.biomeId);
-    if (biome && !canEnterBiome(progress, biome.id)) {
+    if (biome && !meetsBiomeProgression(progress, biome.id)) {
       card.append(statLine(biome.label + ' · ' + unlockRequirement(biome)));
     } else if (facts.generation < egg.generation) {
       card.append(statLine('Unlocks in Generation ' + egg.generation));
     } else if (facts.level < egg.level) {
       card.append(statLine('Unlocks at Level ' + egg.level));
+    } else if (egg.giantExclusive && hatchPlan(progress, egg.id).code === 'giant-titanium-required') {
+      card.append(statLine('Register an Aetherwatch Titanium companion to add its Giant to this egg.'));
     } else if (biome && !expeditionEggAt(world?.getPosition(), biome.id)) {
       card.append(statLine('Hatch at the egg station in ' + biome.label + '.'));
       if (biomeAt(world?.getPosition())?.id !== biome.id) {
@@ -1646,7 +1824,8 @@ function rarityBadge(card, species) {
   return el('span', 'pv-rarity-badge', rarity.label);
 }
 
-function inspectPet(species, variants, initialVariant, ownedPet = null, previewItem = null, { giantIndex = false, awakeningPet } = {}) {
+function inspectPet(species, variants, initialVariant, ownedPet = null, previewItem = null,
+  { giantIndex = false, awakeningPet, previewMetallicId } = {}) {
   if (petStudioDialog?.open) return;
   const dialog = el('dialog', 'pv-dialog pv-pet-studio');
   if (giantIndex) dialog.classList.add('pv-giant-studio');
@@ -1778,15 +1957,18 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   function setAppearance() {
     const selected = currentPet();
     const specimen = selected?.variant === variant ? selected : null;
-    const stats = petCombatStats(specimen || { speciesId: species.id, variant }, specimen ? progress : undefined);
+    const metallicId = previewMetallicId || specimen?.metallicId;
+    const displayed = specimen || { speciesId: species.id, variant, metallicId };
+    const stats = petCombatStats(displayed, specimen ? progress : undefined);
     let gear = gearForPet(progress, specimen);
     if (preview) gear = [...gear.filter(item => item.slot !== preview.slot), preview];
-    const scale = studio?.setVariant(variant, stats, gear);
+    const scale = studio?.setVariant(variant, stats, gear, metallicId);
     title.textContent = selected?.nickname || species.name;
     if (giantIndex) registration.textContent = progress.variantDiscoveries.includes(`${species.id}:${variant}`) ?
       'Registered in your Giant Index' : 'Preview · This form is still unregistered';
     dimensions.replaceChildren();
     metric(dimensions, 'Variant', variantById.get(variant).name);
+    if (metallicId) metric(dimensions, previewMetallicId ? 'Finish preview' : 'Forged finish', metallicProfile(displayed)?.name);
     const season = formatSeasonOrigin(specimen?.seasonOrigin);
     if (season) metric(dimensions, 'First obtained', season);
     if (species.generation) metric(dimensions, 'Generation', String(species.generation));
@@ -1843,12 +2025,14 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   world?.update({ renderSuspended: true });
   setAppearance();
   refreshWardrobe();
-  void import('./pet-studio.js?v=20261207-2').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261207-3').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     const graphics = prefs.graphics;
     const appearanceEffects = { shine: graphics.petGlow && graphics.shinyEffects, metalGlints: graphics.petGlow && graphics.chromeSparkles,
       intensity: graphics.sparkleIntensity * (graphics.reducedEffects ? .32 : 1),
+      quality: graphics.quality, reducedFlash: graphics.reducedFlash || graphics.reducedEffects,
+      bloom: graphics.metallicBloom, trails: graphics.metallicTrails,
       particles: graphics.reducedEffects && graphics.particles !== 'off' ? 'low' : graphics.particles };
     studio = mountPetStudio(stage, species, { reducedMotion: graphics.reducedMotion, appearanceEffects,
       glowStrength: rareGlowStrength(graphics),
@@ -1871,7 +2055,7 @@ function petEntry(pet, manage = false, bulkSelection = null) {
   copy.append(el('h3', '', describePet(pet)), row(badge, el('span', 'pv-pet-meta',
     [species.generation ? 'Gen ' + species.generation : '', role, equipped ? 'Equipped' : ''].filter(Boolean).join(' · '))),
     el('p', 'pv-summary', `${stats.damage} damage · ${stats.attackRate} hits/s · ${stats.moveSpeed} m/s · ${stats.attackRange} m reach`));
-  head.append(petPortrait(species, pet.variant), copy);
+  head.append(petPortrait(species, pet.variant, true, pet.metallicId), copy);
   card.append(head);
   if (bulkSelection) card.append(checkbox('Select ' + describePet(pet), bulkSelection.ids.has(pet.id), enabled => {
     if (enabled && bulkSelection.ids.size >= 64) return bulkSelection.update();
@@ -1992,7 +2176,7 @@ function equippedTeam(facts) {
       const species = speciesById.get(pet.speciesId);
       const stats = petCombatStats(pet, progress);
       slot.dataset.state = 'equipped';
-      slot.append(petPortrait(species, pet.variant));
+      slot.append(petPortrait(species, pet.variant, true, pet.metallicId));
       copy.append(el('strong', '', describePet(pet)),
         el('small', '', 'Slot ' + number + ' · ' + format(stats.damage) + ' damage'));
     } else if (requirement) {
@@ -2407,9 +2591,13 @@ function openResearchNpc(id, talk = false) {
 }
 
 async function routeToResearchNpc(npc) {
+  return routeToSite(npc, npc.name + ' · ' + npc.label);
+}
+
+async function routeToSite(site, label = site.label) {
   const location = biomeAt(world?.getPosition())?.id || 'meadow';
-  if (location !== npc.areaId && !await travelTo(npc.areaId)) return;
-  researchWaypoint = { ...npc, areaId: npc.areaId === 'meadow' ? undefined : npc.areaId, label: npc.name + ' · ' + npc.label };
+  if (location !== site.areaId && !await travelTo(site.areaId)) return;
+  researchWaypoint = { ...site, areaId: site.areaId === 'meadow' ? undefined : site.areaId, label };
   closeMenu();
 }
 
@@ -2608,6 +2796,7 @@ function renderJournal() {
   else if (journalView === chromaticIndex || journalView === 'Shiny Index') renderFormIndex(journalView);
   else if (journalView === 'Statistics') renderStatistics(scores);
   else if (journalView === 'Metallic Index') {
+    panel.append(button('View all 100 Metallic finishes', () => openForge('collection'), { primary: true }));
     const known = new Set(progress.variantDiscoveries);
     panel.append(...renderVariantIndex(researchUi, {
       progress, index: discoveryIndex(progress, speciesById), filter: metalIndexTier, speciesById, variantById,
@@ -2937,6 +3126,9 @@ function renderSettings() {
     choice('graphics', 'ambientOcclusion', 'Ambient occlusion', 'Adds contact shadows on High and Ultra.'),
     choice('graphics', 'environmentReflections', 'Environmental reflections', 'Reflects the surroundings on Metallic and Chromatic pets and in High and Ultra environments.'),
     choice('graphics', 'chromeSparkles', metallicAndChromatic + ' sparkles'), slider('Sparkle intensity', 'sparkleIntensity', 'graphics'),
+    choice('graphics', 'metallicBloom', 'Metallic bloom'),
+    choice('graphics', 'metallicTrails', 'Metallic movement trails'),
+    choice('graphics', 'reducedFlash', 'Reduced flashes'),
     choice('graphics', 'reducedEffects', 'Reduced effects', 'Softens pet glow and sparkles and turns off bloom and shake.'),
     slider('HUD size', 'hudSize', 'graphics', value => Math.round(80 + value * .4) + '%'),
     choice('graphics', 'showHudDetails', 'Show farming HUD'),
@@ -3011,7 +3203,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261207-2');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261207-3');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -3064,7 +3256,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261207-2');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261207-3');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -3282,9 +3474,10 @@ function askReset() {
   dialog.append(el('h2', '', 'Restore default settings?'),
     el('p', 'pv-summary', 'Your pets, upgrades and balances will stay in your save.'), row(button('Cancel', close),
       button('Restore defaults', () => {
-        const { guide } = prefs;
+        const { guide, avatar } = prefs;
         prefs = defaultPreferences();
         prefs.guide = guide;
+        prefs.avatar = avatar;
         writeStorage(preferencesKey, prefs);
         sound.configure(prefs.audio);
         updateWorld();
@@ -3663,11 +3856,17 @@ function tickFarming() {
     crystalBuffElapsed = 0;
   }
   const discoveries = [];
+  let miningMilestone;
+  let mined = false;
   const events = soloFarm.advance([{ id: 'solo', position, progress: next }], now, (_, reward) => {
     const awarded = awardCrystalBreak(next, reward, { now });
     if (awarded.event.type === 'error') return false;
     next = awarded.progress;
     if (awarded.event.giantDiscovery) discoveries.push(awarded.event.giantDiscovery);
+    if (awarded.event.mining) {
+      mined = true;
+      miningMilestone = awarded.event.mining.milestoneReached || miningMilestone;
+    }
     return true;
   });
   const rewards = collectEligibleDrops(next, { now, position, cranking: crankActive });
@@ -3685,8 +3884,14 @@ function tickFarming() {
     updateWorld(events);
   }
   showFarmingEvents(events);
+  if (miningMilestone) reportMiningMilestone(miningMilestone);
+  if (mined && screen === 'Giant Mine') refreshPanel();
   for (const discovery of discoveries) reportGiantDiscovery(discovery);
   if (discoveries.length && (screen === 'Farming' || screen === 'Journal' && journalView === 'Giant Index')) refreshPanel();
+}
+
+function reportMiningMilestone(milestone) {
+  showFeedback(`Excavation milestone ${milestone.level} complete · ${format(milestone.fragments)} bonus fragments.`);
 }
 
 function refreshRewardsPanel() {
@@ -3732,6 +3937,10 @@ const online = createOnlineClient({
     if (event.type === 'collect') reportAction(event, {}, { quiet: true });
     commit(next);
     refreshSeasonMuseum();
+    if (event.mining) {
+      if (event.mining.milestoneReached) reportMiningMilestone(event.mining.milestoneReached);
+      if (screen === 'Giant Mine') refreshPanel();
+    }
     if (event.giantDiscovery) {
       reportGiantDiscovery(event.giantDiscovery);
       if (screen === 'Farming' || screen === 'Journal' && journalView === 'Giant Index') refreshPanel();
@@ -3880,9 +4089,10 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261207-2');
+    const { mountWorld } = await import('./world.js?v=20261207-3');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
+      appearance: prefs.avatar,
       onGather: nodeId => void act({ type: 'gather', nodeId }),
       async onCollect(dropId) {
         if (document.hidden || connecting) return false;
@@ -3890,7 +4100,9 @@ async function startWorld() {
         return event?.type === 'collect';
       },
       onInteract(id) {
-        if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
+        if (id === METALLIC_FORGE_SITE.id) { researchWaypoint = null; openForge('craft'); }
+        else if (id === GIANT_MINE_STATION.id) { researchWaypoint = null; openScreen('Giant Mine'); }
+        else if (storyPosts.has(id)) openStoryDialogue(storyPosts.get(id));
         else if (id === RARITY_SHOP_SITE.id) { researchWaypoint = null; openScreen('Shiny Shop'); }
         else if (researchNpcsById.has(id)) openResearchNpc(id, true);
         else if (id === ARMORY_BLACKSMITH.id) { smithWaypoint = false; openScreen('Armory'); }
@@ -3912,7 +4124,7 @@ async function startWorld() {
           const egg = eggsById.get(id);
           if (egg) {
             activeEgg = id;
-            if (egg.giantExclusive) eggView = 'giant';
+            if (egg.biomeId === RESEARCH_REALM.id) eggView = 'giant';
             else if (egg.wildlifeAtlas) { eggView = 'wildlife'; eggHabitat = egg.habitatId; }
             else if (specialRealmIds.has(egg.biomeId)) eggView = 'special';
             else if (overworldIds.has(egg.biomeId)) eggView = 'overworld';
@@ -3966,7 +4178,7 @@ async function startWorld() {
         worldReady = available;
         worldNotice.hidden = available;
         worldNotice.textContent = available ? '' : '3D graphics are unavailable on this device.';
-        if (screen === 'Explore' || screen === 'Atlas') refreshPanel();
+        if (['Explore', 'Atlas', 'Metallic Forge', 'Giant Mine'].includes(screen)) refreshPanel();
       }
     });
     soloFarm = createFarmingWorld({ stats: petCombatStats });
@@ -4036,17 +4248,25 @@ window.addEventListener('pagehide', event => {
 if (!prefs.workshop.keepAssigned && farmSettings(solo).area) {
   commit(applyAction(solo, { type: 'farm-settings', settings: { area: null } }).progress);
 }
-const indexRoutes = { '#giant-index': 'Giant Index', '#metallic-index': 'Metallic Index',
+const indexRoutes = { '#giant-index': 'Giant Index', '#metallic-index': 'Metallic Forge',
   '#chromatic-index': chromaticIndex, '#shiny-index': 'Shiny Index' };
 if (!restartStage && indexRoutes[location.hash]) {
-  screen = 'Journal';
+  screen = indexRoutes[location.hash] === 'Metallic Forge' ? 'Metallic Forge' : 'Journal';
   journalView = indexRoutes[location.hash];
 }
 window.addEventListener('hashchange', () => {
-  if (!restartStage && indexRoutes[location.hash]) openJournal(indexRoutes[location.hash]);
+  if (restartStage || !indexRoutes[location.hash]) return;
+  if (location.hash === '#metallic-index') openForge('collection');
+  else openJournal(indexRoutes[location.hash]);
 }, { signal });
 updateHeader();
 refreshPanel();
-void startWorld();
-if (restartStage) resumeRestart();
+if (!restartStage && !previousSave && !prefs.avatar?.complete && location.hash === '') {
+  void openWardrobe(true).then(() => {
+    if (!wardrobeDialog && !world && !signal.aborted) void startWorld();
+  });
+} else {
+  void startWorld();
+  if (restartStage) resumeRestart();
+}
 window.addEventListener('pageshow', event => { if (event.persisted && restartStage) resumeRestart(); }, { signal });

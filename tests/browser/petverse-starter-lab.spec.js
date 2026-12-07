@@ -17,7 +17,10 @@ test('new solo explorers can visit the 3D lab, inspect and befriend exactly one 
     localStorage.setItem(preferencesKey, JSON.stringify({ graphics: { quality: 'low', reducedMotion: true, particles: 'off' } }));
   }, { preferencesKey });
   await page.goto(launch);
+  await page.locator('iframe[title="Petverse Online"]').scrollIntoViewIfNeeded();
   const game = embedded(page);
+  const creator = game.getByRole('dialog', { name: 'Create your explorer' });
+  await action(creator, 'Use default & play').click({ timeout: 20_000 });
   const choice = action(game, 'Meet the starters');
   await expect(choice).toBeVisible({ timeout: 25_000 });
   await choice.press('Enter');

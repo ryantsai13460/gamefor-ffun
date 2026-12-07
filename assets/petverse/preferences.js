@@ -1,5 +1,6 @@
-import { audioDefaults } from './sound.js?v=20261207-1';
+import { audioDefaults } from './sound.js?v=20261207-3';
 import { defaultBindings, restoreBindings } from './control-bindings.js?v=20261203-2';
+import { restoreAppearance } from './wardrobe-data.js?v=20261207-3';
 
 export const soloKey = 'ffun-petverse-solo-v1';
 export const preferencesKey = 'ffun-petverse-preferences-v1';
@@ -18,6 +19,7 @@ export function rareGlowStrength({ petGlow = true, reducedEffects = false } = {}
 
 export function defaultPreferences() {
   return {
+    avatar: restoreAppearance(),
     reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true, specialAnimations: true },
     notifications: { shiny: true, metallic: true, chrome: true, 'shiny-chrome': true, 'giant-titanium': true,
       gold: true, diamond: true, obsidian: true, titanium: true, mythic: true,
@@ -26,7 +28,8 @@ export function defaultPreferences() {
     graphics: {
       quality: 'medium', particles: 'medium', shadows: true, petGlow: true, shinyEffects: true, rareAnimations: true,
       showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false,
-      showPetNames: true, chromeSparkles: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
+      showPetNames: true, chromeSparkles: true, metallicTrails: true, metallicBloom: true, reducedFlash: false,
+      collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
       cameraFov: .5, cameraShoulder: .75, firstPerson: false, hudSize: .5, showHudDetails: true, minimalHud: false,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
       ambientOcclusion: true, environmentReflections: true, sparkleIntensity: .65, reducedEffects: false,
@@ -65,6 +68,7 @@ export function readPreferences() {
   const stored = readStorage(preferencesKey);
   const defaults = defaultPreferences();
   for (const [group, fields] of Object.entries(defaults)) {
+    if (group === 'avatar') continue;
     for (const [id, fallback] of Object.entries(fields)) {
       const value = stored?.[group]?.[id];
       if (typeof fallback === 'boolean' && typeof value === 'boolean') fields[id] = value;
@@ -74,6 +78,7 @@ export function readPreferences() {
       if (availableValues[id]?.includes(value)) fields[id] = value;
     }
   }
+  defaults.avatar = restoreAppearance(stored?.avatar);
   Object.assign(defaults.controls, restoreBindings(stored?.controls));
   return defaults;
 }

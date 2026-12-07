@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { dressMetalCoat } from './metallic-finish.js?v=20261207-1';
+import { dressMetalCoat, isExtendedCoat } from './metallic-finish.js?v=20261207-3';
 
 const profiles = Object.freeze({
   twigpup: ['fur', .031],
@@ -152,19 +152,20 @@ function speciesMaps(kit, spec, finish) {
   return [map, bump];
 }
 
-export function creatureSurface(kit, spec, variant, base) {
+export function creatureSurface(kit, spec, variant, base, forgeProfile) {
   if (spec.family || spec.seasonMonth || !spec.id) return base;
   const native = profileByShape.get(spec.shape) || 'skin';
   const [finish, scale] = profiles[spec.id] || [native, reliefScale[native]];
-  const key = `surface:${spec.id}:${variant}`;
+  const extended = isExtendedCoat(forgeProfile);
+  const key = `surface:${spec.id}:${variant}${extended ? ':' + forgeProfile.id : ''}`;
   if (kit.materials.has(key)) return kit.materials.get(key);
   const [map, bump] = speciesMaps(kit, spec, finish);
   const metal = Boolean(base.envMap);
   const envMap = variant === 'diamond' ? kit.steel('#def7ff', true, true).envMap : base.envMap;
   const material = metal ? new THREE.MeshPhysicalMaterial({ color: base.color, envMap, map }) : base.clone();
   material.name = `Petverse ${spec.id} ${finish} coat`;
-  if (metal) dressMetalCoat(kit, material, variant, finish);
-  else {
+  if (metal && !extended) dressMetalCoat(kit, material, variant, finish);
+  else if (!metal) {
     material.map = map;
     material.bumpMap = bump;
     material.bumpScale = scale;

@@ -10,7 +10,7 @@ test('the opening plays real 3D scenes and returns focus without changing the ad
   await page.addInitScript(key => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     localStorage.setItem(key, JSON.stringify({
-      graphics: { quality: 'low', reducedMotion: true, particles: 'off' }
+      graphics: { quality: 'low', reducedMotion: true, particles: 'off' }, avatar: { complete: true }
     }));
     window.observedOpeningNotes = [];
     window.AudioContext = class extends window.AudioContext {

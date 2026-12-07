@@ -1,5 +1,6 @@
 const outpostId = 'aetherwatch-outpost';
 const eggId = 'giant-resonance-egg';
+export const AETHERWATCH_COMPANION_EGG_ID = 'aetherwatch-companion-egg';
 
 export const GIANT_PETS = Object.freeze([
   { id: 'skybridge-bront', name: 'Skybridge Bront', rarity: 'legendary', power: 239, shape: 'deer', color: '#397a65', accent: '#cce7a8',
@@ -20,16 +21,23 @@ export const GIANT_PETS = Object.freeze([
   { id: 'horizon-kite', name: 'Horizon Kite', rarity: 'celestial', power: 291, shape: 'manta', color: '#54478f', accent: '#ffbb86',
     combatRole: 'scout', attackRate: 1.19, movementSpeed: 8.55, attackRange: 2.75,
     description: 'A fork-tailed sky ray with folding wing tips and a swift diving strike.' }
-].map(species => Object.freeze({ ...species, generation: 3, biomeId: outpostId, eggId,
+].map(species => Object.freeze({ ...species, generation: 3, biomeId: outpostId, eggId, baseEggId: AETHERWATCH_COMPANION_EGG_ID,
   preferredVariant: 'giant', giantExclusive: true })));
 
 const hatchWeights = [2700, 2350, 1900, 1500, 1050, 500];
 export const GIANT_EGGS = Object.freeze([Object.freeze({
   id: eggId, name: 'Giant Resonance Egg', biomeId: outpostId, generation: 3, level: 10,
   cost: 9800, color: '#84c5ca', special: true, giantExclusive: true, preferredVariant: 'giant',
-  description: 'Hatched at Aetherwatch Outpost. Every shell contains one of six Giant species.',
+  description: 'Hatched at Aetherwatch Outpost. Each roll includes only species whose Titanium finish you already registered.',
   pool: Object.freeze(GIANT_PETS.map((species, index) => Object.freeze({ speciesId: species.id, weight: hatchWeights[index] })))
 })]);
+
+export const AETHERWATCH_COMPANION_EGG = Object.freeze({
+  id: AETHERWATCH_COMPANION_EGG_ID, name: 'Aetherwatch Companion Egg', biomeId: outpostId, generation: 3, level: 10,
+  cost: 4200, color: '#91c5d6', special: true, stationOnly: true,
+  description: 'Meet the six Aetherwatch species at their ordinary size so you can register Titanium and later unlock their Giant forms.',
+  pool: GIANT_EGGS[0].pool
+});
 
 const crystalSpeciesTotal = hatchWeights.reduce((total, weight) => total + weight, 0);
 

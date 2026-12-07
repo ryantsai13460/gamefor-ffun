@@ -223,3 +223,56 @@ test('Giant Crystal stages remain readable with nearby discovery and reduced eff
   expect(new Set(result.hashes).size).toBe(5);
   expect(result.error).toBe(0);
 });
+
+test('Giant Mine equipment visibly responds to authoritative strikes and respects reduced motion', async ({ page }) => {
+  await page.goto('/assets/petverse/mine-art.js');
+  const result = await page.evaluate(async () => {
+    const THREE = await import('/assets/petverse/vendor/three/three.module.min.js');
+    const { createMineView, createGiantMineStation } = await import('/assets/petverse/mine-art.js');
+    const { createModelKit } = await import('/assets/petverse/models.js');
+    const scene = new THREE.Scene();
+    const kit = createModelKit();
+    const host = document.createElement('section');
+    document.body.append(host);
+    const mine = createMineView(scene, kit, host, {
+      groundHeight: () => 0, projectLabel: (_, label, __, shown) => { label.hidden = !shown; }
+    });
+    const context = {
+      kit, at(x, z, name) { const group = new THREE.Group(); group.name = name; group.position.set(x, 0, z); scene.add(group); return group; },
+      label(_group, title) { return title; }
+    };
+    const station = createGiantMineStation(context).interactables[0];
+    const state = { id: 'excavation-a', areaId: 'giant-crystal-mine', familyId: 'excavation-laminate',
+      health: 176250, maxHealth: 176250, specialTier: 0, x: 0, z: 0, targeted: 1, miningStrikes: 0 };
+    const traveler = { x: 2, z: 1 };
+    const graphics = { particles: 'medium', quality: 'high' };
+    mine.sync({ crystals: [state] }, 'solo');
+    mine.animate(.016, 3, traveler, graphics);
+    const pivot = scene.getObjectByName('Vehicle-mounted extraction hammer').children.at(-1);
+    const resting = pivot.rotation.z;
+    mine.animate(.016, 4, traveler, graphics);
+    const idle = pivot.rotation.z;
+    mine.sync({ crystals: [{ ...state, health: 162000, miningStrikes: 1, miningEquipmentTier: 3 }] }, 'solo');
+    const attachments = pivot.children.filter(part => part.name.startsWith('Excavator attachment')).map(part => part.visible);
+    mine.emit([{ id: 1, type: 'damage', excavation: true, crystalId: state.id, damage: 14250, x: 0, z: 0 }], graphics, 'solo', traveler);
+    mine.animate(.016, 5, traveler, graphics);
+    const struck = pivot.rotation.z;
+    mine.animate(.016, 5.02, traveler, { ...graphics, reducedMotion: true });
+    const reduced = pivot.rotation.z;
+    const label = host.querySelector('[data-mining-strikes]');
+    const geometryCount = station.group.children.length;
+    mine.destroy();
+    kit.dispose();
+    return { resting, idle, struck, reduced, station: station.id, geometryCount, attachments, count: label.dataset.miningStrikes,
+      hp: label.querySelector('meter').value, text: label.querySelector('small').textContent };
+  });
+  expect(result.station).toBe('giant-mine-control');
+  expect(result.geometryCount).toBeGreaterThan(10);
+  expect(result.attachments).toEqual([true, true, true, false]);
+  expect(result.idle).toBe(result.resting);
+  expect(result.reduced).toBe(result.resting);
+  expect(result.struck).toBeGreaterThan(result.resting + .5);
+  expect(result.count).toBe('1');
+  expect(result.hp).toBe(162000);
+  expect(result.text).toBe('1 strike');
+});

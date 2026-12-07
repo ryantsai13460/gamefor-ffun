@@ -1,4 +1,4 @@
-import { PERMANENT_BIOMES } from './special-biomes.js?v=20261203-2';
+import { GIANT_CRYSTAL_MINE, PERMANENT_BIOMES } from './special-biomes.js?v=20261207-3';
 import { CRYSTAL_CHRONICLE, ETERNAL_CRYSTAL_BIOME } from './realm16.js?v=20261203-2';
 import { RESEARCH_REALM } from './research-sites.js?v=20261203-5';
 import { WINTER_BIOME } from './winter-biome.js?v=20261202-7';
@@ -54,7 +54,7 @@ export const OVERWORLD_BIOMES = Object.freeze([
 
 export const OVERWORLD_SURVEYS = Object.freeze(OVERWORLD_BIOMES.map(area => area.survey));
 export const SEASONAL_BIOMES = Object.freeze([WINTER_BIOME]);
-export const SPECIAL_BIOMES = Object.freeze([...PERMANENT_BIOMES, ETERNAL_CRYSTAL_BIOME, RESEARCH_REALM, ...SEASONAL_BIOMES]);
+export const SPECIAL_BIOMES = Object.freeze([...PERMANENT_BIOMES, ETERNAL_CRYSTAL_BIOME, RESEARCH_REALM, GIANT_CRYSTAL_MINE, ...SEASONAL_BIOMES]);
 export const SPECIAL_SURVEYS = Object.freeze([...SPECIAL_BIOMES.map(area => area.survey).filter(Boolean), ...CRYSTAL_CHRONICLE]);
 export const REGION_SURVEYS = Object.freeze([...OVERWORLD_SURVEYS, ...SPECIAL_SURVEYS]);
 export const TRAVEL_BIOMES = Object.freeze([...EXPEDITION_BIOMES, ...OVERWORLD_BIOMES, ...SPECIAL_BIOMES]);
@@ -74,7 +74,11 @@ export function landGroup(position) {
   return EXPEDITION_LAND.find(land => Math.hypot(position.x - land.x, position.z - land.z) <= land.radius)?.id || 'meadow';
 }
 
-export function canEnterBiome(progress, id) {
+export function canEnterBiome(_progress, id) {
+  return id === 'meadow' || byId.has(id);
+}
+
+export function meetsBiomeProgression(progress, id) {
   if (id === 'meadow') return true;
   const biome = byId.get(id);
   return Boolean(biome && (progress?.xp || 0) >= 12 * biome.level * (biome.level - 1) &&
@@ -86,19 +90,14 @@ export function isExpeditionLand(x, z) {
   return EXPEDITION_LAND.some(land => Math.hypot(x - land.x, z - land.z) <= land.radius);
 }
 
-export function mayEnterExpeditionBiome(progress, x, z, from) {
+export function mayEnterExpeditionBiome(_progress, x, z, from) {
   if (!isExpeditionLand(x, z)) return false;
-  if (from && landGroup(from) !== landGroup({ x, z })) return false;
-  const biome = biomeAt({ x, z });
-  if (!biome || canEnterBiome(progress, biome.id)) return true;
-  // An existing position can leave a locked biome by moving outward.
-  return biomeAt(from) === biome && Math.hypot(x - biome.x, z - biome.z) > Math.hypot(from.x - biome.x, from.z - biome.z);
+  return !from || landGroup(from) === landGroup({ x, z });
 }
 
-export function expeditionDestination(progress, id) {
+export function expeditionDestination(_progress, id) {
   if (id === 'meadow') return MEADOW_ARRIVAL;
-  const biome = byId.get(id);
-  return biome && canEnterBiome(progress, id) ? biome.arrival : null;
+  return byId.get(id)?.arrival || null;
 }
 
 export function expeditionEggAt(position, id) {

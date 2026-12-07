@@ -1,5 +1,6 @@
-import { WORLD_EXTENT } from "./biomes.js?v=20261203-5";
+import { WORLD_EXTENT } from "./biomes.js?v=20261207-3";
 import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261207-1";
+import { GIANT_CRYSTAL_MINE } from "./special-biomes.js?v=20261207-3";
 
 const sessionPath = "/v1/petverse";
 const tokenKey = "gamefor-ffun-petverse-accounts-v1";
@@ -18,9 +19,11 @@ const roomSteps = new Set(["regenerate", "close"]);
 const roomCodePattern = /^PET-[0-9A-F]{10}$/;
 const metricPattern = /^[a-z][a-zA-Z0-9-]{0,47}$/;
 const positionActions = new Set(["gather", "collect", "hatch", "rebirth", "assign-farm-here", "generatorStart", "generatorClaim",
-  "survey-landmark", "story-talk", "seasonVisit", "armoryCraft", "research-hub"]);
+  "survey-landmark", "story-talk", "seasonVisit", "armoryCraft", "research-hub", "upgrade-giant-mining",
+  "claim-giant-fragments", "metallic-craft", "metallic-research"]);
 const positionUpgradeIds = new Set(RARITY_SHOP_UPGRADES.map(item => item.id));
 const worldIdentifier = /^[A-Za-z0-9_-]{1,64}$/;
+const metallicIdentifier = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const farmEventTypes = new Set(["damage", "break", "respawn", "giant-discovery", "giant-stage"]);
 const farmPetStates = new Set(["travel", "attack", "wait"]);
 
@@ -111,7 +114,8 @@ function readActor(value) {
   const position = readPosition(value);
   if (!position || typeof value.id !== "string" || !value.id || typeof value.name !== "string") return null;
   const pet = value.pet && typeof value.pet.speciesId === "string" && typeof value.pet.variant === "string"
-    ? { speciesId: value.pet.speciesId.slice(0, 50), variant: value.pet.variant.slice(0, 20), gear: readGear(value.pet.gear) } : null;
+    ? { speciesId: value.pet.speciesId.slice(0, 50), variant: value.pet.variant.slice(0, 20), gear: readGear(value.pet.gear),
+        ...readMetallic(value.pet) } : null;
   return { id: value.id.slice(0, 64), name: value.name.trim().slice(0, 36), ...position, pet };
 }
 
@@ -122,7 +126,7 @@ function readPeers(value) {
 function readOffer(value) {
   if (!Array.isArray(value) || value.length > 4 || value.some(item => !item ||
       typeof item.id !== "string" || typeof item.speciesId !== "string" || typeof item.variant !== "string")) return null;
-  return value.map(({ id, speciesId, variant }) => ({ id, speciesId, variant }));
+  return value.map(item => ({ id: item.id, speciesId: item.speciesId, variant: item.variant, ...readMetallic(item) }));
 }
 
 function readTrade(value) {
@@ -181,6 +185,19 @@ function readGear(value) {
   return Array.isArray(value) ? value.slice(0, 8).filter(farmId) : [];
 }
 
+function readMetallic(item) {
+  return typeof item?.metallicId === "string" && metallicIdentifier.test(item.metallicId) ?
+    { metallicId: item.metallicId } : {};
+}
+
+function miningFields(item) {
+  if (item.areaId !== GIANT_CRYSTAL_MINE.id || !Number.isSafeInteger(item.miningStrikes) ||
+      item.miningStrikes < 0 || item.miningStrikes > 5_000_000) return {};
+  return { miningStrikes: item.miningStrikes,
+    ...(Number.isInteger(item.miningEquipmentTier) && item.miningEquipmentTier >= 0 && item.miningEquipmentTier <= 4 ?
+      { miningEquipmentTier: item.miningEquipmentTier } : {}) };
+}
+
 function specialTier(value) {
   return Number.isInteger(value) && value >= 0 && value <= 3;
 }
@@ -195,7 +212,8 @@ function readFarmCrystal(item) {
       !farmPoints(item.health) || !farmPoints(item.maxHealth) || !item.maxHealth || item.health > item.maxHealth ||
       !specialTier(item.specialTier)) return null;
   const { id, areaId, familyId, x, z, health, maxHealth, targeted, specialTier: tier, readyAt } = item;
-  return { id, areaId, familyId, x, z, health, maxHealth, specialTier: tier, ...giantFields(item),
+  return { id, areaId, familyId, x, z, health, maxHealth, specialTier: tier, ...giantFields(item), ...miningFields(item),
+    ...(item.metallicRich === true ? { metallicRich: true } : {}),
     targeted: Number.isInteger(targeted) && targeted >= 0 && targeted <= 256 ? targeted : 0,
     readyAt: Number.isSafeInteger(readyAt) && readyAt >= 0 ? readyAt : 0 };
 }
@@ -204,7 +222,7 @@ function readFarmPet(item) {
   if (!farmPosition(item) || !farmId(item.id) || !farmId(item.ownerId) || !farmId(item.speciesId) ||
       !farmId(item.variant) || !farmPetStates.has(item.state)) return null;
   const { id, ownerId, speciesId, variant, x, z, heading, state, targetId } = item;
-  return { id, ownerId, speciesId, variant, x, z, state, gear: readGear(item.gear),
+  return { id, ownerId, speciesId, variant, x, z, state, gear: readGear(item.gear), ...readMetallic(item),
     heading: Number.isFinite(heading) && Math.abs(heading) <= Math.PI ? heading : 0,
     targetId: farmId(targetId) ? targetId : null };
 }
@@ -214,6 +232,9 @@ function readFarmEvent(item) {
       !farmId(item.crystalId) || !farmId(item.areaId) || !farmId(item.familyId) || !specialTier(item.specialTier)) return null;
   const { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ownerId, attackerId, petId, damage, gold } = item;
   return { id, type, crystalId, areaId, familyId, x, z, specialTier: tier, ...giantFields(item),
+    ...(item.metallicRich === true ? { metallicRich: true } : {}),
+    ...(type === "damage" && item.excavation === true && areaId === GIANT_CRYSTAL_MINE.id ?
+      { excavation: true, ...miningFields(item) } : {}),
     ...(type === 'damage' && item.ability === 'giant-pulse' ? { ability: item.ability } : {}),
     ...(farmId(ownerId) ? { ownerId } : {}), ...(farmId(petId) ? { petId } : {}),
     ...(farmId(attackerId) ? { attackerId } : {}),

@@ -1,27 +1,27 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261203-5';
-import { BIOME_LIGHT } from './expedition-art.js?v=20261203-5';
+import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=20261207-3';
+import { BIOME_LIGHT } from './expedition-art.js?v=20261207-3';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
-import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-5';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261207-1';
-import { createMeadow } from './meadow.js?v=20261207-1';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261207-2';
-import { STORY_POSTS } from './story.js?v=20261203-5';
+import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261207-3';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261207-3';
+import { createMeadow } from './meadow.js?v=20261207-3';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261207-3';
+import { STORY_POSTS } from './story.js?v=20261207-3';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261207-1';
+import { createMineView } from './mine-art.js?v=20261207-3';
 import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261202-7';
-import { canFarmArea } from './farming.js?v=20261207-1';
+import { canFarmArea } from './farming.js?v=20261207-3';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261203-2';
 import { PLAYER_SLOW_SPEED, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261203-2';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
-import { animateExplorer } from './explorer-model.js?v=20261202-5';
-import { cameraFovDegrees, controlDefaults, rareGlowStrength } from './preferences.js?v=20261207-1';
+import { animateExplorer, setExplorerAppearance } from './explorer-model.js?v=20261207-3';
+import { cameraFovDegrees, controlDefaults, rareGlowStrength } from './preferences.js?v=20261207-3';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { controlAction } from './control-bindings.js?v=20261203-2';
 import { readController } from './controller-input.js?v=20261203-2';
-import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261207-1';
+import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261207-3';
 import { approachCompanion, companionFormationSlot, companionSpace, companionTarget } from './companion-path.js?v=20261207-1';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
@@ -31,7 +31,8 @@ const displayOptions = {
   quality: 'medium', shadows: true, particles: 'medium', petGlow: true, shinyEffects: true, chromeSparkles: true, rareAnimations: true,
   showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false, showPetNames: true,
   collectionNumbers: true, shake: false, reducedMotion: false, cameraSensitivity: .5, cameraDistance: .5,
-  cameraFov: .5, cameraShoulder: .75, firstPerson: false, sparkleIntensity: .65, reducedEffects: false
+  cameraFov: .5, cameraShoulder: .75, firstPerson: false, sparkleIntensity: .65, reducedEffects: false,
+  metallicTrails: true, metallicBloom: true, reducedFlash: false
 };
 const directions = new Set(['forward', 'back', 'left', 'right']);
 const inputNames = new Set([...directions, 'sprint', 'slowWalk']);
@@ -76,7 +77,7 @@ function disposeScene(scene, kit) {
 }
 
 /** Mount a real WebGL game scene and return controls for the host interface. */
-export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onReady, onProximity, onBiome, onLockChange,
+export function mountWorld(host, { appearance, onGather, onCollect, onInteract, onMove, onReady, onProximity, onBiome, onLockChange,
   onGuideAction, onStoryProximity, onShortcut, onShoulderChange } = {}) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -95,7 +96,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       onReady?.({ available: false });
       onLockChange?.({ active: false, available: false, pending: false, reason: '' });
     });
-    return { update() {}, setInput() {}, resetCamera() {}, interact() {}, talk() {}, jump() {}, showBurst() {},
+    return { update() {}, setInput() {}, resetCamera() {}, interact() {}, talk() {}, jump() {}, showBurst() {}, setAppearance() {},
       toggleShiftLock() {}, releaseShiftLock() {}, switchShoulder() {}, getPosition: () => ({ ...SPAWN, heading: 0 }), setPosition() {}, destroy() {} };
   }
   host.prepend(canvas);
@@ -113,7 +114,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   meadow.obstacles.push(...workshop.obstacles);
   const renderQuality = createRenderQuality(renderer, scene, camera, { canvas, skylight, sun });
   const mine = createMineView(scene, kit, host, { groundHeight, projectLabel: rootPoint });
-  const traveler = createTraveler(kit);
+  const traveler = createTraveler(kit, false, appearance);
   traveler.position.set(SPAWN.x, 0, SPAWN.z);
   scene.add(traveler);
   const shadowMaterial = new THREE.MeshBasicMaterial({ color: '#416c45', transparent: true, opacity: .27, depthWrite: false });
@@ -506,19 +507,21 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     frame = requestAnimationFrame(draw);
   }, { signal });
 
-  function companion(speciesId, variant, position, items = []) {
+  function companion(speciesId, variant, position, items = [], metallicId) {
     const spec = petById.get(speciesId);
     if (!spec) return null;
-    const group = createPet(spec, variant, kit, items);
+    const group = createPet(spec, variant, kit, items, { metallicId });
     group.position.copy(position);
     scene.add(group);
     const scale = petScale(variant);
     const shadow = kit.mesh(scene, 'disc', shadowMaterial, position.x, .09, position.z, .55 * scale, 1, .43 * scale);
     const form = petForm(variant);
     const chrome = form.material === 'chrome';
-    const label = nameTag(host, oversized(form) || chrome ? `${form.name} ${spec.name}` : spec.name);
+    const finish = group.userData.appearance?.forgeProfile;
+    const name = metallicId && finish ? `${finish.name} ${spec.name}` : oversized(form) || chrome ? `${form.name} ${spec.name}` : spec.name;
+    const label = nameTag(host, name);
     label.dataset.petVariant = variant || 'normal';
-    return { group, shadow, label, variant, form, scale, speciesId, target: new THREE.Vector3(),
+    return { group, shadow, label, variant, form, scale, speciesId, metallicId, target: new THREE.Vector3(),
       gear: items.map(item => item.id).join(':'), greetAt: performance.now() / 1000 };
   }
 
@@ -551,6 +554,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       function transparent(source) {
         if (!clones.has(source)) {
           const copy = source.clone();
+          copy.onBeforeCompile = source.onBeforeCompile;
+          copy.customProgramCacheKey = source.customProgramCacheKey;
           copy.transparent = true;
           copy.depthWrite = false;
           clones.set(source, copy);
@@ -567,7 +572,13 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     for (const [source, clone] of entry.fadedMaterials.clones) {
       clone.opacity = source.opacity * opacity;
-      if (clone.isMeshStandardMaterial) clone.emissiveIntensity = source.emissiveIntensity;
+      if (clone.isMeshStandardMaterial) {
+        clone.emissiveIntensity = source.emissiveIntensity;
+        if (clone.envMap !== source.envMap) {
+          clone.envMap = source.envMap;
+          clone.needsUpdate = true;
+        }
+      }
     }
   }
 
@@ -586,7 +597,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const byId = new Map(activePets.map(pet => [pet.id, pet]));
     for (const [id, pet] of party) {
       const current = byId.get(id);
-      if (current?.speciesId === pet.speciesId && current?.variant === pet.variant) {
+      if (current?.speciesId === pet.speciesId && current.variant === pet.variant && current.metallicId === pet.metallicId) {
         syncCompanionGear(pet, gearForPet(progress, current));
         continue;
       }
@@ -597,7 +608,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     for (const item of activePets) {
       if (party.has(item.id)) continue;
       const spawn = traveler.position.clone().add(new THREE.Vector3(1.35 + party.size * .35, 0, 1.3));
-      const pet = companion(item.speciesId, item.variant, spawn, gearForPet(progress, item));
+      const pet = companion(item.speciesId, item.variant, spawn, gearForPet(progress, item), item.metallicId);
       if (pet) {
         pet.entering = true;
         party.set(item.id, pet);
@@ -632,14 +643,16 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       if (Number.isFinite(peer.heading)) entry.direction = peer.heading;
       const spec = peer.pet?.speciesId;
       const variant = peer.pet?.variant;
+      const metallicId = peer.pet?.metallicId;
       const visible = peerVariantEnabled(variant) && !mine.poses.get(peer.id)?.size;
-      if (entry.companion && (!visible || entry.companion.speciesId !== spec || entry.companion.variant !== variant)) {
+      if (entry.companion && (!visible || entry.companion.speciesId !== spec || entry.companion.variant !== variant ||
+        entry.companion.metallicId !== metallicId)) {
         releaseCharacter(entry.companion);
         entry.companion = undefined;
       }
       if (entry.companion) syncCompanionGear(entry.companion, peerGear(peer.pet?.gear));
       else if (visible && petById.has(spec)) {
-        entry.companion = companion(spec, variant, entry.group.position, peerGear(peer.pet?.gear));
+        entry.companion = companion(spec, variant, entry.group.position, peerGear(peer.pet?.gear), metallicId);
         entry.companion.entering = true;
         placeCompanion(entry.companion, entry.group.position, entry.direction, 0, 0, 0, 0);
       }
@@ -668,14 +681,14 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     }
     for (const [key, entry] of farmParty) {
       const pose = visible.get(key);
-      if (pose?.speciesId === entry.speciesId && pose.variant === entry.variant) continue;
+      if (pose?.speciesId === entry.speciesId && pose.variant === entry.variant && pose.metallicId === entry.metallicId) continue;
       releaseCharacter(entry);
       farmParty.delete(key);
     }
     for (const [key, pose] of visible) {
       let entry = farmParty.get(key);
       if (!entry) {
-        entry = companion(pose.speciesId, pose.variant, new THREE.Vector3(pose.x, 0, pose.z), peerGear(pose.gear));
+        entry = companion(pose.speciesId, pose.variant, new THREE.Vector3(pose.x, 0, pose.z), peerGear(pose.gear), pose.metallicId);
         if (!entry) continue;
         entry.group.rotation.y = pose.heading || 0;
         farmParty.set(key, entry);
@@ -1174,7 +1187,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const turn = dt > 0 && !snap ? clamp(angleDelta(group.rotation.y, previousHeading) / dt, -5, 5) : 0;
     if (group.userData.aura) {
       group.userData.aura.visible = graphics.petGlow && (!form.shiny || graphics.shinyEffects) && (!huge || graphics.giantEffects);
-      if (animating && group.userData.aura.visible) group.userData.aura.rotation.z = time * .74;
+      if (animating && !graphics.reducedFlash && group.userData.aura.visible) group.userData.aura.rotation.z = time * .74;
     }
     if (!rig && !group.userData.overworldMotion) {
       group.userData.wings?.forEach((wing, index) => {
@@ -1196,7 +1209,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         shine: graphics.petGlow && graphics.shinyEffects && (!huge || graphics.giantEffects),
         metalGlints: graphics.petGlow && graphics.chromeSparkles && (!huge || graphics.giantEffects),
         intensity: graphics.sparkleIntensity * (graphics.reducedEffects ? .32 : 1) * (entry.opacity ?? 1),
-        particles: graphics.particles
+        particles: graphics.reducedEffects && graphics.particles !== 'off' ? 'low' : graphics.particles,
+        quality: graphics.quality,
+        reducedFlash: graphics.reducedFlash || graphics.reducedEffects,
+        bloom: graphics.metallicBloom, trails: graphics.metallicTrails
       },
       reducedMotion: !animating, dt, pace: entry.pace, travel: entry.travel, turn, state,
       ground: articulatedRoot ? (x, z) => (groundHeight(group.position.x + x * cos + z * sin,
@@ -1366,6 +1382,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   frame = requestAnimationFrame(draw);
   return { update, setInput, getPosition, setPosition, jump, interact, talk, resetCamera, switchShoulder, showBurst, greetPet,
+    setAppearance: appearance => setExplorerAppearance(traveler, appearance),
     toggleShiftLock: shiftLock.toggle, releaseShiftLock: shiftLock.release, destroy() {
     if (destroyed) return;
     destroyed = true;

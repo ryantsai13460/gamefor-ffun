@@ -24,6 +24,7 @@ test('all species are listed, and previewing or awakening one has the correct ef
   progress.wallet.crystals = 15;
   progress.farming.enabled = false;
   progress.inventory[0].nickname = 'Juniper';
+  progress.variantDiscoveries.push('twigpup:titanium');
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('https://**/*', route => route.abort());

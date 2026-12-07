@@ -8,7 +8,8 @@
 
 :root {
   color-scheme: dark;
-  scroll-padding-top: 84px;
+  --arcade-scroll-top: 84px;
+  scroll-padding-top: var(--arcade-scroll-top);
   --sidebar-width: 226px;
   --content-gutter: clamp(20px, 3.3vw, 56px);
   font-family: Geist, "Segoe UI", system-ui, sans-serif;
@@ -408,7 +409,10 @@ select.field { cursor: pointer; }
 }
 .player-fullscreen-exit { position: absolute; z-index: 2; inset: 7px 10px auto auto; }
 .player-stage iframe { display: block; width: 100%; min-height: clamp(360px, 64vh, 720px); border: 0; background: var(--panel-deep); }
-.player-stage .petverse-player { min-height: clamp(635px, 78vh, 820px); }
+.player-stage .petverse-player {
+  min-height: min(calc(100vh - var(--arcade-scroll-top)), clamp(635px, 78vh, 820px));
+  min-height: min(calc(100dvh - var(--arcade-scroll-top)), clamp(635px, 78dvh, 820px));
+}
 .player-stage:fullscreen iframe { min-height: 0; height: 100%; }
 .player-stage:fullscreen > .local-game { max-height: 100%; }
 .player-stage .empty-state { min-height: 250px; align-content: center; border: 0; border-radius: 0; }

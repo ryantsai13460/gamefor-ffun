@@ -8,6 +8,7 @@ import { HATCH_TICKETS, METALLIC_HATCH_TIERS, petForm } from '../assets/petverse
 import { formatHatchChance, giantCrystalChance, hatchGroupChance, hatchVariantTable, hatchVariantWeights, RARITY_SHOP_UPGRADES,
   rarityUpgradePreview } from '../assets/petverse/rarity-shop.js';
 import { RARITY_SHOP_SITE } from '../assets/petverse/research-sites.js';
+import { FLAGSHIP_PETS } from '../assets/petverse/special-families.js';
 import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
 
 const at = 200_000;
@@ -20,7 +21,7 @@ function explorer() {
   const progress = createProgress();
   progress.xp = 12 * 14 * 13;
   progress.rebirths = 3;
-  progress.wallet = { sunbeams: 500_000, crystals: 5000, ascension: 0 };
+  progress.wallet = { sunbeams: 25_000_000, crystals: 5000, ascension: 0 };
   progress.settings.autoEquip = false;
   return progress;
 }
@@ -146,7 +147,7 @@ test('Shiny and Shiny Chrome awaken as collectible Shiny Giants without losing t
   for (const variant of ['shiny', 'shiny-chrome']) {
     const progress = explorer();
     progress.inventory[0].variant = variant;
-    progress.variantDiscoveries.push('twigpup:' + variant);
+    progress.variantDiscoveries.push('twigpup:' + variant, 'twigpup:titanium');
     const receipt = applyAction(progress, { type: 'awaken-giant', petId: 'pet-1', confirm: true });
     assert.equal(receipt.event.pet.variant, 'shiny-giant');
     const form = petForm(receipt.event.pet.variant);
@@ -171,7 +172,8 @@ test('all 500 Wildlife Atlas pets can be earned from their paid eggs and survive
   assert.equal(progression(progress).capacity, 1620);
   assert.equal(ATLAS_EGGS.length, 20);
   assert.equal(ATLAS_PETS.length, 500);
-  for (const egg of ATLAS_EGGS) {
+  for (const planned of ATLAS_EGGS) {
+    const egg = EGGS.find(item => item.id === planned.id);
     const position = TRAVEL_BIOMES.find(biome => biome.id === egg.biomeId)?.egg || SPAWN;
     const total = egg.pool.reduce((sum, pet) => sum + pet.weight, 0);
     let offset = 0;
@@ -189,7 +191,7 @@ test('all 500 Wildlife Atlas pets can be earned from their paid eggs and survive
   }
   const saved = restoreProgress(JSON.parse(JSON.stringify(progress)));
   assert.equal(saved.inventory.length, 501);
-  assert.equal(PETS.length, 1190);
+  assert.equal(PETS.length, 1190 + FLAGSHIP_PETS.length);
   assert.equal(collectionMetrics(saved).bestiaryEggsCompleted, 20);
   assert.equal(bestiaryCollections(saved).reduce((sum, habitat) => sum + habitat.discovered, 0), 500);
   assert.equal(progression(saved).capacity, 1620);

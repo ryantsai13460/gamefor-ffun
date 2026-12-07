@@ -5,16 +5,17 @@ import { frontierAnatomies } from './overworld-anatomies.js?v=20261202-1';
 import { gardenCanopyAnatomies } from './overworld-creatures.js?v=20261202-1';
 import { animateFeatured, featuredModels } from './featured-companions.js?v=20261203-1';
 import { animateStrikeEffect, companionAttackProfile } from './companion-strikes.js?v=20261203-5';
-import { animateGiantCreature, giantModels } from './giant-pet-art.js?v=20261207-1';
-import { creatureSurface } from './creature-surfaces.js?v=20261207-1';
-import { animateMetalSeal, makeMetalSeal, metallicCoatColor } from './metallic-finish.js?v=20261207-1';
-import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261207-1';
+import { animateGiantCreature, giantModels } from './giant-pet-art.js?v=20261207-3';
+import { creatureSurface } from './creature-surfaces.js?v=20261207-3';
+import { animateMetalSeal, isExtendedCoat, makeMetalSeal, metallicCoatColor } from './metallic-finish.js?v=20261207-3';
+import { metallicProfile } from './metallic-forge.js?v=20261207-3';
+import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261207-3';
 import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261203-1';
 import { animateHydra, makeHydra } from './hydra-model.js?v=20261203-1';
-import { createExplorer } from './explorer-model.js?v=20261202-5';
+import { createExplorer } from './explorer-model.js?v=20261207-3';
 import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261203-1';
 import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261203-1';
-import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261203-1';
+import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261207-3';
 import { animateAirStarter, airStarterModels } from './starter-air-models.js?v=20261203-1';
 import { landModels } from './remaster-land.js?v=20261207-1';
 import { animateRemasterWater, waterModels } from './remaster-water.js?v=20261207-1';
@@ -23,7 +24,7 @@ import { animateGroundCreature, groundModels } from './remaster-ground.js?v=2026
 import { animateRemasterRig } from './remaster-rig.js?v=20261207-1';
 import { addWildlifeAtlasOrnaments, wildlifeAtlasAnatomies } from './wildlife-atlas-art.js?v=20261207-1';
 import { petForm } from './pet-forms.js?v=20261207-1';
-import { animateRareAppearance, finishRareAnatomy, setRareFinishStrength } from './rare-appearance.js?v=20261207-2';
+import { animateRareAppearance, finishRareAnatomy, setRareFinishStrength } from './rare-appearance.js?v=20261207-3';
 import { createMetalLighting } from './rare-reflections.js?v=20261207-1';
 export { companionStrikePose } from './companion-strikes.js?v=20261203-5';
 
@@ -181,8 +182,8 @@ export function createModelKit() {
   return kit;
 }
 
-export function createTraveler(kit, remote = false) {
-  return createExplorer(kit, remote);
+export function createTraveler(kit, remote = false, appearance) {
+  return createExplorer(kit, remote, appearance);
 }
 
 export function disposeModelInstances(root) {
@@ -292,7 +293,8 @@ export function animateCompanion(pet, time, { activity = 0, working = false, str
   const kit = modelKits.get(pet);
   if (kit) animateStrikeEffect(pet, kit, { strikeAge, strikeDistance, strikeHeading, attackEffects, reducedMotion });
   animatePetGear(pet, time, { activity, strikeAge, reducedMotion });
-  animateMetalSeal(pet.userData.aura, time, pet.userData.facePhase, activity, strikeAge, reducedMotion);
+  animateMetalSeal(pet.userData.aura, time, pet.userData.facePhase, activity, strikeAge,
+    reducedMotion || appearanceEffects?.reducedFlash);
   if (kit && pet.userData.appearance) {
     animateRareAppearance(pet, kit, pet.userData.appearance, time,
       { appearanceEffects, activity, strikeAge, celebration, reducedMotion }, petModelBounds);
@@ -803,34 +805,39 @@ const remasterRigs = new Map([
   ...Object.entries(flightRemasterModels).map(([shape, model]) => [shape, { model, animate: animateRemasterFlight }])
 ]);
 
-export function createPet(spec, variant, kit, items = []) {
+export function createPet(spec, variant, kit, items = [], { metallicId } = {}) {
   const { mesh, paint, steel } = kit;
   const pet = new THREE.Group();
   const hue = new THREE.Color(spec.color || '#76c491');
   const form = petForm(variant);
-  const special = mutationColors[variant] || (form.shiny ? mutationColors.shiny : undefined);
-  const titanium = form.material === 'titanium';
-  const chromatic = form.material === 'chromatic';
+  const forgeProfile = metallicProfile({ variant, metallicId });
+  const extended = isExtendedCoat(forgeProfile);
+  const coatVariant = forgeProfile?.baseForm && forgeProfile.baseForm !== form.material ? forgeProfile.baseForm : variant;
+  const material = petForm(coatVariant).material;
+  const special = extended ? forgeProfile.appearance.emissiveColor : mutationColors[coatVariant] || (form.shiny ? mutationColors.shiny : undefined);
+  const titanium = !extended && material === 'titanium';
+  const chromatic = !extended && material === 'chromatic';
   const alloy = titanium || chromatic;
   const alloyGlow = titanium ? '#a9d8ff' : '#e5b9ff';
-  const chrome = form.material === 'chrome';
+  const chrome = !extended && material === 'chrome';
   const giant = form.size === 'giant';
-  const reflective = alloy || chrome || variant === 'metallic' || variant === 'gold';
-  const obsidian = variant === 'obsidian';
-  if (!metallicCoatColor(hue, variant) && special && variant !== 'giant') {
-    hue.lerp(new THREE.Color(special), variant === 'shiny' ? .36 : .65);
+  const reflective = extended || alloy || chrome || coatVariant === 'metallic' || coatVariant === 'gold';
+  const obsidian = coatVariant === 'obsidian';
+  if (!metallicCoatColor(hue, coatVariant, forgeProfile) && special && coatVariant !== 'giant') {
+    hue.lerp(new THREE.Color(special), coatVariant === 'shiny' ? .36 : .65);
   }
-  const naturalShiny = form.shiny && form.material === 'natural';
+  const naturalShiny = form.shiny && material === 'natural' && !forgeProfile;
   const shiny = naturalShiny ? shinyPalettes[spec.id] || shinyTone(spec) : null;
   if (shiny) hue.set(shiny[0]);
   const mineralColors = { diamond: '#b0f4ff', obsidian: '#79509b' };
-  const accent = alloy ? steel(titanium ? '#a8c4f0' : '#c4a2dc', true) : chrome ? steel('#dcf1ff', true, true) :
-    variant === 'gold' ? steel('#ffd672', true) : mineralColors[variant] ? paint(mineralColors[variant], .14, .21, 'polished') :
+  const accent = extended ? steel(forgeProfile.appearance.particleColor, true) :
+    alloy ? steel(titanium ? '#a8c4f0' : '#c4a2dc', true) : chrome ? steel('#dcf1ff', true, true) :
+      coatVariant === 'gold' ? steel('#ffd672', true) : mineralColors[coatVariant] ? paint(mineralColors[coatVariant], .14, .21, 'polished') :
       shiny?.[1] || spec.accent || '#fff1cc';
-  const polished = variant === 'diamond' || obsidian;
+  const polished = coatVariant === 'diamond' || obsidian;
   const base = reflective || polished ? steel(hue, !alloy && !obsidian, chrome) :
-    paint(hue, variant === 'shiny' ? .18 : special ? .065 : 0, 0, 'soft');
-  const shell = creatureSurface(kit, spec, variant, base);
+    paint(hue, coatVariant === 'shiny' ? .18 : special ? .065 : 0, 0, 'soft');
+  const shell = creatureSurface(kit, spec, coatVariant, base, forgeProfile);
   const inner = alloy ? titanium ? '#7c99c6' : '#9d8cbb' : '#efb8a6';
   const face = '#352a43';
   const palette = { hue, shell, accent, inner, face, variant };
@@ -843,7 +850,7 @@ export function createPet(spec, variant, kit, items = []) {
   const specialFamily = !dedicated && Boolean(spec.family || spec.seasonMonth);
   const remastered = !dedicated && !specialFamily ? remasterRigs.get(spec.shape) : null;
   const featured = dedicated || (specialFamily ? {
-    model: (kit, anatomy, palette) => makeSpecialCreature(kit, anatomy, spec, variant, palette),
+    model: (kit, anatomy, palette) => makeSpecialCreature(kit, anatomy, spec, coatVariant, palette),
     animate: animateSpecialCreature
   } : remastered);
   const anatomy = featured || bestiary || overworld ? new THREE.Group() : pet;
@@ -877,13 +884,15 @@ export function createPet(spec, variant, kit, items = []) {
 
   const metallicAppearance = reflective || polished;
   if (metallicAppearance || form.shiny) {
-    pet.userData.appearance = { material: form.material, shiny: form.shiny, giant, rarity: spec.rarity };
+    pet.userData.appearance = { material, shiny: form.shiny, giant, rarity: spec.rarity, forgeProfile };
     finishRareAnatomy(pet, kit, pet.userData.appearance, hue, shell);
   }
 
-  if (special && !giantModel) {
+  if (extended) {
+    pet.userData.aura = makeMetalSeal(kit, pet, coatVariant, special, forgeProfile);
+  } else if (special && !giantModel) {
     const glow = alloy ? alloyGlow : special;
-    const aura = makeMetalSeal(kit, pet, variant, glow) ||
+    const aura = makeMetalSeal(kit, pet, coatVariant, glow) ||
       mesh(pet, 'ring', paint(glow, .27, .1), 0, .20, 0, .84, .84, .84, [Math.PI / 2, 0, 0]);
     pet.userData.aura = aura;
     if (variant === 'mythic') aura.userData.bloom = true;
@@ -914,7 +923,7 @@ export function createPet(spec, variant, kit, items = []) {
         body('facet', trim, side * .50, .75, -.11, .21, .29, .30, [0, 0, side * .24]);
         body('gem', crystal, side * .59, 1.03, -.18, .073, .25, .072, [-.15, 0, -side * .34]);
       }
-    } else addVariantFinish(pet, variant, body, kit, glow);
+    } else addVariantFinish(pet, coatVariant, body, kit, glow);
   }
   pet.scale.multiplyScalar(petScale(variant));
   pet.userData.attackProfile = companionAttackProfile(spec, variant);

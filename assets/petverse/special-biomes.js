@@ -34,8 +34,39 @@ export const PERMANENT_BIOMES = Object.freeze([
   realm('diamond-sanctuary', 'Diamond Sanctuary', 145, -145, 9, 3, 'Prism Choir', 'Brilliant Field',
     'Follow a glacier trail to the tallest pillars of the Prism Choir and the brilliant quarry beyond.', '#baffff', 3.9),
   realm('titanium-universe', 'Titanium Universe', -145, -145, 10, 3, 'Titanium Sky Relay', 'Titan Core Field',
-    'Reach a fortified relay where bands of luminous energy orbit a giant titanium core.', '#b6edff', 2.8)
+    'Reach a fortified relay where bands of luminous energy orbit a giant titanium core.', '#b6edff', 2.8),
+  realm('luminous-grove', 'Luminous Grove', -68, 68, 4, 0, 'Mothlight Canopy', 'Lanterncap Veins',
+    'Follow spore-lanterns beneath a living mushroom canopy to two shaded crystal clearings and the grove nursery.', '#d4f5bd', 2.2),
+  realm('cloudstep-village', 'Cloudstep Village', 72, 117, 6, 1, 'The Waywind Belfry', 'Windglass Terraces',
+    'Climb a terraced sky island past windcatcher sails and brass bells to the mountaintop nursery.', '#ffe1ad', 3.0)
 ]);
+
+export const GIANT_CRYSTAL_MINE = Object.freeze({
+  id: 'giant-crystal-mine', label: 'Giant Crystal Mine', theme: 'giant-crystal-mine',
+  x: 68, z: -124, radius: 19.4, level: 12, rebirths: 2, altitude: 1.9, accent: '#e4b4ff',
+  entry: point(68, -109.2), arrival: Object.freeze({ x: 68, z: -112.4, heading: Math.PI }),
+  fieldLabel: 'Giant Crystal Veins',
+  description: 'An excavated ridge with a survey control station and exposed formations. Bring mining companions to break the giant crystals.'
+});
+
+export const GIANT_MINE_STATION = Object.freeze({ id: 'giant-mine-control', type: 'giant-mine', areaId: GIANT_CRYSTAL_MINE.id,
+  label: 'Giant Crystal Mine controls', x: 73.7, z: -115, radius: 2.8 });
+
+export const CLOUDSTEP_COTTAGES = Object.freeze([
+  [-12.05, 3.05, 1.1, .57], [11.82, -3.76, .93, -.51], [-7.9, -10.5, .83, .64]
+].map(([x, z, scale, yaw]) => Object.freeze({ x, z, scale, yaw, radius: scale * 1.22 })));
+
+// Mine props and farming share these footprints so both people and pets route around them.
+export const GIANT_MINE_FIXTURES = Object.freeze({
+  cliffs: Object.freeze([[-6.55, -12.65, 2.35], [-3.05, -14, 2.14], [0, -14.6, 2.18],
+    [3.24, -13.8, 2.30], [6.45, -12.2, 2.22]].map(Object.freeze)),
+  lamps: Object.freeze([[-3.6, -.9, .32], [4, 1.2, .32], [-2.32, -10.55, .33], [2.32, -10.55, .33]].map(Object.freeze)),
+  cart: Object.freeze([-4.8, 8.6, 1.15])
+});
+
+const chrome = PERMANENT_BIOMES.find(region => region.id === 'chrome-kingdom');
+export const METALLIC_FORGE_SITE = Object.freeze({ id: 'metallic-forge', type: 'metallic-forge', areaId: chrome.id,
+  label: 'Metallic Forge', x: chrome.x + 6.4, z: chrome.z + 7.6, radius: 2.8 });
 
 export const PERMANENT_CRYSTAL_OFFSETS = Object.freeze([
   Object.freeze([-4.5, 2.4, 0]), Object.freeze([5.5, 1.7, 1]), Object.freeze([10.2, 5, 0]),

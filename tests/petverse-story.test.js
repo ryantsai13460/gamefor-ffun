@@ -26,7 +26,9 @@ test('existing profiles gain an empty quest journal, and real visits unlock the 
   assert.equal(visit.event.type, 'story-talked');
   assert.equal(row(visit.progress).status, 'offered');
   assert.deepEqual(restoreProgress(JSON.parse(JSON.stringify(visit.progress))).story.choices, { [pebble.id]: 'the-wayline' });
-  assert.equal(talk(save, STORY_POSTS.find(location => location.id === 'mira-blossom')).event.code, 'talk-out-of-range');
+  const blossomVisit = talk(save, STORY_POSTS.find(location => location.id === 'mira-blossom'));
+  assert.equal(blossomVisit.event.type, 'story-talked');
+  assert.equal(row(blossomVisit.progress, 'petal-wayline').status, 'locked');
   assert.equal(new Set(STORY_POSTS.map(post => post.id)).size, STORY_POSTS.length);
   assert.ok(STORY_CHARACTERS.every(person => person.questIds.every(id => STORY_QUESTS.some(quest => quest.id === id))));
   assert.equal(new Set(guideSteps.map(step => step.id)).size, 16);

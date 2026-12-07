@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../assets/petverse/vendor/three/three.module.min.js';
-import { createExplorer, animateExplorer } from '../assets/petverse/explorer-model.js';
+import { createExplorer, animateExplorer, setExplorerAppearance } from '../assets/petverse/explorer-model.js';
 import { createModelKit } from '../assets/petverse/models.js';
+import { achievementOutfits, defaultAppearance, randomAppearance, restoreAppearance, starterOutfits } from '../assets/petverse/wardrobe-data.js';
 
 const step = 1 / 60;
 const position = part => part.getWorldPosition(new THREE.Vector3());
@@ -39,6 +40,44 @@ test('the explorer builds a grounded, textured mesh and reuses geometry for othe
   } finally {
     kit.dispose();
   }
+});
+
+test('the local explorer shares the movement rig while applying each starter outfit’s visible geometry', () => {
+  const kit = createModelKit();
+  try {
+    const explorer = createExplorer(kit, false, defaultAppearance);
+    const peer = createExplorer(kit, true);
+    const parts = explorer.userData.wardrobe;
+    assert.equal(starterOutfits.length, 12);
+    assert.equal(new Set(starterOutfits.map(outfit => JSON.stringify(outfit.look))).size, 12);
+    for (const { look } of starterOutfits) {
+      assert.deepEqual(restoreAppearance(look), { ...look, complete: false });
+      setExplorerAppearance(explorer, look);
+      for (const [name, sceneGroups] of Object.entries({ top: parts.tops, hair: parts.hair, face: parts.faces })) {
+        const visible = Object.entries(sceneGroups).filter(([, group]) => group.visible).map(([id]) => id);
+        assert.deepEqual(visible, look[name] === 'shaved' ? [] : [look[name]]);
+      }
+      assert.equal(parts.rig.pack.visible, look.accessory === 'trail-kit');
+      assert.equal(parts.legs[0].sneaker.visible, look.shoes === 'sneakers');
+      const visibleMeshes = [];
+      explorer.traverseVisible(part => { if (part.isMesh) visibleMeshes.push(part); });
+      assert.ok(visibleMeshes.length >= 40 && visibleMeshes.length < 85);
+    }
+    assert.equal(peer.userData.wardrobe, undefined);
+    assert.equal(peer.userData.explorerRig.pack.visible, true);
+  } finally {
+    kit.dispose();
+  }
+});
+
+test('appearance restoration keeps valid settings and defaults corrupted fields', () => {
+  const appearance = restoreAppearance({ skin: 'moon', top: 'unknown-style', complete: 'true' });
+  assert.deepEqual(appearance, { ...defaultAppearance, skin: 'moon' });
+  assert.notDeepEqual(randomAppearance(defaultAppearance, () => 0), defaultAppearance);
+  assert.equal(achievementOutfits.filter(outfit => outfit.achievement.earned()).length, 0);
+  const progress = { surveyed: Array(4), discovered: Array(25), stats: { giantCrystalsBroken: 10 },
+    researchHub: { quests: { 'metal-samples': { claimed: true } } } };
+  assert.equal(achievementOutfits.filter(outfit => outfit.achievement.earned(progress)).length, 4);
 });
 
 test('distance advances the gait, jumping tucks a knee, and reduced motion returns to the upright pose', () => {

@@ -97,8 +97,15 @@ function cleanAction(action) {
     case 'expedition-travel':
       return validId(action.areaId) ? { type, areaId: action.areaId } : null;
     case 'claim-mined-giant':
+    case 'upgrade-giant-mining':
+    case 'metallic-research':
     case 'survey-landmark':
       return validId(action.id) ? { type, id: action.id } : null;
+    case 'claim-giant-fragments':
+      return validId(action.speciesId) ? { type, speciesId: action.speciesId } : null;
+    case 'metallic-craft':
+      return action.confirm === true && validId(action.petId) && validId(action.profileId)
+        ? { type, petId: action.petId, profileId: action.profileId, confirm: true } : null;
     case 'research-hub': {
       const { npcId, step, id } = action;
       if (!validId(npcId)) return null;
@@ -201,7 +208,8 @@ function validTrade(message) {
 function playerAppearance(player) {
   const pet = player.progress.inventory.find(item => item.id === player.progress.equipped[0]);
   return { id: player.id, name: player.name, ...player.position,
-    pet: pet ? { speciesId: pet.speciesId, variant: pet.variant, gear: gearForPet(player.progress, pet).map(item => item.id) } : null };
+    pet: pet ? { speciesId: pet.speciesId, variant: pet.variant, ...(pet.metallicId && { metallicId: pet.metallicId }),
+      gear: gearForPet(player.progress, pet).map(item => item.id) } : null };
 }
 
 function rejectUpgrade(socket, status) {
@@ -441,6 +449,10 @@ export function createPetverseServer({ clientOrigins, dbPath = ':memory:', maxPl
     if (command.type === 'awaken-giant' && trading.hasOffered(player, command.petId)) {
       return send(player, progressMessage(player, { type: 'error', code: 'giant-awakening-offered',
         message: 'Remove this companion from your trade offer before awakening it.' }, { type: 'result', requestId }));
+    }
+    if (command.type === 'metallic-craft' && trading.hasOffered(player, command.petId)) {
+      return send(player, progressMessage(player, { type: 'error', code: 'metallic-offered',
+        message: 'Remove this companion from your trade offer before transforming it.' }, { type: 'result', requestId }));
     }
     if (command.type === 'expedition-travel') return travel(player, requestId, command.areaId, now);
     if (command.type === 'generatorStart' || command.type === 'generatorStop') {

@@ -117,14 +117,14 @@ async function walkAxis(page, frame, key, axis, target, tolerance = .4) {
   }
 }
 
-test('the mobile expedition map shows real level and rebirth gates for a new explorer', async ({ page }) => {
+test('the mobile expedition map offers travel and shows mining progression for a new explorer', async ({ page }) => {
   test.setTimeout(55_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const frame = await openMeadow(page, createProgress(), { observe: false });
   await openExplore(frame);
   for (const biome of EXPEDITION_BIOMES) {
     await expect(frame.getByRole('heading', { name: biome.label, exact: true }).first()).toBeVisible();
-    await expect(control(frame, 'Travel to ' + biome.label)).toBeDisabled();
+    await expect(control(frame, 'Travel to ' + biome.label)).toBeEnabled();
   }
   await expect(frame.getByText(/Level 3/).first()).toBeVisible();
   await expect(frame.getByText(/Level 5/).first()).toBeVisible();

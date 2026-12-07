@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { BESTIARY_PETS } from '../assets/petverse/bestiary.js';
 import { SPECIAL_PETS } from '../assets/petverse/special-families.js';
-import { animateCompanion, createModelKit, createPet } from '../assets/petverse/models.js';
+import { METALLIC_PROFILES } from '../assets/petverse/metallic-forge.js';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances } from '../assets/petverse/models.js';
 
 const tundraDragon = BESTIARY_PETS.find(pet => pet.id === 'thistle-dragon');
 const meadowFox = BESTIARY_PETS.find(pet => pet.id === 'clover-fox');
@@ -81,6 +83,74 @@ test('the finish seal moves per companion and holds still in reduced motion', ()
     assert.equal(seal.scale.x, initialScale);
     assert.equal(createPet(tundraDragon, 'normal', kit).userData.aura, undefined);
   } finally {
+    kit.dispose();
+  }
+});
+
+test('all 100 Forge finish coats have unique surface textures and leave the original anatomy intact', () => {
+  const kit = createModelKit();
+  const normal = createPet(tundraDragon, 'normal', kit);
+  const fingerprints = new Set();
+  try {
+    for (const profile of METALLIC_PROFILES) {
+      const pet = createPet(tundraDragon, 'normal', kit, [], { metallicId: profile.id });
+      const wing = pet.getObjectByName('Scalloped batwing membrane');
+      const original = normal.getObjectByName('Scalloped batwing membrane');
+      try {
+        assert.equal(pet.userData.appearance.forgeProfile.id, profile.id);
+        assert.equal(wing.geometry, original.geometry);
+        assert.equal(pet.scale.x, normal.scale.x);
+        assert.equal(pet.getObjectByName('Dark pupil').material, normal.getObjectByName('Dark pupil').material);
+        const coat = pet.getObjectByName('Sculpted dragon ribs and haunches').material;
+        assert.equal(coat.bumpMap.isDataTexture, true);
+        assert.ok(coat.envMap);
+        const signature = createHash('sha256').update(coat.bumpMap.image.data).digest('hex');
+        fingerprints.add(signature);
+      } finally {
+        disposeModelInstances(pet);
+      }
+    }
+    assert.equal(fingerprints.size, 100);
+  } finally {
+    disposeModelInstances(normal);
+    kit.dispose();
+  }
+});
+
+test('Forge finish assets are shared across species and the activity effects honor accessibility controls', () => {
+  const kit = createModelKit();
+  const metallicId = 'eternal-galaxy';
+  const pet = createPet(tundraDragon, 'giant', kit, [], { metallicId });
+  const other = createPet(clockwork, 'normal', kit, [], { metallicId });
+  const high = { particles: 'high', shine: true, metalGlints: true, quality: 'ultra' };
+  const glow = () => pet.getObjectByName('Rare companion glow and moving glints');
+  try {
+    const wing = pet.getObjectByName('Scalloped batwing membrane').material;
+    const clockworkCoat = modelCoat(other);
+    assert.equal(wing.bumpMap, clockworkCoat.bumpMap);
+    assert.equal(wing.emissiveMap, clockworkCoat.emissiveMap);
+    assert.equal(pet.userData.appearance.giant, true);
+    assert.ok(pet.scale.x > other.scale.x);
+
+    animateCompanion(pet, 1.2, { appearanceEffects: high, activity: .8, attackEffects: false });
+    const sealer = pet.userData.aura;
+    const points = glow();
+    const count = points.geometry.drawRange.count;
+    assert.ok(count > 12 && count <= 29);
+    assert.notEqual(sealer.rotation.z, 0);
+    const traveling = points.geometry.attributes.position.array.slice();
+    animateCompanion(pet, 1.2, { appearanceEffects: { ...high, trails: false }, activity: .8, attackEffects: false });
+    assert.notDeepEqual(points.geometry.attributes.position.array, traveling);
+    animateCompanion(pet, 1.2, { appearanceEffects: { ...high, bloom: false }, activity: .8, attackEffects: false });
+    assert.ok([...points.geometry.attributes.glitter.array.slice(0, count)].every(value => value >= 0));
+    animateCompanion(pet, 1.2, { appearanceEffects: { ...high, reducedFlash: true }, attackEffects: false });
+    assert.equal(sealer.rotation.z, 0);
+    assert.ok(points.geometry.drawRange.count < count);
+    animateCompanion(pet, 1.2, { appearanceEffects: { ...high, particles: 'off' }, attackEffects: false });
+    assert.equal(points.visible, false);
+  } finally {
+    disposeModelInstances(pet);
+    disposeModelInstances(other);
     kit.dispose();
   }
 });

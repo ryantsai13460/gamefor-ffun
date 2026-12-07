@@ -1,7 +1,8 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { specialPalette } from './special-family-surfaces.js?v=20261207-1';
+import { specialPalette } from './special-family-surfaces.js?v=20261207-3';
 import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-5';
 import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261207-1';
+import { sculptFlagshipCreature } from './flagship-creature-art.js?v=20261207-3';
 
 const sides = [-1, 1];
 const tau = 2 * Math.PI;
@@ -357,7 +358,7 @@ function wings(kit, rig, kind, profile = {}) {
         }
       }
       if (mechanical) gear(kit, wrist, rig, 0, .026, .025, .088, 'z', side);
-      if (butterfly || family === 'chromatic') {
+      if ((butterfly && rig.id !== 'evening-lanternfly') || family === 'chromatic') {
         const gem = part(kit, shoulder, 'Luminous wing eyespot', 'gem', trim, side * rootSpan * .7, .097, -.14, .071, .023, .092);
         gem.rotation.y = side * .38;
       }
@@ -472,7 +473,7 @@ function airborne(kit, rig, kind, anatomy) {
   legs(kit, rig, kind, body, -.02, null, height * .73, .15 * breadth);
   wings(kit, rig, kind, { y: height + .14, wingspan: wingspan * (kind === 'penguin' ? .48 : 1) });
   const train = pivot(body, 'Articulated feather train', 0, height + .12, -.39);
-  const plumes = kind === 'phoenix' ? 7 : kind === 'bird' && /turkey/.test(rig.id) ? 7 : 3;
+  const plumes = rig.id === 'chimeswift' ? 0 : kind === 'phoenix' || kind === 'bird' && /turkey/.test(rig.id) ? 7 : 3;
   for (let index = 0; index < plumes; index++) {
     const relative = index - (plumes - 1) / 2;
     const plume = feather(kit, train, rig, 'Tail train feather', relative * .092, 0, 0, .50,
@@ -792,6 +793,7 @@ export function makeSpecialCreature(kit, group, spec, variant, base) {
   familyDetails(kit, rig, spec, variant, kind === 'guardian' ? .95 :
     kind === 'butterfly' ? .05 : kind === 'serpent' ? .87 : anatomy.height);
   signatureDetails(kit, rig);
+  sculptFlagshipCreature(kit, rig, variant, { part, span, sail, feather });
   group.userData.eyes = rig.eyes;
   return rig;
 }

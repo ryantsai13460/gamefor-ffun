@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../assets/petverse/vendor/three/three.module.min.js';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, isExpeditionLand,
-  mayEnterExpeditionBiome, PERMANENT_BIOMES, REGION_SURVEYS, WORLD_EXTENT } from '../assets/petverse/biomes.js';
+  mayEnterExpeditionBiome, meetsBiomeProgression, PERMANENT_BIOMES, REGION_SURVEYS, WORLD_EXTENT } from '../assets/petverse/biomes.js';
 import { createFarmingWorld, CRYSTAL_FAMILIES, CRYSTAL_SITES, crystalRespawnOdds, farmingAreaAt } from '../assets/petverse/farming.js';
 import { applyAction, createProgress, EGGS, restoreProgress, SPAWN } from '../assets/petverse/model.js';
 import { createModelKit } from '../assets/petverse/models.js';
 import { createSpecialRealms, SPECIAL_REALM_LIGHT, specialRealmHeight } from '../assets/petverse/special-realm-art.js';
-import { SPECIAL_RESEARCH_SITES } from '../assets/petverse/special-biomes.js';
+import { GIANT_CRYSTAL_MINE, GIANT_MINE_STATION, METALLIC_FORGE_SITE,
+  SPECIAL_RESEARCH_SITES } from '../assets/petverse/special-biomes.js';
 import { CRYSTAL_CHRONICLE, CRYSTAL_DISTRICTS, CRYSTAL_RESEARCH_SITE, ETERNAL_CRYSTAL_BIOME,
   BLACKSMITH_BUILDING, BLACKSMITH_SITE } from '../assets/petverse/realm16.js';
 import { createBlacksmith } from '../assets/petverse/blacksmith-art.js';
@@ -19,16 +20,16 @@ function qualified() {
   return { ...createProgress(), xp: 12 * 10 * 9, rebirths: 3 };
 }
 
-test('permanent realms have saved surveys, gated portal routes, egg cohorts, and their own stronger crystals', () => {
+test('permanent realms have open travel, progression, saved surveys, egg cohorts, and stronger crystals', () => {
   const veteran = qualified();
   const seenCrystalFamilies = new Set();
-  assert.equal(PERMANENT_BIOMES.length, 9);
+  assert.equal(PERMANENT_BIOMES.length, 11);
   assert.ok([...titledRealms].every(id => PERMANENT_BIOMES.some(region => region.id === id)));
   for (const region of PERMANENT_BIOMES) {
     const { id, level, rebirths, radius, x, z, survey } = region;
-    assert.equal(canEnterBiome(createProgress(), id), false, id);
-    assert.equal(canEnterBiome({ ...veteran, rebirths: rebirths - 1 }, id), false, id);
-    assert.equal(canEnterBiome({ ...veteran, xp: 12 * level * (level - 1) - 1 }, id), false, id);
+    assert.equal(canEnterBiome(createProgress(), id), true, id);
+    if (rebirths) assert.equal(meetsBiomeProgression({ ...veteran, rebirths: rebirths - 1 }, id), false, id);
+    assert.equal(meetsBiomeProgression({ ...veteran, xp: 12 * level * (level - 1) - 1 }, id), false, id);
     assert.equal(mayEnterExpeditionBiome(veteran, region.arrival.x, region.arrival.z, SPAWN), false, id);
     const arrival = expeditionDestination(veteran, id);
     assert.equal(biomeAt(arrival).id, id);
@@ -129,8 +130,17 @@ test('new 3D realms show original landmarks, and crossable terrain connects the 
         assert.equal(terminal.type, 'research');
         assert.ok(reachable(terminal, terminal.radius - .34), research.label);
       }
+      if (region.id === METALLIC_FORGE_SITE.areaId) {
+        const forge = terrains.interactables.find(item => item.id === METALLIC_FORGE_SITE.id);
+        assert.ok(forge?.group.isObject3D);
+        assert.ok(reachable(forge, forge.radius - .3), forge.label);
+      }
       for (const crystal of crystals) assert.ok(reachable(crystal, crystal.radius + .85), crystal.id);
     }
+    const mine = terrains.interactables.find(item => item.id === GIANT_MINE_STATION.id);
+    assert.ok(mine?.group.isObject3D);
+    assert.ok(livePositions(GIANT_CRYSTAL_MINE.arrival, terrains.obstacles)
+      .some(pos => Math.hypot(pos.x - mine.x, pos.z - mine.z) < mine.radius - .3));
   } finally { kit.dispose(); }
 });
 
@@ -186,7 +196,7 @@ test('the seven Eternal Crystal Kingdom sites and chronicle steps can be reached
   try {
     const areas = createSpecialRealms(kit, { ...options, sites: CRYSTAL_SITES, eggs: EGGS });
     const group = scene.getObjectByName(main.id);
-    assert.equal(expeditionDestination(createProgress(), main.id), null);
+    assert.deepEqual(expeditionDestination(createProgress(), main.id), main.arrival);
     assert.deepEqual(expeditionDestination(qualified(), main.id), main.arrival);
     assert.equal(biomeAt(main.arrival).id, main.id);
     const sites = CRYSTAL_SITES.filter(site => site.areaId === main.id)

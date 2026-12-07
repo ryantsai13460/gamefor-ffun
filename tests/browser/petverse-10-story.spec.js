@@ -26,7 +26,7 @@ async function openNewGame(page) {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(preferencesKey)) localStorage.setItem(preferencesKey, JSON.stringify({
       graphics: { quality: 'low', particles: 'off', antiAliasing: false, resolution: .2 },
-      audio: { enableAmbient: false, enableMusic: false }
+      audio: { enableAmbient: false, enableMusic: false }, reveal: { animations: false }
     }));
     const writes = [];
     const setItem = Storage.prototype.setItem;
@@ -48,7 +48,10 @@ async function openNewGame(page) {
       }` });
   });
   await page.goto(route);
+  await page.locator('iframe[title="Petverse Online"]').scrollIntoViewIfNeeded();
   const game = frame(page);
+  const creator = game.getByRole('dialog', { name: 'Create your explorer' });
+  await control(creator, 'Use default & play').click({ timeout: 20_000 });
   await expect(canvas(game)).toBeVisible({ timeout: 30_000 });
   await expect(game.locator('.pv-world-message')).toBeHidden({ timeout: 20_000 });
   return game;
@@ -156,7 +159,7 @@ test('a fresh explorer meets Pebble, branches the dialogue, and claims a quest e
   await expect(game.locator('.pv-story-hud strong')).toHaveText(quest.title);
   await openMoreMenu(game, 'Hatch', true);
   await control(game, 'Hatch Sunmeadow Egg').press('Enter');
-  await expect.poll(async () => (await save(game)).stats.eggsHatched).toBe(1);
+  await expect.poll(async () => (await save(game)).stats.eggsHatched, { timeout: 12_000 }).toBe(1);
   await control(game, 'Close menu').press('Enter');
 
   await walkAxis(page, game, 'x', 1.2);

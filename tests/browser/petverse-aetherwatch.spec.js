@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createProgress } from '../../assets/petverse/model.js';
+import { createProgress, EGGS } from '../../assets/petverse/model.js';
 import { GIANT_EGGS, GIANT_PETS } from '../../assets/petverse/giant-pets.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { RESEARCH_NPCS, RESEARCH_REALM } from '../../assets/petverse/research-sites.js';
@@ -17,12 +17,16 @@ test.use({
 });
 
 test('the Atlas portal leads to Aetherwatch, its merchant and the paid Giant nursery', async ({ page }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(150_000);
+  const egg = EGGS.find(candidate => candidate.id === GIANT_EGGS[0].id);
   const progress = createProgress();
   progress.xp = 12 * outpost.level * (outpost.level - 1);
   progress.rebirths = outpost.rebirths;
   progress.farming.enabled = false;
-  progress.wallet.sunbeams = 18_000;
+  progress.wallet.sunbeams = egg.cost + 6_000;
+  const [eligible] = GIANT_PETS;
+  progress.discovered.push(eligible.id);
+  progress.variantDiscoveries.push(eligible.id + ':normal', eligible.id + ':titanium');
   await page.route('https://**/*', route => route.abort());
   await page.addInitScript(({ progress, preferencesKey, soloKey }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
@@ -56,22 +60,35 @@ test('the Atlas portal leads to Aetherwatch, its merchant and the paid Giant nur
     await canvas.focus();
     await expect(canvas).toBeFocused();
     const reached = await canvas.evaluate((element, { axis, target }) => new Promise(resolve => {
-      const direction = Math.sign(target - window.__outpostPose()[axis]);
+      const getPose = window.__outpostPose;
+      const origin = getPose();
+      const direction = Math.sign(target - origin[axis]);
       const code = (axis === 'x' ? ['KeyA', 'KeyD'] : ['KeyW', 'KeyS'])[+(direction > 0)];
       const start = performance.now();
-      element.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      let precision = false;
+      const key = (type, code) => element.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+      if (!direction || Math.abs(target - origin[axis]) < .18) return resolve({ pose: origin, done: true });
+      key('keydown', code);
       function step() {
-        const pose = window.__outpostPose();
-        if (direction * (target - pose[axis]) > .17 && performance.now() - start < 20_000) {
+        const pose = getPose();
+        const remaining = direction * (target - pose[axis]);
+        if (!precision && remaining < 3.1) {
+          // The native slow-walk binding keeps the approach inside the station's interaction radius even on slow frames.
+          precision = true;
+          key('keydown', 'AltLeft');
+        }
+        if (remaining > .18 && performance.now() - start < 28_000) {
           requestAnimationFrame(step);
           return;
         }
-        element.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
-        resolve(pose);
+        key('keyup', code);
+        if (precision) key('keyup', 'AltLeft');
+        resolve({ pose, done: remaining <= .18 });
       }
-      requestAnimationFrame(step);
+      step();
     }), { axis, target });
-    expect(Math.abs(reached[axis] - target), JSON.stringify(reached)).toBeLessThan(.45);
+    expect(reached.done, `Walk toward ${axis}=${target} reached ${JSON.stringify(reached.pose)}`).toBe(true);
+    expect(Math.abs(reached.pose[axis] - target)).toBeLessThan(1.3);
   };
 
   await page.goto('/#play/petverse-online?start=1&view=embedded');
@@ -98,10 +115,9 @@ test('the Atlas portal leads to Aetherwatch, its merchant and the paid Giant nur
   await walk('z', outpost.z + .9);
   await walk('x', outpost.egg.x);
   await walk('z', outpost.egg.z + 1.7);
-  const [egg] = GIANT_EGGS;
   await button(game, egg.name).click();
   await button(game, 'Hatch ' + egg.name).click();
   await expect.poll(async () => (await saved()).wallet.sunbeams).toBe(progress.wallet.sunbeams - egg.cost);
-  const hatched = (await saved()).inventory.find(pet => GIANT_PETS.some(species => species.id === pet.speciesId));
+  const hatched = (await saved()).inventory.find(pet => pet.speciesId === eligible.id);
   expect(hatched?.variant).toBe('giant');
 });

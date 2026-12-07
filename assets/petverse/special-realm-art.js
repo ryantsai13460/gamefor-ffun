@@ -1,21 +1,23 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261203-5';
-import { PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
+import { EXPEDITION_STATION_RADIUS, SPECIAL_BIOMES } from './biomes.js?v=20261207-3';
+import { GIANT_CRYSTAL_MINE, METALLIC_FORGE_SITE, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261207-3';
 import { WINTER_BIOME, WINTER_LIGHT, winterHeight } from './winter-biome.js?v=20261202-7';
-import { dressRealmTerrain, realmMonuments } from './special-realm-scenes.js?v=20261202-7';
+import { dressRealmTerrain, realmMonuments } from './special-realm-scenes.js?v=20261207-3';
 import { ETERNAL_CRYSTAL_BIOME, crystalKingdomHeight } from './realm16.js?v=20261203-2';
 import { CRYSTAL_TRAILS, createCrystalKingdom } from './crystal-kingdom-art.js?v=20261203-2';
 import { OUTPOST_TRAILS, createResearchOutpost } from './research-site-art.js?v=20261203-5';
 import { RESEARCH_REALM, outpostHeight } from './research-sites.js?v=20261203-5';
+import { createGiantMineStation } from './mine-art.js?v=20261207-3';
+import { createGiantMineScenery } from './giant-mine-scenery.js?v=20261207-3';
 
 const TAU = Math.PI * 2;
 const { smoothstep, lerp } = THREE.MathUtils;
 
-function style(sky, horizon, floor, path, accent, rim) {
+function style(sky, horizon, floor, path, accent, rim, sunlight = '#fff0d8') {
   const [dark, mid, bright] = floor;
   return Object.freeze({
     floor, path, accent, rim,
-    light: { sky, horizon, fog: horizon, ambient: bright, sunlight: '#fff0d8' },
+    light: { sky, horizon, fog: horizon, ambient: bright, sunlight },
     strata: [mid, dark, rim]
   });
 }
@@ -30,6 +32,9 @@ const styles = {
   'golden-empire': style('#6fa2c0', '#f2dab5', ['#877046', '#b58e5d', '#e8cea2'], '#d9b481', '#ffdb94', '#785945'),
   'diamond-sanctuary': style('#6098c3', '#d7edf4', ['#527f9c', '#7ab0c5', '#d1f3fc'], '#bccdd9', '#c9ffff', '#4a6b94'),
   'titanium-universe': style('#384f74', '#94bbc0', ['#394953', '#526876', '#82afae'], '#768c99', '#a2ffea', '#445368'),
+  'luminous-grove': style('#244941', '#729b90', ['#1d4439', '#316650', '#97bda3'], '#ad8c74', '#e4efad', '#375a58', '#ffe5ce'),
+  'cloudstep-village': style('#6283bc', '#c8dce9', ['#3d5474', '#607da7', '#b9cfe4'], '#e3cb9c', '#ffe19b', '#465f84', '#fff0dc'),
+  [GIANT_CRYSTAL_MINE.id]: style('#424859', '#928b99', ['#403a4b', '#675e6b', '#c1ab9d'], '#97806e', '#f4cf9b', '#564a5e', '#ffe3c5'),
   [ETERNAL_CRYSTAL_BIOME.id]: style('#486798', '#a9bed6', ['#384d60', '#60888e', '#a9ccc9'], '#90b5bc', '#c0fff5', '#4a5d79'),
   [RESEARCH_REALM.id]: style('#516a9d', '#bbcadb', ['#3f5369', '#718ea1', '#b9d6d5'], '#9eacb4', '#d1f9f9', '#50667d'),
   winter: style('#6685bb', '#e1d6ec', ['#b3c9df', '#d4e5ec', '#edf7ff'], '#c4d6e3', '#f9f0d8', '#556487')
@@ -44,7 +49,10 @@ const terrainProfiles = {
   'chrome-kingdom': [[-9.9, -11.4, 9.9, 5.5, .62], [12, -7.8, 6, 9.5, .38]],
   'golden-empire': [[-2.4, -13, 13, 8.4, 1.20], [-13.3, -4.2, 6.3, 9.7, .66]],
   'diamond-sanctuary': [[11.9, -8.7, 6.8, 10.6, .73], [-7.9, -12, 9.1, 8.2, .92]],
-  'titanium-universe': [[-12, -10.3, 5.3, 6.1, .99], [11.7, -9.5, 5.2, 8.2, .70]]
+  'titanium-universe': [[-12, -10.3, 5.3, 6.1, .99], [11.7, -9.5, 5.2, 8.2, .70]],
+  'luminous-grove': [[-11.5, -9.5, 9.5, 8.1, .76], [7.1, -12.4, 10.2, 8.7, .92], [-11.3, 7.8, 6.7, 6.1, .31]],
+  'cloudstep-village': [[-.6, -12.8, 13.5, 8.2, 1.13], [-9.1, -7.2, 10.1, 7.1, .65], [9.4, -2.7, 7.2, 8.3, .63]],
+  [GIANT_CRYSTAL_MINE.id]: [[-6.1, -13.2, 10.7, 6.7, 1.04], [9.7, -10.4, 8.3, 7.2, .82]]
 };
 
 export const SPECIAL_REALM_LIGHT = Object.freeze(Object.fromEntries(SPECIAL_BIOMES.map(region => [
@@ -69,7 +77,8 @@ function floorAt(region, x, z) {
   const paths = 1 - Math.max(1 - smoothstep(Math.abs(x), 1.2, 3.7),
     1 - smoothstep(Math.hypot(x - 5, z + 5), 1.9, 4.2), 1 - smoothstep(Math.hypot(x + 2.6, z + 6.5), 1.6, 3.9));
   const waves = .15 * (1 + Math.sin(x * .42 + z * .31) * Math.cos(z * .46));
-  const grade = region.theme === 'golden-empire' ? lerp(Math.round(rise * .89) / .89, rise, .52) : rise;
+  const terraceSteps = region.theme === 'golden-empire' ? .89 : region.theme === 'cloudstep-village' ? 1.53 : 0;
+  const grade = terraceSteps ? lerp(Math.round(rise * terraceSteps) / terraceSteps, rise, .52) : rise;
   return (.27 + grade * (.35 + .65 * paths) + waves * paths) * (1 - smoothstep(distance, edge - 2.05, edge));
 }
 
@@ -95,6 +104,8 @@ function land(region, floor, palette) {
     'chromatic-paradise': ['#739dc0', '#b777a3', '#b695cc', '#a79bc4'],
     'elemental-kingdom': ['#3d806d', '#ce9a68', '#939f69', '#658d9c'],
     'galaxy-universe': ['#634f8a', '#695680', '#52679c', '#493a67'],
+    'luminous-grove': ['#22594f', '#386f5a', '#2c6e66', '#24585a'],
+    'cloudstep-village': ['#597e9f', '#758bb5', '#7695bd', '#536c91'],
     [ETERNAL_CRYSTAL_BIOME.id]: ['#68a8a3', '#699cb5', '#646f88', '#8f87ae'],
     [RESEARCH_REALM.id]: ['#6e99a8', '#90a7b9', '#7e85a7', '#a393a9'],
     'golden-empire': ['#b9876a', '#d7ad64', '#c3955c', '#f0cf83']
@@ -248,6 +259,25 @@ function returnGate(ctx) {
   return { ...region.entry, id: 'return-to-sunstep', type: 'travel', label: 'Return to Sunstep Meadow', radius: 2.55, group: gate };
 }
 
+function arrivalMarker({ kit, region, palette, at, label, batch }) {
+  const [x, z] = local(region, region.arrival);
+  const pad = at(x, z, region.label + ' arrival marker');
+  const ground = kit.paint(palette.rim);
+  const edge = kit.paint(palette.accent, .18, .24);
+  for (const size of [1.48, 1.21]) {
+    kit.mesh(pad, 'ring', edge, 0, .044, 0, size, size, size, [Math.PI / 2, 0, 0]);
+  }
+  const sign = at(x - 2.48, z - 1.28, region.label + ' entrance sign');
+  for (const side of [-1, 1]) {
+    kit.mesh(sign, 'box', ground, side * .59, .71, 0, .13, 1.33, .15);
+    kit.mesh(sign, 'box', edge, side * .59, 1.48, .024, .17, .16, .19);
+  }
+  kit.mesh(sign, 'box', ground, 0, 1.26, 0, 1.43, .45, .16);
+  kit.mesh(sign, 'box', edge, 0, 1.046, .092, 1.21, .04, .025);
+  label(sign, region.label, palette.accent, 2.16, region.fieldLabel || 'Look for the marked trails');
+  batch(sign);
+}
+
 function eggNursery(ctx, egg) {
   const { kit, at, label, palette, region, animated, obstacles } = ctx;
   const [x, z] = local(region, region.egg);
@@ -261,7 +291,18 @@ function eggNursery(ctx, egg) {
   const shell = mesh(nest, 'soft', paint(egg.color || palette.accent, .07, .28, 'polished'), 0, 1.22, 0, .53, .73, .52);
   for (let index = 0; index < 8; index++) {
     const bearing = index * TAU / 8;
-    mesh(shell, 'gem', accent, .92 * Math.cos(bearing), .14 * Math.cos(index), .91 * Math.sin(bearing), .20, .14, .20);
+    const x = Math.cos(bearing), z = Math.sin(bearing);
+    if (region.id === 'luminous-grove') {
+      mesh(shell, 'soft', accent, .79 * x, -.56, .79 * z, .31, .29, .22, [-.26, bearing, x * .14]);
+      mesh(shell, 'gem', accent, .72 * x, .50 + .16 * Math.cos(index * 3.14), .73 * z, .075, .10, .065);
+    } else if (region.id === 'cloudstep-village') {
+      mesh(shell, 'gem', accent, .88 * x, -.26, .87 * z, .17, .43, .17, [.11, bearing, x * .27]);
+    } else mesh(shell, 'gem', accent, .92 * x, .14 * Math.cos(index), .91 * z, .20, .14, .20);
+  }
+  if (region.id === 'cloudstep-village') {
+    const brass = kit.steel('#bf9362');
+    mesh(shell, 'ring', brass, 0, -.42, 0, .98, .98, .98, [Math.PI / 2, 0, .08]);
+    mesh(shell, 'gem', brass, 0, .99, 0, .28, .21, .27);
   }
   label(nest, egg.name, palette.accent, 2.60);
   obstacles.push({ ...region.egg, radius: .83, height: 1.93 });
@@ -322,6 +363,37 @@ function researchStation(ctx, site) {
   return { ...site, group: console };
 }
 
+function metallicForge({ kit, at, label, animated, batch, region, obstacles }) {
+  const site = METALLIC_FORGE_SITE;
+  const [x, z] = local(region, site);
+  const forge = at(x, z, site.label);
+  const steel = kit.steel('#617890', true);
+  const edge = kit.steel('#b5d2dc', true);
+  const copper = kit.paint('#c89772', .18, .24, 'polished');
+  const heat = new THREE.MeshBasicMaterial({ color: '#ffb67b' });
+  kit.mesh(forge, 'beam', steel, 0, .17, -.85, 1.34, .34, 1.06);
+  kit.mesh(forge, 'box', edge, 0, .53, -.71, 1.99, .39, .95);
+  kit.mesh(forge, 'beam', steel, 0, 1.01, -.73, .53, .69, .42);
+  kit.mesh(forge, 'box', edge, .05, 1.37, -.69, 1.34, .24, .62);
+  kit.mesh(forge, 'box', heat, .1, 1.49, -.68, .56, .05, .34);
+  for (const side of [-1, 1]) {
+    kit.mesh(forge, 'box', steel, side * 1.01, 1.54, -1.3, .22, 2.81, .38);
+    kit.mesh(forge, 'box', copper, side * 1.01, 2.79, -1.28, .28, .2, .47);
+    kit.mesh(forge, 'ring', edge, side * 1.01, 1.55, -1.08, .23, .23, .23);
+  }
+  kit.mesh(forge, 'box', steel, 0, 2.90, -1.30, 2.25, .28, .42);
+  kit.mesh(forge, 'box', copper, 0, 2.73, -1.04, 1.44, .11, .20);
+  const worked = kit.mesh(forge, 'gem', heat, 0, 1.60, -.74, .11, .09, .11);
+  label(forge, site.label, '#d8f7ff', 3.59, 'Refine a Metallic finish');
+  batch(forge);
+  animated.push((time, moving) => {
+    worked.rotation.y = moving ? time * .7 : .29;
+    worked.position.y = moving ? 1.63 + Math.cos(time * 1.8) * .028 : 1.63;
+  });
+  obstacles.push({ x: site.x, z: site.z - .83, radius: .93, height: 2.7 });
+  return { ...site, group: forge };
+}
+
 function buildRealm({ region, group, kit, batch, label, obstacles, animated, floor, palette }) {
   function at(x, z, name = '') {
     const anchored = new THREE.Group();
@@ -352,6 +424,7 @@ export function createSpecialRealms(kit, { groupAt, label, batch, sites, eggs, w
     const animated = [];
     const ctx = buildRealm({ region, group, kit, batch, label, obstacles, animated, floor, palette });
     const gate = returnGate(ctx);
+    arrivalMarker(ctx);
     interactables.push(gate);
     const open = markField(ctx, localSites);
     fieldViews.set(region.id, { open, gate: gate.group, gateLocation: gate });
@@ -370,6 +443,15 @@ export function createSpecialRealms(kit, { groupAt, label, batch, sites, eggs, w
       obstacles.push(...outpost.obstacles);
       const egg = eggs.find(item => item.id === region.eggId);
       if (egg) interactables.push(eggNursery(ctx, egg));
+    } else if (region.id === GIANT_CRYSTAL_MINE.id) {
+      const station = createGiantMineStation(ctx);
+      interactables.push(...station.interactables);
+      obstacles.push(...station.obstacles);
+      ribbon(group, floor, palette, [local(region, region.entry), [0, 9.6], [.4, 4.1], [0, .1], [-.3, -6.8]], 2.65);
+      ribbon(group, floor, palette, [[0, 8.1], [2.95, 7.75], [5.7, 10.62]], 1.72);
+      ribbon(group, floor, palette, [[.1, 3.4], [-4.3, 2.1], [-6.4, -.1], [-7.3, -3.45]], 1.81);
+      createGiantMineScenery(ctx);
+      terrainProps(ctx);
     } else if (region.id === WINTER_BIOME.id) {
       ownScenery = winterScenery?.({ ...ctx, sites: localSites });
       if (ownScenery) {
@@ -393,6 +475,7 @@ export function createSpecialRealms(kit, { groupAt, label, batch, sites, eggs, w
       if (egg) interactables.push(eggNursery(ctx, egg));
       const research = Object.values(SPECIAL_RESEARCH_SITES).find(site => site.areaId === region.id);
       if (research) interactables.push(researchStation(ctx, research));
+      if (region.id === METALLIC_FORGE_SITE.areaId) interactables.push(metallicForge(ctx));
     }
     scenes.push({ region, group, animated, ownScenery });
   }

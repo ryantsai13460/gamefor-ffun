@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CRYSTAL_FAMILIES, CRYSTAL_SITES, createFarmingWorld, crystalAtId, isGiantCrystalSite } from '../assets/petverse/farming.js';
-import { GIANT_PETS, pickGiantCrystalSpecies } from '../assets/petverse/giant-pets.js';
 import { awardCrystalBreak, collectEligibleDrops, createProgress, restoreProgress } from '../assets/petverse/model.js';
 import { giantCrystalChance } from '../assets/petverse/rarity-shop.js';
 
@@ -16,6 +15,7 @@ function player() {
   progress.rebirths = 1;
   progress.xp = 250;
   progress.farming.policy = 'giant';
+  progress.variantDiscoveries.push('twigpup:titanium');
   return { id: 'explorer', position: approach, progress };
 }
 
@@ -98,8 +98,7 @@ test('valid Giant Crystal combat progresses through four thresholds and retries 
   assert.equal(attempts.length, 2);
   assert.equal(breaks.length, 1);
   assert.deepEqual(attempts[0].giantDiscovery,
-    { id: discoveryId, speciesId: pickGiantCrystalSpecies(.95) });
-  assert.ok(GIANT_PETS.some(pet => pet.id === attempts[0].giantDiscovery.speciesId));
+    { id: discoveryId, speciesId: 'twigpup' });
   assert.deepEqual(attempts[0].giantDiscovery, attempts[1].giantDiscovery);
   assert.deepEqual(breaks[0].giantDiscovery, attempts[1].giantDiscovery);
   assert.equal(attempts[1].specialTier, 3);
@@ -133,7 +132,7 @@ test('a mined Giant and its magnet reward survive reload and the same discovery 
   const minedSite = crystalAtId(deposit.crystalId);
   assert.equal(isGiantCrystalSite(minedSite), true);
   const found = award.giantDiscovery.pet;
-  assert.equal(found.speciesId, pickGiantCrystalSpecies(.95));
+  assert.equal(found.speciesId, 'twigpup');
   assert.equal(found.variant, 'giant');
   const now = start + 25_000;
   const saved = restoreProgress(owner.progress, { now, strict: true });

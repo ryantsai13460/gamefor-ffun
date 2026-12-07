@@ -1,4 +1,4 @@
-import { PERMANENT_BIOMES } from './special-biomes.js?v=20261203-2';
+import { PERMANENT_BIOMES } from './special-biomes.js?v=20261207-3';
 
 const freezeRecords = records => Object.freeze(records.map(Object.freeze));
 
@@ -336,7 +336,7 @@ const permanentRoster = [
 const rarityBands = ['uncommon', 'rare', 'epic', 'legendary', 'mythic', 'exalted', 'celestial'];
 const rarityWeights = [1600, 1300, 950, 670, 470, 300, 190];
 
-const clutches = PERMANENT_BIOMES.map(habitat => {
+const clutches = PERMANENT_BIOMES.filter(habitat => Object.hasOwn(eggDetails, habitat.id)).map(habitat => {
   const roster = permanentRoster
     .filter(pet => (alternateHabitat[pet.name] || familyHabitat[pet.family]) === habitat.id)
     .sort((left, right) => left.power - right.power);
@@ -365,8 +365,45 @@ const clutches = PERMANENT_BIOMES.map(habitat => {
   };
 });
 
+const flagshipClutches = [
+  {
+    areaId: 'luminous-grove', name: 'Mothlight Spore Egg', cost: 185, color: '#d699a7',
+    description: 'Moss-covered shells glow under the fungus canopy. Grove companions prefer sheltered trails.',
+    species: [
+      ['Capmoss Hare', 'hare', 'elemental', '#9b765f', '#d1ef9d', 41, 'moss-ear-tips',
+        'A quiet, reddish hare whose ears collect loose spores along the grove’s wet paths.', 'rare', 2450],
+      ['Evening Lanternfly', 'butterfly', 'dream', '#784571', '#f3d3a3', 65, 'lantern-wing-eyes',
+        'This twilight flier slowly opens russet wings to reveal four pale lanternlike eyespots.', 'legendary', 700]
+    ],
+    familiar: [['lanternslug', 3580], ['rosebutton', 2150], ['iriswing', 1120]]
+  },
+  {
+    areaId: 'cloudstep-village', name: 'Waywind Bell Egg', cost: 420, color: '#ffdbab',
+    description: 'Wind-carved shells nest among brass chimes in the sky village. These companions are comfortable on the highest trails.',
+    species: [
+      ['Chimeswift', 'bird', 'celestial', '#627bb4', '#f0d9a3', 99, 'streamer-wing-tail',
+        'A silver-bell swift that veers around sails and drops its forked tail through narrow arches.', 'rare', 2680],
+      ['Cloudring Griffin', 'griffin', 'celestial', '#b37a62', '#ffd898', 155, 'crest-wing-pinions',
+        'Small curling wings protect this sky griffin’s feathery gold mane when it dives through clouds.', 'mythic', 470]
+    ],
+    familiar: [['flintowl', 3450], ['windquill', 2300], ['canopy-chime', 1100]]
+  }
+].map(({ areaId, name, cost, color, description, species: entries, familiar }) => {
+  const { level, rebirths, eggId: id } = PERMANENT_BIOMES.find(area => area.id === areaId);
+  const generation = rebirths + 1;
+  const pets = entries.map(([name, shape, family, color, accent, power, detail, description, rarity, weight]) => ({
+    ...species(name, shape, family, color, accent, power, detail, description),
+    rarity, weight, biomeId: areaId, habitatId: areaId, eggId: id, generation, special: true
+  }));
+  const pool = freezeRecords([...familiar.map(([speciesId, weight]) => ({ speciesId, weight })),
+    ...pets.map(({ id: speciesId, weight }) => ({ speciesId, weight }))]);
+  return { pets: freezeRecords(pets.map(({ weight, ...pet }) => pet)),
+    egg: Object.freeze({ id, name, cost, color, description, level, generation, biomeId: areaId, habitatId: areaId, pool, special: true }) };
+});
+
+export const FLAGSHIP_PETS = Object.freeze(flagshipClutches.flatMap(({ pets }) => pets));
 export const SPECIAL_PETS = Object.freeze(clutches.flatMap(({ pets }) => pets));
-export const SPECIAL_EGGS = Object.freeze(clutches.map(({ egg }) => egg));
+export const SPECIAL_EGGS = Object.freeze([...clutches, ...flagshipClutches].map(({ egg }) => egg));
 
 const seasonRarities = ['uncommon', 'rare', 'rare', 'epic', 'legendary', 'mythic'];
 

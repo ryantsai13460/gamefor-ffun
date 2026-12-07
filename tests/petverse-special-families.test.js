@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import { applyAction, createProgress, EGGS, PETS, PET_RARITIES, restoreProgress, SPAWN } from '../assets/petverse/model.js';
 import { PERMANENT_BIOMES } from '../assets/petverse/special-biomes.js';
 import {
-  SEASONAL_EVENTS, SEASONAL_PETS, SPECIAL_EGGS, SPECIAL_FAMILIES, SPECIAL_PETS, seasonalEventAt
+  FLAGSHIP_PETS, SEASONAL_EVENTS, SEASONAL_PETS, SPECIAL_EGGS, SPECIAL_FAMILIES, SPECIAL_PETS, seasonalEventAt
 } from '../assets/petverse/special-families.js';
 
 test('every permanent creature can be hatched at its habitat station and restored from a save', () => {
-  const roster = new Map(SPECIAL_PETS.map(pet => [pet.id, pet]));
+  const roster = new Map([...SPECIAL_PETS, ...FLAGSHIP_PETS].map(pet => [pet.id, pet]));
+  const catalog = new Set(PETS.map(pet => pet.id));
   assert.equal(SPECIAL_EGGS.length, PERMANENT_BIOMES.length);
-  assert.equal(roster.size, 82);
+  assert.equal(roster.size, 82 + FLAGSHIP_PETS.length);
   const progress = createProgress();
   progress.wallet.sunbeams = 2000;
   const observed = new Set();
@@ -20,20 +21,27 @@ test('every permanent creature can be hatched at its habitat station and restore
     assert.equal(egg.biomeId, region.id);
     assert.equal(egg.pool.reduce((total, entry) => total + entry.weight, 0), 10000);
     const action = { type: 'hatch', eggId: egg.id, count: 1 };
-    const ready = { ...progress, xp: 12 * region.level * (region.level - 1), rebirths: region.rebirths };
-    const prematurely = applyAction({ ...ready, rebirths: region.rebirths - 1 }, action, { position: region.egg });
-    assert.ok(['generation-locked', 'egg-locked'].includes(prematurely.event.code));
+    const ready = { ...progress, wallet: { ...progress.wallet, sunbeams: egg.cost * 2 },
+      xp: 12 * region.level * (region.level - 1), rebirths: region.rebirths };
+    const beforeLevel = applyAction({ ...ready, xp: ready.xp - 1 }, action, { position: region.egg });
+    assert.equal(beforeLevel.event.code, 'egg-locked');
+    if (region.rebirths) {
+      const beforeRebirth = applyAction({ ...ready, rebirths: region.rebirths - 1 }, action, { position: region.egg });
+      assert.ok(['generation-locked', 'egg-locked'].includes(beforeRebirth.event.code));
+    }
     const fromSpawn = applyAction(ready, action, { position: SPAWN });
     assert.equal(fromSpawn.event.code, 'egg-out-of-range');
 
     let cursor = 0;
     for (const { speciesId, weight } of egg.pool) {
       assert.ok(weight > 0);
-      const pet = roster.get(speciesId);
-      assert.equal(pet.eggId, egg.id);
-      assert.equal(pet.biomeId, region.id);
-      assert.equal(observed.has(speciesId), false);
-      observed.add(speciesId);
+      assert.ok(catalog.has(speciesId), speciesId);
+      const native = roster.get(speciesId);
+      if (native?.eggId === egg.id) {
+        assert.equal(native.biomeId, region.id);
+        assert.equal(observed.has(speciesId), false);
+        observed.add(speciesId);
+      }
       const roll = (cursor + weight / 2) / 10000;
       cursor += weight;
       const outcomes = [roll, 0];

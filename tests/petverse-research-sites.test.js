@@ -44,13 +44,13 @@ function walkablePositions(start, obstacles) {
 
 const reaches = (from, { x, z }, distance) => from.some(pos => Math.hypot(pos.x - x, pos.z - z) < distance);
 
-test('starter districts, rarity shop and Aetherwatch have reachable physical stations and a gated portal', (context) => {
+test('starter districts, rarity shop and Aetherwatch have reachable physical stations and open travel', (context) => {
   const starter = createProgress();
   const island = RESEARCH_REALM;
   const veteran = { ...starter, xp: 12 * island.level * (island.level - 1), rebirths: island.rebirths };
   assert.equal(new Set(RESEARCH_NPCS.map(npc => npc.id)).size, 8);
   assert.equal(RESEARCH_NPCS.filter(npc => npc.areaId === 'meadow').length, 7);
-  assert.equal(expeditionDestination(starter, island.id), null);
+  assert.deepEqual(expeditionDestination(starter, island.id), island.arrival);
   assert.deepEqual(expeditionDestination(veteran, island.id), island.arrival);
   assert.equal(biomeAt(island.arrival)?.id, island.id);
   for (const other of EXPEDITION_LAND.filter(item => item.id !== island.id)) {

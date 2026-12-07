@@ -39,7 +39,81 @@ const properties = {
     iridescenceThicknessRange: [125, 470] }
 };
 
-export function metallicCoatColor(color, variant) {
+// Endgame finishes select differently etched topologies and reflection lobes from the forge recipe.
+// Base tier coats keep their original anatomy-specific maps and compatible hybrid finishes.
+export const isExtendedCoat = profile => Boolean(profile && profile.id !== profile.tierId);
+
+const carvedPatterns = {
+  polish: (x, y, u, v) => .23 * line(u * 4 + v * 2 + .24 * sine(v * 2), .23),
+  satin: (x, y, u, v) => .39 * line(x * 2.7 + .05 * sine(y), .31),
+  brushed: (x, y) => line(4 * x + .14 * sine(y), .23) * (.54 + .46 * sine(y) ** 2),
+  flow: (x, y, u, v) => line(x + .42 * sine(y * .66) + .22 * sine(u * 2 - v), .23),
+  circuit: (x, y) => Math.max(line(x, .16), line(y + .24 * Math.floor(x + .5), .14)) *
+    (.40 + .60 * (sine(1.5 * x + .46 * y) > -.22)),
+  weave: (x, y) => Math.max(line(x + .50 * sine(y), .20), .72 * line(y - .5 * sine(x), .18)),
+  facets: (x, y) => {
+    const u = fraction(x), v = fraction(y);
+    return Math.max(Math.max(0, 1 - Math.abs(u + v - 1) * 17), .25 * (u + v < 1 ? u : v));
+  },
+  cracks: (x, y) => Math.max(line(x + .18 * sine(y * 1.4) + .19 * sine(x + y), .13),
+    .67 * line(.36 * x + .68 * y + .24 * sine(x * .7), .12)),
+  frost: (x, y) => {
+    const angular = Math.atan2(fraction(x) - .5, fraction(y) - .5);
+    const radius = Math.hypot(fraction(x) - .5, fraction(y) - .5);
+    return Math.max(0, 1 - radius * 2.15) * (.29 + .71 * Math.max(0, Math.cos(6 * angular)) ** 7);
+  },
+  rings: (x, y) => line(Math.hypot(fraction(x) - .5, fraction(y) - .5) * 2.34, .19),
+  stars: (x, y) => {
+    const dx = Math.abs(fraction(x) - .5), dy = Math.abs(fraction(y + Math.floor(x) * .3) - .5);
+    return Math.max(0, 1 - (Math.min(dx, dy) * 24 + Math.max(dx, dy) * 3.0));
+  },
+  nebula: (x, y, u, v) => Math.max(0, .48 + .53 * sine(u * 1.4 + v * 2 + .35 * sine(y * .4)) -
+    .32 * sine(v * 2 + x * .4)) ** 1.7,
+  aurora: (x, y, u, v) => Math.max(0, sine(u * 1.2 + v * 2.65 + .42 * sine(u * 1.7) + .24 * sine(v))) ** 3,
+  runes: (x, y) => {
+    const u = Math.abs(fraction(x) - .5), v = Math.abs(fraction(y) - .5);
+    return Math.max(Math.max(0, 1 - Math.abs(u + v - .32) * 29),
+      Math.max(0, 1 - u * 18) * Math.max(0, 1 - v * 4.6));
+  },
+  lattice: (x, y) => Math.max(line(x + y, .17), line(x - y, .12)),
+  rays: (x, y, u, v) => {
+    const theta = Math.atan2(u - .5, v - .5);
+    return Math.max(0, Math.cos(theta * 10 + .8 * sine(x * .30))) ** 8;
+  },
+  leaves: (x, y) => {
+    const u = fraction(x) - .5, v = fraction(y) - .5;
+    const vein = Math.max(0, 1 - Math.abs(u) * 13);
+    return Math.max(0, 1 - Math.hypot(u * 4.1, v * 2.6)) * (.7 + .3 * vein);
+  },
+  waves: (x, y) => line(y * .78 + .34 * sine(x * .62) + .14 * sine(1.2 * x), .30),
+  embers: (x, y) => {
+    const point = Math.hypot(fraction(x + .47 * Math.floor(y)) - .5, (fraction(y) - .5) * .7);
+    return Math.max(0, 1 - 3.6 * point) ** 2 + .28 * line(y + .23 * sine(x), .19);
+  },
+  foil: (x, y) => {
+    const fold = Math.abs(sine(x * .77 + .65 * sine(y * .45)));
+    return Math.max(.67 * fold, line(y - .5 * x, .13));
+  }
+};
+
+function sampleEtching(profile, motif, u, v) {
+  const number = profile.number;
+  const angle = (profile.rank - 5) * .038;
+  const drift = .13 * sine(u * 3 + v);
+  const x = (u + angle * v) * (3 + number % 5 * .53) + number * .083;
+  const y = (v - angle * u) * (3.4 + number % 7 * .36) + drift + number * .058;
+  const detail = clamp(motif(x, y, u, v), 0, 1);
+  const grain = .50 + .50 * sine(u * (30 + number % 9) + .07 * sine(v * 3));
+  const ridge = 1 - Math.abs(sine(x * .69 - y * .24));
+  return [.59 - .33 * detail + .11 * grain, .72 - .18 * detail + .13 * ridge,
+    .94 - .20 * detail + .035 * grain, detail ** 2 * (.44 + .029 * profile.tierRank)];
+}
+
+export function metallicCoatColor(color, variant, profile) {
+  if (isExtendedCoat(profile)) {
+    color.lerp(new THREE.Color(profile.appearance.baseColor), .88);
+    return true;
+  }
   const finish = metalFinish(variant);
   const palette = metallicColors[finish];
   if (!palette) return false;
@@ -100,15 +174,19 @@ function finishSample(finish, u, v, longitudinal, crosswise, curvature) {
   return [.64 + .14 * grain - .32 * joint, .54 + .11 * grain + .23 * joint, .74 + .23 * (1 - joint), indicator ** 2 * .78];
 }
 
-function finishTextures(kit, finish, anatomy) {
-  const key = `metallic-finish:${finish}:${anatomy}`;
+function finishTextures(kit, finish, anatomy, extra) {
+  // An extended motif uses one paired texture in a kit even when several species wear the finish.
+  const key = extra ? 'metallic-finish:forge:' + extra.id : `metallic-finish:${finish}:${anatomy}`;
   if (!kit.textures.has(key)) {
-    const width = 128, height = 96;
+    const width = extra ? 96 : 128;
+    const height = extra ? 64 : 96;
     const parameters = anatomyRates[anatomy] || anatomyRates.skin;
+    const sample = extra ? (u, v) => sampleEtching(extra, carvedPatterns[extra.appearance.pattern] || carvedPatterns.polish, u, v) :
+      (u, v) => finishSample(finish, u, v, ...parameters);
     const packed = new Uint8Array(width * height * 4);
-    const glare = Object.hasOwn(illuminated, finish) ? new Uint8Array(packed.length) : null;
+    const glare = extra || Object.hasOwn(illuminated, finish) ? new Uint8Array(packed.length) : null;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      const [relief, roughness, metalness, light] = finishSample(finish, x / width, y / height, ...parameters);
+      const [relief, roughness, metalness, light] = sample(x / width, y / height);
       const index = (y * width + x) * 4;
       packed[index] = Math.round(255 * clamp(relief, 0, 1));
       packed[index + 1] = Math.round(255 * clamp(roughness, 0, 1));
@@ -144,7 +222,28 @@ const illuminated = {
 
 /** Called once on a newly constructed material. Packed UV channels stay immutable and shared
  * within related creature anatomies, so a pet render never changes another pet's finish. */
-export function dressMetalCoat(kit, material, variant, anatomy) {
+export function dressMetalCoat(kit, material, variant, anatomy, forgeProfile) {
+  if (isExtendedCoat(forgeProfile)) {
+    const appearance = forgeProfile.appearance;
+    const { pattern, glow } = finishTextures(kit, null, anatomy, forgeProfile);
+    material.setValues({
+      metalness: clamp(appearance.metallicIntensity, 0, 1),
+      roughness: clamp(appearance.roughness, .09, .68),
+      envMapIntensity: clamp(appearance.reflectionIntensity, .35, 2.5),
+      bumpScale: .008 + appearance.roughness * .040,
+      clearcoat: .60 + Math.min(.34, forgeProfile.tierRank * .031),
+      clearcoatRoughness: .075 + appearance.roughness * .26,
+      iridescence: clamp(appearance.iridescence, 0, 1),
+      iridescenceIOR: 1.42 + appearance.iridescence * .25,
+      iridescenceThicknessRange: [135 + forgeProfile.rank * 7, 350 + forgeProfile.tierRank * 15]
+    });
+    material.bumpMap = material.roughnessMap = material.metalnessMap = pattern;
+    if (appearance.iridescence > .08) material.iridescenceThicknessMap = pattern;
+    material.emissive.set(appearance.emissiveColor);
+    material.emissiveMap = glow;
+    material.emissiveIntensity = clamp(appearance.emissiveIntensity, 0, 1.55);
+    return material;
+  }
   const finish = metalFinish(variant);
   const profile = properties[finish];
   if (!profile) return material;
@@ -174,15 +273,21 @@ const seals = {
 };
 const spectrum = ['#f1a2e7', '#b3abff', '#74cbff', '#8fead7', '#ffe7a3', '#f7aecc'].map(value => new THREE.Color(value));
 
-export function makeMetalSeal(kit, parent, variant, color) {
-  const finish = metalFinish(variant);
-  const config = seals[finish];
+export function makeMetalSeal(kit, parent, variant, color, profile) {
+  const extended = isExtendedCoat(profile);
+  const finish = extended ? profile.id : metalFinish(variant);
+  const config = extended ? {
+    parts: 3 + (profile.number + profile.tierRank) % 5, sweep: .59 + profile.rank * .025,
+    inner: .88 + profile.tierRank * .004, outer: .981, peak: .025 + profile.rank * .004,
+    speed: (.21 + profile.tierRank * .027) * (profile.number & 1 ? 1 : -1)
+  } : seals[finish];
   if (!config) return null;
   const key = 'finish-seal:' + finish;
   if (!kit.geometries[key]) {
     const { parts, sweep, inner, outer, peak } = config;
     const positions = [], tints = [], indices = [];
     const sections = 8;
+    const colors = extended ? [profile.appearance.emissiveColor, profile.appearance.particleColor].map(value => new THREE.Color(value)) : null;
     for (let part = 0; part < parts; part++) for (let step = 0; step <= sections; step++) {
       const fraction = step / sections;
       const turn = (part + fraction * sweep) / parts * tau;
@@ -193,7 +298,7 @@ export function makeMetalSeal(kit, parent, variant, color) {
       for (const [index, radius] of radii.entries()) {
         positions.push(Math.cos(turn) * radius, Math.sin(turn) * radius, index ? .017 * point : 0);
         const shade = .34 + .52 * bulge + index * .13;
-        const tint = finish === 'chromatic' ? spectrum[part] : null;
+        const tint = finish === 'chromatic' ? spectrum[part] : colors?.[part % 2];
         tints.push(shade * (tint?.r ?? 1), shade * (tint?.g ?? 1), shade * (tint?.b ?? 1));
       }
       const end = (part * (sections + 1) + step) * 2 + 1;
@@ -209,7 +314,7 @@ export function makeMetalSeal(kit, parent, variant, color) {
   const materialKey = `finish-seal:${finish}:${color}`;
   if (!kit.materials.has(materialKey)) {
     kit.materials.set(materialKey, new THREE.MeshBasicMaterial({
-      color: finish === 'chromatic' ? '#ffffff' : color, vertexColors: true, transparent: true, opacity: .70,
+      color: finish === 'chromatic' || extended ? '#ffffff' : color, vertexColors: true, transparent: true, opacity: .70,
       depthWrite: false, side: THREE.DoubleSide
     }));
   }

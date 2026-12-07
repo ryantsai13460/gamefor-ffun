@@ -1,15 +1,15 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=20261123-4';
 import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_SURVEYS,
-  TRAVEL_BIOMES } from './biomes.js?v=20261203-5';
-import { createExpeditionTerrain } from './expedition-art.js?v=20261203-5';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261207-1';
+  TRAVEL_BIOMES } from './biomes.js?v=20261207-3';
+import { createExpeditionTerrain } from './expedition-art.js?v=20261207-3';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261207-3';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
-import { REBIRTH_ALTAR } from './model.js?v=20261207-1';
+import { REBIRTH_ALTAR } from './model.js?v=20261207-3';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
-import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-5';
+import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261207-3';
 import { createWinterScenery } from './winter-art.js?v=20261202-7';
-import { STORY_POSTS } from './story.js?v=20261203-5';
+import { STORY_POSTS } from './story.js?v=20261207-3';
 import { buildMeadowTuft, buildMeadowWater, buildSunstepSurface, createSunstepHeight, sunstepCreekDistance } from './sunstep-art.js?v=20261202-2';
 import { createSunstepMaterials } from './sunstep-materials.js?v=20261202-2';
 import { plantSunstepBorders, sculptSunstepHorizon } from './sunstep-landmarks.js?v=20261202-2';
