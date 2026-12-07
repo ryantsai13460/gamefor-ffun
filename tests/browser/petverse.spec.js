@@ -86,7 +86,8 @@ test('Stop When Shiny is independent of notification preferences and auto-hatch 
     JSON.parse(element.ownerDocument.defaultView.localStorage.getItem('ffun-petverse-solo-v1')).upgradeStones.mythical)).toBe(0);
   await openMoreMenu(frame, 'Settings');
   await frame.getByRole('button', { name: 'Stop rules', exact: true }).click();
-  await frame.getByRole('checkbox', { name: /Stop When Shiny/ }).uncheck();
+  const stopWhenShiny = frame.locator('input[data-focus-key="Stop When Shiny"]');
+  await stopWhenShiny.uncheck();
   await frame.getByRole('button', { name: 'Notifications', exact: true }).click();
   await frame.getByRole('checkbox', { name: 'Shiny notifications' }).uncheck();
   await openMoreMenu(frame, 'Hatch');
@@ -98,7 +99,7 @@ test('Stop When Shiny is independent of notification preferences and auto-hatch 
   await frame.getByRole('button', { name: 'Pause auto hatch' }).press('Enter');
   await expect(session).toContainText('Paused');
   await frame.getByRole('button', { name: 'Edit stop rules' }).click();
-  await frame.getByRole('checkbox', { name: /Stop When Shiny/ }).check();
+  await stopWhenShiny.check();
   await frame.getByRole('button', { name: 'Resume auto hatch' }).click();
   await openMoreMenu(frame, 'Hatch');
   await expect(session).toContainText('Stopped · Shiny hatched', { timeout: 12_000 });
