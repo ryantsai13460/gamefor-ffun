@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 import { createProgress, PETS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
+test.use({ launchOptions: { executablePath: process.env.ARCADE_CHROMIUM || undefined, args: ['--disable-webgl'] } });
+
 test('the Mechanical lab buys a real damage upgrade and persists the rank', async ({ page }) => {
-  test.setTimeout(75_000);
   const save = createProgress();
   save.xp = 360;
   save.wallet.crystals = 15;
@@ -14,9 +15,7 @@ test('the Mechanical lab buys a real damage upgrade and persists the rank', asyn
   await page.addInitScript(({ save, soloKey, preferencesKey }) => {
     if (!location.pathname.endsWith('/petverse/index.html')) return;
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(save));
-    localStorage.setItem(preferencesKey, JSON.stringify({
-      graphics: { quality: 'low', resolution: .15, drawDistance: .32, shadows: false, particles: 'off' }
-    }));
+    localStorage.setItem(preferencesKey, JSON.stringify({ graphics: { quality: 'low', resolution: .25 } }));
   }, { save, soloKey, preferencesKey });
 
   const openResearch = async () => {
