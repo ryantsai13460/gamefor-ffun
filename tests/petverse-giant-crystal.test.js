@@ -14,7 +14,8 @@ function player() {
   const progress = createProgress();
   progress.rebirths = 1;
   progress.xp = 250;
-  progress.farming.policy = 'giant';
+  progress.farming.policy = 'nearest';
+  progress.farming.preferSpecial = true;
   progress.variantDiscoveries.push('twigpup:titanium');
   return { id: 'explorer', position: approach, progress };
 }
@@ -49,7 +50,7 @@ test('Giant Crystal discovery uses eligible generation only and ignores blocked 
   world.advance([], 60_000);
   assert.equal(rolls, 0);
 
-  advanceUntil(world, owner, 61_500, 'break', () => true, 60_100);
+  advanceUntil(world, owner, 70_000, 'break', () => true, 60_100);
   const due = target(world).readyAt;
   owner.position = site;
   for (let now = due; now <= due + 1_000; now += 100) {
@@ -79,7 +80,7 @@ test('valid Giant Crystal combat progresses through four thresholds and retries 
   const attempts = [];
   const breaks = [];
   let recordedHits = 0;
-  for (let now = 0; now <= 23_000 && !breaks.length; now += 100) {
+  for (let now = 0; now <= 32_000 && !breaks.length; now += 100) {
     for (const event of world.advance([owner], now, (ownerId, reward) => {
       if (!reward.giantDiscovery || reward.crystalId !== crystalId) return true;
       assert.equal(ownerId, owner.id);
@@ -94,7 +95,7 @@ test('valid Giant Crystal combat progresses through four thresholds and retries 
     if (attempts.length === 1) assert.equal(target(world).health, 1);
   }
   assert.deepEqual(stages, [1, 2, 3, 4, 5]);
-  assert.ok(recordedHits >= 5);
+  assert.ok(recordedHits >= 9);
   assert.equal(attempts.length, 2);
   assert.equal(breaks.length, 1);
   assert.deepEqual(attempts[0].giantDiscovery,
@@ -116,7 +117,7 @@ test('a mined Giant and its magnet reward survive reload and the same discovery 
   const start = 1_800_000_000_000;
   let deposit;
   let award;
-  for (let now = start; now <= start + 23_000 && !award; now += 100) {
+  for (let now = start; now <= start + 32_000 && !award; now += 100) {
     world.advance([owner], now, (_ownerId, reward) => {
       const result = awardCrystalBreak(owner.progress, reward);
       if (result.event.type === 'error') return false;
@@ -134,7 +135,7 @@ test('a mined Giant and its magnet reward survive reload and the same discovery 
   const found = award.giantDiscovery.pet;
   assert.equal(found.speciesId, 'twigpup');
   assert.equal(found.variant, 'giant');
-  const now = start + 25_000;
+  const now = award.drop.readyAt;
   const saved = restoreProgress(owner.progress, { now, strict: true });
   assert.deepEqual(saved.inventory.filter(pet => pet.id === found.id), [found]);
   assert.equal(saved.stats.giantCrystalsBroken, 1);

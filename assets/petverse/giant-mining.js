@@ -1,5 +1,6 @@
 import { GIANT_CRYSTAL_MINE } from './special-biomes.js?v=20261207-3';
-import { metallicDiscoveredSpecies } from './metallic-forge.js?v=20261207-3';
+import { metallicDiscoveredSpecies } from './metallic-forge.js?v=20261207-4';
+import { spendUpgradeStone, stoneBalance } from './upgrade-stones.js?v=20261207-4';
 
 export const GIANT_MINE_ID = GIANT_CRYSTAL_MINE.id;
 export const GIANT_MINE_REQUIREMENT = Object.freeze({ level: GIANT_CRYSTAL_MINE.level, rebirths: GIANT_CRYSTAL_MINE.rebirths });
@@ -19,6 +20,10 @@ const milestones = Object.freeze([
   [4, 50, 5], [10, 160, 8], [22, 360, 12], [40, 700, 18], [72, 1_300, 25], [120, 2_350, 40]
 ].map(([breaks, strikes, fragments], index) => Object.freeze({ level: index + 1, breaks, strikes, fragments })));
 const equipmentById = new Map(GIANT_MINING_EQUIPMENT.map(item => [item.id, item]));
+const equipmentStoneCosts = Object.freeze([
+  Object.freeze({ stone: 'mythical', amount: 4 }), Object.freeze({ stone: 'mythical', amount: 8 }),
+  Object.freeze({ stone: 'chromatic', amount: 3 }), Object.freeze({ stone: 'chromatic', amount: 6 })
+]);
 const count = (value, limit = max) => Number.isSafeInteger(value) ? Math.min(limit, Math.max(0, value)) : 0;
 
 export function restoreGiantMining(value) {
@@ -53,8 +58,10 @@ export function giantMiningStatus(progress) {
     equipment: GIANT_MINING_EQUIPMENT.map(item => {
       const rank = equipment[item.id];
       const cost = item.costs[rank] || null;
+      const stoneCost = cost ? equipmentStoneCosts[rank] : null;
+      const stoneAffordable = Boolean(stoneCost && stoneBalance(progress, stoneCost.stone) >= stoneCost.amount);
       const eligible = available && Boolean(cost) && mining.milestone >= rank;
-      return { id: item.id, name: item.name, rank, maxRank: item.costs.length, cost, eligible,
+      return { id: item.id, name: item.name, rank, maxRank: item.costs.length, cost, stoneCost, stoneAffordable, eligible,
         effect: item.effect, requiresMilestone: rank };
     }),
     eligibleSpecies: eligibleGiantSpecies(progress), claimCost
@@ -89,8 +96,11 @@ export function prepareGiantMiningUpgrade(progress, id) {
   if (mining.milestone < rank) return { error: 'giant-equipment-milestone' };
   const wallet = remainingWallet(progress.wallet, cost);
   if (!wallet) return { error: 'giant-equipment-funds' };
+  const stoneCost = equipmentStoneCosts[rank];
+  const upgradeStones = spendUpgradeStone(progress, stoneCost);
+  if (!upgradeStones) return { error: 'giant-equipment-stones' };
   mining.equipment[id]++;
-  return { mining, wallet };
+  return { mining, wallet, stoneCost, upgradeStones };
 }
 
 export function prepareGiantFragmentClaim(progress, speciesId) {

@@ -1,5 +1,5 @@
 import { WORLD_EXTENT } from "./biomes.js?v=20261207-3";
-import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261207-1";
+import { RARITY_SHOP_UPGRADES } from "./rarity-shop.js?v=20261207-4";
 import { GIANT_CRYSTAL_MINE } from "./special-biomes.js?v=20261207-3";
 
 const sessionPath = "/v1/petverse";

@@ -1,24 +1,24 @@
 import { PETS, EGGS, VARIANTS, UPGRADES, GENERATIONS, REBIRTH_ALTAR, BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES,
   PET_COMBAT_ROLES, achievementStatus, applyAction, awardCrystalBreak, bestiaryCollections, collectEligibleDrops,
   collectionMetrics, createProgress, expeditionCollections, fusionOptions, generationStatus, generatorEggs, giantAwakeningPlan, hatchOdds, hatchPlan, magnetStats,
-  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261207-3';
-import { createOnlineClient } from './online.js?v=20261207-3';
+  overworldCollections, petCombatStats, progression, rebirthPlan, researchDiscoveries, restoreProgress, teamSlotStatus } from './model.js?v=20261207-4';
+import { createOnlineClient } from './online.js?v=20261207-4';
 import { cameraFovDegrees, defaultPreferences, preferencesKey, rareGlowStrength, readPreferences, writeStorage } from './preferences.js?v=20261207-3';
 import { bindingChoices, bindingConflict, controlBindings, keyLabel } from './control-bindings.js?v=20261203-2';
-import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261207-3';
+import { maxAdventureBackupBytes, maxSaveSlots, openSaveSlots } from './save-slots.js?v=20261207-4';
 import { createSound, hatchRevealCue, isSpecialHatch } from './sound.js?v=20261207-3';
-import { createPetPreviews } from './pet-preview.js?v=20261207-3';
+import { createPetPreviews } from './pet-preview.js?v=20261207-4';
 import { collectionGalleries, collectionMonthLabel, formatSeasonOrigin, galleryCount, galleryDiscovery,
   inGallery, renderGalleryHeader } from './collection-gallery.js?v=20261207-1';
 import { SEASONAL_EVENTS, SPECIAL_FAMILIES } from './special-families.js?v=20261207-3';
 import { FARM_AREAS, FARM_PRIORITIES, canFarmArea, canSpawnExotic, createFarmingWorld, crystalRespawnOdds,
-  farmSettings, farmingAreaAt } from './farming.js?v=20261207-3';
+  farmSettings, farmingAreaAt } from './farming.js?v=20261207-4';
 import { advanceGenerator, canOperateGenerator, GENERATOR_UPGRADES, generatorEggCost,
   generatorPlan, markGeneratorStart } from './generator.js?v=20261202-7';
 import { biomeAt, canEnterBiome, expeditionDestination, expeditionEggAt, EXPEDITION_BIOMES, meetsBiomeProgression,
   MEADOW_ARRIVAL, OVERWORLD_BIOMES, REGION_SURVEYS, SPECIAL_BIOMES, TRAVEL_BIOMES } from './biomes.js?v=20261207-3';
-import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261207-3';
-import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261207-3';
+import { dimensions, renderDimensionAtlas } from './dimension-atlas.js?v=20261207-4';
+import { guideSteps, questJournal, STORY_ATLAS_WAYPOINT, STORY_CHARACTERS, STORY_POSTS } from './story.js?v=20261207-4';
 import { createStoryDialogue, createStoryHud, renderQuestJournal } from './story-ui.js?v=20261202-6';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { researchBonus } from './family-research.js?v=20261202-7';
@@ -31,16 +31,17 @@ import { ARMORY_BLACKSMITH, ARMORY_COLLECTIONS, ARMORY_ITEMS, ARMORY_PRESET_SLOT
 import { advanceCrystalBuff, CRYSTAL_BUFFS, crystalBuffReady, crystalResearchLuck, crystalResearchPreview,
   restoreCrystalBuffs } from './crystal-research.js?v=20261207-3';
 import { RARITY_SHOP_SITE, RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
-import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261207-1';
-import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261207-1';
+import { fusionScholarReward, researchNpcView, restoreResearchHub } from './research-hub.js?v=20261207-4';
+import { renderResearchDirectory, renderResearchNpc, renderVariantIndex } from './research-ui.js?v=20261207-4';
 import { discoveryIndex, giantPulse, metalTrait, traitDescription, variantResearchLock, variantResearchPreview } from './variant-research.js?v=20261207-1';
 import { GIANT_PETS } from './giant-pets.js?v=20261207-3';
 import { renderGiantIndex } from './giant-index.js?v=20261203-4';
-import { formatHatchChance, giantCrystalChance, HATCH_VARIANT_GROUPS } from './rarity-shop.js?v=20261207-1';
-import { renderRarityShop, variantChanceLabel } from './rarity-shop-ui.js?v=20261207-1';
+import { formatHatchChance, giantCrystalChance, HATCH_VARIANT_GROUPS } from './rarity-shop.js?v=20261207-4';
+import { renderRarityShop, variantChanceLabel } from './rarity-shop-ui.js?v=20261207-4';
 import { appearanceCatalog, renderAppearanceIndex } from './appearance-index.js?v=20261207-1';
 import { chromaticIndex, isChromaticMaterial, materialResearch, metallicAndChromatic } from './appearance-labels.js?v=20261207-1';
-import { metallicProfile } from './metallic-forge.js?v=20261207-3';
+import { metallicProfile } from './metallic-forge.js?v=20261207-4';
+import { CHROMATIC_STONE_REGION, formatStoneCost, STONE_NAMES, stoneBalance, stoneCostForUpgrade } from './upgrade-stones.js?v=20261207-4';
 
 const root = document.getElementById('petverse');
 const scope = new AbortController();
@@ -302,10 +303,11 @@ const hudDetails = el('details', 'pv-hud-details');
 const hudSummary = el('summary', '', 'Team & activity');
 const hudActivity = el('div', 'pv-hud-activity');
 const hudTeam = el('p');
+const hudStones = el('p');
 const hudBonus = el('p');
 const hudQuest = el('p');
 const hudEvent = el('p');
-hudActivity.append(hudTeam, hudBonus, hudQuest, hudEvent);
+hudActivity.append(hudTeam, hudStones, hudBonus, hudQuest, hudEvent);
 hudDetails.append(hudSummary, hudActivity);
 header.append(hudDetails);
 topHud.append(header, modes);
@@ -532,7 +534,7 @@ async function openWardrobe(firstVisit = false) {
   world?.releaseShiftLock();
   releaseStick();
   try {
-    const { showWardrobe } = await import('./wardrobe.js?v=20261207-3');
+    const { showWardrobe } = await import('./wardrobe.js?v=20261207-4');
     if (signal.aborted || root.querySelector('dialog[open]')) return;
     wardrobeDialog = showWardrobe(root, {
       appearance: prefs.avatar, progress, firstVisit, reducedMotion: prefs.graphics.reducedMotion,
@@ -579,7 +581,7 @@ function renderForge() {
   }
   panel.append(section('Metallic Forge', forgeFailure ? 'The forge could not load. Reopen the menu to try again.' : 'Opening the forge…'));
   if (forgeLoad || forgeFailure) return;
-  forgeLoad = import('./metallic-forge-ui.js?v=20261207-3').then(module => {
+  forgeLoad = import('./metallic-forge-ui.js?v=20261207-4').then(module => {
     renderForgePanel = module.renderMetallicForge;
   }, () => { forgeFailure = true; }).finally(() => {
     forgeLoad = undefined;
@@ -599,7 +601,7 @@ function renderGiantMine() {
   if (!mineModule) {
     area.append(statLine(mineFailure ? 'The mining journal could not load. Try reopening it.' : 'Opening the mining journal…'));
     if (!mineLoad && !mineFailure) {
-      mineLoad = import('./giant-mining.js?v=20261207-3').then(module => { mineModule = module; },
+      mineLoad = import('./giant-mining.js?v=20261207-4').then(module => { mineModule = module; },
         () => { mineFailure = true; }).finally(() => {
         mineLoad = undefined;
         if (screen === 'Giant Mine') refreshPanel();
@@ -609,6 +611,7 @@ function renderGiantMine() {
     return;
   }
   const mining = mineModule.giantMiningStatus(progress);
+  area.append(upgradeStoneBalances());
   const assignment = farmSettings(progress);
   const deployed = assignment.enabled && assignment.area === GIANT_MINE_STATION.areaId;
   area.append(button(deployed ? 'Team assigned to the mine' : 'Assign team to the mine',
@@ -630,11 +633,12 @@ function renderGiantMine() {
   for (const upgrade of mining.equipment) {
     const card = el('article', 'pv-card');
     card.append(el('h4', '', upgrade.name), statLine(`Rank ${upgrade.rank} / ${upgrade.maxRank}`), statLine(upgrade.effect));
-    if (upgrade.cost) card.append(statLine(`${format(upgrade.cost.sunbeams)} Gold · ${format(upgrade.cost.crystals)} Crystals`));
+    if (upgrade.cost) card.append(statLine(`${format(upgrade.cost.sunbeams)} Gold · ${format(upgrade.cost.crystals)} Crystals · ` +
+      formatStoneCost(upgrade.stoneCost, format)));
     if (upgrade.requiresMilestone > mining.milestone) card.append(statLine(`Requires milestone ${upgrade.requiresMilestone}`));
     card.append(button('Upgrade ' + upgrade.name, () => void act({ type: 'upgrade-giant-mining', id: upgrade.id }),
       { disabled: !nearStation || !upgrade.eligible || progress.wallet.sunbeams < (upgrade.cost?.sunbeams ?? Infinity) ||
-        progress.wallet.crystals < (upgrade.cost?.crystals ?? Infinity) }));
+        progress.wallet.crystals < (upgrade.cost?.crystals ?? Infinity) || !upgrade.stoneAffordable }));
     area.append(card);
   }
   const awakeningPrice = `${format(mining.claimCost.fragments)} fragments · ${format(mining.claimCost.sunbeams)} Gold · ${format(mining.claimCost.crystals)} Crystals`;
@@ -763,6 +767,7 @@ function updateHeader() {
   for (const [id, total] of Object.entries(balances)) total.textContent = format(progress.wallet[id]);
   const scores = collectionMetrics(progress);
   hudTeam.textContent = `${progress.equipped.length}/${stats.equipSlots} equipped · ${format(stats.teamDamageRate)} damage/s`;
+  hudStones.textContent = Object.keys(STONE_NAMES).map(stone => formatStoneCost({ stone, amount: stoneBalance(progress, stone) }, format)).join(' · ');
   hudBonus.textContent = `${format(scores.collectionScore)} collection points · ${format(scores.rebirths)} rebirths`;
   const quest = trackedQuest();
   hudQuest.textContent = quest ? 'Tracked quest · ' + quest.title : 'No quest tracked';
@@ -1040,6 +1045,7 @@ function commit(next, farmingEvents, { alreadySaved = false } = {}) {
     storageAvailable = alreadySaved || saveSlots.saveProgress(solo);
   }
   updateHeader();
+  updateOpenStoneBalances();
   updateWorld(farmingEvents);
   if (activeGuideStep() && meetsBiomeProgression(progress, 'blossom-gardens')) noteGuideAction('unlock');
 }
@@ -1120,7 +1126,7 @@ async function revealHatch(result, { cue, animate = true } = {}) {
   releaseStick();
   world?.releaseShiftLock();
   try {
-    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261207-3');
+    const { openHatchReveal } = await import('./hatch-reveal.js?v=20261207-4');
     if (signal.aborted || epoch !== connectionEpoch) return;
     if (openingDialog?.open || labDialog?.open || petStudioDialog?.open) {
       if (cue) sound.play(cue);
@@ -2025,7 +2031,7 @@ function inspectPet(species, variants, initialVariant, ownedPet = null, previewI
   world?.update({ renderSuspended: true });
   setAppearance();
   refreshWardrobe();
-  void import('./pet-studio.js?v=20261207-3').then(({ mountPetStudio }) => {
+  void import('./pet-studio.js?v=20261207-4').then(({ mountPetStudio }) => {
     if (!dialog.open) return;
     canvas.hidden = false;
     const graphics = prefs.graphics;
@@ -2183,7 +2189,7 @@ function equippedTeam(facts) {
       slot.dataset.state = 'locked';
       copy.append(el('strong', '', 'Locked slot ' + number),
         el('small', '', 'Team size rank ' + requirement.rank + ' · Level ' + requirement.level +
-          ' · ' + format(requirement.cost) + ' ' + currencyNames[requirement.currency]));
+          ' · ' + formatStoneCost(requirement.stoneCost, format)));
     } else {
       slot.dataset.state = 'open';
       copy.append(el('strong', '', 'Open slot ' + number));
@@ -2447,6 +2453,22 @@ function updateFarmSettings(settings) {
   return act({ type: 'farm-settings', settings });
 }
 
+function upgradeStoneBalances() {
+  const balances = el('dl', 'pv-workshop-stats');
+  balances.setAttribute('aria-label', 'Upgrade stone balances');
+  for (const [stone, label] of Object.entries(STONE_NAMES)) {
+    const value = metric(balances, label, format(stoneBalance(progress, stone)));
+    value.dataset.stone = stone;
+  }
+  return balances;
+}
+
+function updateOpenStoneBalances() {
+  for (const total of panel.querySelectorAll('[data-stone]')) {
+    total.textContent = format(stoneBalance(progress, total.dataset.stone));
+  }
+}
+
 function renderFarming() {
   const settings = farmSettings(progress);
   const area = section('Crystal farming');
@@ -2463,6 +2485,7 @@ function renderFarming() {
   const favoriteButton = button(favorites.has(farmChoice) ? 'Remove favorite' : 'Favorite field', () =>
     void act({ type: 'favorite-farm-field', id: farmChoice }));
   area.append(summary, statLine(prefs.workshop.moveWhileFarming ? 'Movement stays on while Farming is open.' : 'Movement is paused while Farming is open.'), stats,
+    upgradeStoneBalances(), el('p', 'pv-summary', 'Every crystal takes several strikes. Keep an eye on its health bar to see how your team is doing.'),
     checkbox('Move while Farming is open', prefs.workshop.moveWhileFarming, value => {
       changePreference('workshop', 'moveWhileFarming', value);
       refreshPanel();
@@ -2672,6 +2695,11 @@ function renderUpgrades() {
   const area = section(upgradeView === 'Research' ? researchTitle || researchView + ' Research' : 'Meadow workshop');
   const stats = magnetStats(progress);
   const precise = value => Number(value.toFixed(2));
+  const sources = el('div');
+  sources.append(el('p', 'pv-summary', 'Your team earns Mythical Stones from every crystal it breaks. Exotic and Giant formations also give Chromatic Stones. Every crystal in Chromatic Paradise gives a Chromatic Stone.'),
+    button('Travel to Chromatic Paradise', () => void travelTo(CHROMATIC_STONE_REGION), { disabled: !worldReady }));
+  area.append(upgradeStoneBalances(), disclosure('upgrade-stone-sources', 'Where to earn upgrade stones', sources));
+  if (self && !progress.upgradeStones) area.append(statLine('This private room needs the current Petverse server for upgrade stones.'));
   if (upgradeView !== 'Research') {
     area.append(statLine('Magnet · ' + precise(stats.radius) + ' m range · ' + precise(stats.speed) + ' attraction speed'));
   }
@@ -2696,10 +2724,10 @@ function renderUpgrades() {
     if (upgradeView === 'Generator' && !generatorIds.has(upgrade.id)) continue;
     if (upgradeView === 'Farming' && !farmingIds.has(upgrade.id) && !magnetStatsKeys[upgrade.id] && !upgrade.id.startsWith('magnet')) continue;
     const rank = progress.upgrades[upgrade.id] || 0;
-    const cost = upgrade.costs[rank];
+    const cost = rank < upgrade.costs.length ? stoneCostForUpgrade(upgrade, rank) : undefined;
     const card = el('article', 'pv-card');
     card.append(el('h3', '', upgrade.name), el('p', 'pv-summary', upgrade.description),
-      statLine('Rank ' + (rank || 0) + '/' + upgrade.costs.length + (upgrade.currency === 'ascension' ? ' · Ascension' : '')));
+      statLine('Rank ' + rank + '/' + upgrade.costs.length));
     const stat = magnetStatsKeys[upgrade.id];
     if (stat && cost !== undefined) {
       const next = magnetStats({ ...progress, upgrades: { ...progress.upgrades, [upgrade.id]: rank + 1 } });
@@ -2716,7 +2744,7 @@ function renderUpgrades() {
       }
       card.append(values);
     }
-    const combatMeasures = { petDamage: ['damage', ' damage per hit'], attackRate: ['attackRate', ' hits/s'], petSpeed: ['moveSpeed', ' m/s'] };
+    const combatMeasures = { petDamage: ['damage', ' base damage per hit'], attackRate: ['attackRate', ' hits/s'], petSpeed: ['moveSpeed', ' m/s'] };
     const measure = combatMeasures[upgrade.id];
     const first = measure && progress.inventory.find(pet => progress.equipped.includes(pet.id));
     if (first && cost !== undefined) {
@@ -2736,7 +2764,7 @@ function renderUpgrades() {
       card.append(statLine('Current bonus ' + display(rank)));
       if (cost !== undefined) card.append(statLine('Next rank ' + display(rank + 1)));
     }
-    if (cost !== undefined) card.append(statLine(format(cost) + ' ' + currencyNames[upgrade.currency]));
+    if (cost) card.append(statLine(formatStoneCost(cost, format)));
     if (cost === undefined) card.append(statLine('Fully upgraded'));
     else if (facts.level < upgrade.level) card.append(statLine('Unlocks at Level ' + upgrade.level));
     else if (upgrade.rebirths > facts.rebirths) card.append(statLine('Unlocks after rebirth'));
@@ -2748,7 +2776,7 @@ function renderUpgrades() {
     }
     else {
       card.append(button('Buy upgrade', () => act({ type: 'upgrade', id: upgrade.id }),
-        { primary: true, label: 'Buy ' + upgrade.name, disabled: progress.wallet[upgrade.currency] < cost }));
+        { primary: true, label: 'Buy ' + upgrade.name, disabled: stoneBalance(progress, cost.stone) < cost.amount }));
     }
     cards.append(card);
   }
@@ -3203,7 +3231,7 @@ async function openStarterLab() {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261207-3');
+    const { showStarterLab, starterSpecies } = await import('./starter-lab.js?v=20261207-4');
     if (signal.aborted || !canOpen()) return;
     const options = Object.keys(starterSpecies).map(id => {
       const species = speciesById.get(id);
@@ -3256,7 +3284,7 @@ async function watchOpening(restarting = false) {
   const trigger = document.activeElement;
   world?.releaseShiftLock();
   try {
-    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261207-3');
+    const { openOpeningCinematic } = await import('./opening-cinematic.js?v=20261207-4');
     if (signal.aborted) return;
     openingDialog = openOpeningCinematic(root, { el, button,
       reducedMotion: prefs.graphics.reducedMotion,
@@ -3858,10 +3886,12 @@ function tickFarming() {
   const discoveries = [];
   let miningMilestone;
   let mined = false;
+  let earnedStones = false;
   const events = soloFarm.advance([{ id: 'solo', position, progress: next }], now, (_, reward) => {
     const awarded = awardCrystalBreak(next, reward, { now });
     if (awarded.event.type === 'error') return false;
     next = awarded.progress;
+    earnedStones ||= Boolean(awarded.event.stonesEarned?.mythical || awarded.event.stonesEarned?.chromatic);
     if (awarded.event.giantDiscovery) discoveries.push(awarded.event.giantDiscovery);
     if (awarded.event.mining) {
       mined = true;
@@ -3876,7 +3906,7 @@ function tickFarming() {
   if (next !== progress) {
     commit(next, events);
     refreshSeasonMuseum();
-    if (rewards.events.length || screen === 'Journal' && journalView === 'Quests' ||
+    if (rewards.events.length || earnedStones || screen === 'Journal' && journalView === 'Quests' ||
       screen === 'Research Hub' && events.some(event => event.type === 'break' && event.ownerId === 'solo')) refreshRewardsPanel();
   }
   else {
@@ -3895,7 +3925,8 @@ function reportMiningMilestone(milestone) {
 }
 
 function refreshRewardsPanel() {
-  if (screen === 'Research Hub' || screen === 'Hatch' || screen === 'Upgrades' || (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
+  if (['Research Hub', 'Hatch', 'Upgrades', 'Giant Mine', 'Metallic Forge', 'Shiny Shop'].includes(screen) ||
+      (screen === 'Explore' && expeditionAccess !== expeditionAccessKey()) ||
       (screen === 'Atlas' && atlasAccess !== atlasAccessKey()) ||
       (screen === 'Journal' && journalView === 'Quests' && questLogAccess !== questAccessKey())) refreshPanel();
 }
@@ -3948,7 +3979,7 @@ const online = createOnlineClient({
     if (event.type === 'trade') {
       showFeedback('Trade complete. Your new pets are in the journal.');
       refreshPanel();
-    } else if (event.type === 'collect' || screen === 'Journal' && journalView === 'Quests' ||
+    } else if (event.type === 'collect' || event.stonesEarned || screen === 'Journal' && journalView === 'Quests' ||
       screen === 'Research Hub' && event.type === 'crystal-break') refreshRewardsPanel();
   },
   onTrade(next) {
@@ -4089,7 +4120,7 @@ let altarNearby = false;
 
 async function startWorld() {
   try {
-    const { mountWorld } = await import('./world.js?v=20261207-3');
+    const { mountWorld } = await import('./world.js?v=20261207-4');
     if (signal.aborted) return;
     world = mountWorld(terrain, {
       appearance: prefs.avatar,
@@ -4178,7 +4209,7 @@ async function startWorld() {
         worldReady = available;
         worldNotice.hidden = available;
         worldNotice.textContent = available ? '' : '3D graphics are unavailable on this device.';
-        if (['Explore', 'Atlas', 'Metallic Forge', 'Giant Mine'].includes(screen)) refreshPanel();
+        if (['Explore', 'Atlas', 'Metallic Forge', 'Giant Mine', 'Upgrades'].includes(screen)) refreshPanel();
       }
     });
     soloFarm = createFarmingWorld({ stats: petCombatStats });

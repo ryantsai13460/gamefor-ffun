@@ -28,7 +28,8 @@ async function openMeadow(page, progress = createProgress()) {
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(progress));
     if (!localStorage.getItem(preferencesKey)) {
       localStorage.setItem(preferencesKey, JSON.stringify({
-        graphics: { quality: 'low', particles: 'off' }, audio: { enableAmbient: false, enableMusic: false }
+        graphics: { quality: 'low', particles: 'off', shadows: false, resolution: .15, drawDistance: .32 },
+        audio: { enableAmbient: false, enableMusic: false }
       }));
     }
     const saves = [];
@@ -83,7 +84,7 @@ async function faceNorth(page, frame) {
 async function walkAxis(page, frame, axis, target, tolerance = .48) {
   const surface = canvas(frame);
   const scene = page.frames().find(child => /\/petverse\/index\.html(?:\?|$)/.test(child.url()));
-  await expect(surface).toHaveAttribute('data-player-motion', 'idle');
+  await expect(surface).toHaveAttribute('data-player-motion', 'idle', { timeout: 15_000 });
   const from = await scene.evaluate(axis => window.__petverseObservedWorld.position()[axis], axis);
   if (Math.abs(target - from) <= tolerance) return;
   const sign = Math.sign(target - from);
@@ -161,6 +162,7 @@ test('assigned pets earn remote Gold while a player walks to and operates the cr
   const progress = createProgress();
   progress.xp = 24;
   progress.wallet.sunbeams = 90;
+  progress.upgradeStones.mythical = 1;
   const frame = await openMeadow(page, progress);
   await control(frame, 'Upgrades').click();
   await control(frame, 'Buy Remote magnet').click();

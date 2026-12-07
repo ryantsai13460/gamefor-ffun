@@ -21,6 +21,7 @@ test('walking to Opal unlocks a rank purchase at the Shiny Upgrade Shop', async 
   const progress = createProgress();
   progress.xp = 12 * 2;
   progress.wallet.sunbeams = shinyLuck.costs[0] + 42;
+  progress.upgradeStones.mythical = 1;
   progress.farming.enabled = false;
   await page.route('https://**/*', route => route.abort());
   await page.addInitScript(({ progress, preferencesKey, soloKey }) => {
@@ -84,4 +85,5 @@ test('walking to Opal unlocks a rank purchase at the Shiny Upgrade Shop', async 
   const saved = () => canvas.evaluate((_, key) => JSON.parse(localStorage.getItem(key)), soloKey);
   await expect.poll(async () => (await saved()).upgrades.shinyLuck).toBe(1);
   expect((await saved()).wallet.sunbeams).toBe(42);
+  expect((await saved()).upgradeStones.mythical).toBe(0);
 });

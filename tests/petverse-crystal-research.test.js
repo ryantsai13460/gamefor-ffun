@@ -7,6 +7,7 @@ import {
 import { REGION_SURVEYS } from '../assets/petverse/biomes.js';
 import { CRYSTAL_FAMILIES, CRYSTAL_SITES, createFarmingWorld } from '../assets/petverse/farming.js';
 import { applyAction, createProgress, magnetStats, restoreProgress } from '../assets/petverse/model.js';
+import { stoneCostForUpgrade } from '../assets/petverse/upgrade-stones.js';
 
 const families = new Map(CRYSTAL_FAMILIES.map(item => [item.id, item]));
 const starter = families.get('sun-glass');
@@ -14,19 +15,22 @@ const chrome = families.get('chrome-crystal');
 const titanium = families.get('titanium-crystal');
 const infinity = families.get('infinity-crystal');
 
-test('Crystal Research uses real progression, crystal costs, and exact rank previews', () => {
+test('Crystal Research uses real progression, stone costs, and exact rank previews', () => {
   const locked = applyAction(createProgress(), { type: 'upgrade', id: 'titaniumCrystalReward' });
   assert.equal(locked.event.type, 'error');
   let progress = createProgress();
   progress.xp = 1600;
   progress.rebirths = 4;
   progress.wallet.crystals = 1200;
+  progress.upgradeStones = { mythical: 100, chromatic: 100 };
   for (const research of CRYSTAL_RESEARCH) {
-    const before = progress.wallet.crystals;
+    const cost = stoneCostForUpgrade(research, 0);
+    const before = progress.upgradeStones[cost.stone];
     const bought = applyAction(progress, { type: 'upgrade', id: research.id });
     assert.equal(bought.event.type, 'upgrade', research.id);
     progress = bought.progress;
-    assert.equal(progress.wallet.crystals, before - research.costs[0]);
+    assert.equal(progress.upgradeStones[cost.stone], before - cost.amount);
+    assert.equal(progress.wallet.crystals, 1200);
     assert.equal(progress.upgrades[research.id], 1);
   }
   assert.equal(crystalResearchPreview('exoticCrystalLuck', 3), '+1.8 percentage points Exotic chance');
@@ -81,7 +85,7 @@ test('real hits, rewards, and cooldowns apply active Crystal Research and a sele
   progress.stats.crystalsDestroyed = 12;
   Object.assign(progress.upgrades, { crystalDamage: 2, crystalGold: 2, crystalRespawn: 2 });
   const activated = applyAction(progress, { type: 'activate-crystal-buff', id: 'crystal-power' }).progress;
-  const world = createFarmingWorld({ stats: () => ({ damage: 50, attackRate: 2, moveSpeed: 8 }),
+  const world = createFarmingWorld({ stats: () => ({ damage: 30, attackRate: 2, moveSpeed: 8 }),
     random: () => 1 });
   activated.farming.policy = 'nearest';
   const owner = { id: 'solo', position: { x: 0, z: 11 }, progress: activated };
@@ -93,9 +97,9 @@ test('real hits, rewards, and cooldowns apply active Crystal Research and a sele
     events.push(...result.filter(event => event.crystalId === 'sunstep-1'));
     if (result.some(event => event.type === 'break' && event.crystalId === 'sunstep-1')) brokeAt = now;
   }
-  assert.equal(starter.maxHealth, 150);
+  assert.equal(starter.maxHealth, 190);
   assert.equal(starter.gold, 30);
-  assert.deepEqual(events.filter(event => event.type === 'damage').map(event => event.damage), [77, 73]);
+  assert.deepEqual(events.filter(event => event.type === 'damage').map(event => event.damage), [46, 46, 46, 46, 6]);
   assert.equal(events.find(event => event.type === 'break').gold, 37);
   assert.equal(rewards[0].gold, 37);
   assert.equal(rewards[0].petId, activated.equipped[0]);
@@ -156,7 +160,7 @@ test('Metallic research changes a verified advanced-field respawn without replac
       random: () => .037 });
     const owner = { id: 'solo', progress, position: { x: site.x, z: site.z + 2.4 } };
     let broken;
-    for (let now = 0; now <= 2500 && !broken; now += 50) {
+    for (let now = 0; now <= 4500 && !broken; now += 50) {
       broken = world.advance([owner], now, () => true).find(event => event.type === 'break' && event.crystalId === site.id);
     }
     assert.ok(broken);

@@ -5,6 +5,7 @@ import { GENERATOR_SITE, generatorEggCost } from '../assets/petverse/generator.j
 import { achievementStatus, applyAction, BESTIARY_HABITATS, bestiaryCollections, collectionMetrics, createProgress, EGGS,
   exchangePets, expeditionCollections, hatchOdds, overworldCollections, petCombatStats, PET_RARITIES, PETS, progression,
   restoreProgress, SPAWN, UPGRADES } from '../assets/petverse/model.js';
+import { stoneCostForUpgrade } from '../assets/petverse/upgrade-stones.js';
 
 const eggs = EGGS.filter(egg => egg.bestiary && !egg.wildlifeAtlas);
 const speciesById = new Map(PETS.map(species => [species.id, species]));
@@ -17,6 +18,7 @@ function readyExplorer(level = 80, rebirths = 2) {
   progress.rebirths = rebirths;
   progress.wallet.sunbeams = 1_000_000;
   progress.wallet.crystals = 1000;
+  progress.upgradeStones = { mythical: 500, chromatic: 500 };
   return progress;
 }
 
@@ -57,10 +59,12 @@ test('the habitat upgrade can earn, own, and restore all 522 legacy species', ()
   progress.settings.autoEquip = false;
   const purchases = UPGRADES.filter(upgrade => ['capacity', 'habitatAnnex'].includes(upgrade.id));
   for (const upgrade of purchases) {
-    for (const cost of upgrade.costs) {
+    for (const rank of upgrade.costs.keys()) {
       const bought = applyAction(progress, { type: 'upgrade', id: upgrade.id });
       assert.equal(bought.event.type, 'upgrade');
-      assert.equal(bought.event.spent, cost);
+      const cost = stoneCostForUpgrade(upgrade, rank);
+      assert.deepEqual(bought.event.stoneCost, cost);
+      assert.equal(bought.progress.upgradeStones[cost.stone], progress.upgradeStones[cost.stone] - cost.amount);
       progress = bought.progress;
     }
   }

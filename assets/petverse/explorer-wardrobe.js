@@ -6,7 +6,7 @@ const colorOf = (field, id) => wardrobeChoices[field].find(choice => choice.id =
 const paletteColor = (field, id) => new THREE.Color(colorOf(field, id));
 
 const tailoredShapes = {
-  lab: [[-.329, .265, .174, .174], [-.275, .253, .171, .166], [.05, .223, .162, .147],
+  lab: [[-.204, .290, .193, .205], [-.137, .281, .185, .188], [.05, .229, .172, .159],
     [.38, .251, .196, .164], [.60, .263, .154, .152], [.68, .123, .100, .107]],
   vest: [[-.10, .230, .168, .154], [.02, .247, .178, .165], [.31, .232, .191, .17],
     [.51, .245, .201, .175], [.61, .214, .172, .140], [.68, .111, .102, .106]],
@@ -38,19 +38,32 @@ function shirts(kit, rig, p, tools) {
   }
   const { lab, vest, parka, tech, celestial, tee, hoodie } = choices;
   for (const side of sides) {
-    ribbon(kit, lab, `wardrobe-lab-lapel-${side}`, p.trim, [
-      [side * .123, .648, .117], [side * .158, .572, .184], [side * .056, .432, .199], [0, .327, .205]
-    ], .025);
-    mesh(lab, 'box', p.trim, side * .126, .153, .179, .122, .096, .022, [0, side * .31, 0]);
-    mesh(vest, 'box', p.seam, side * .124, .29, .180, .156, .115, .033, [0, side * .26, 0]);
-    mesh(vest, 'box', p.copper, side * .136, .345, .202, .125, .016, .021, [0, side * .28, 0]);
+    ribbon(kit, lab, `wardrobe-lab-lapel-${side}`, p.seam, [
+      [side * .096, .653, .114], [side * .152, .555, .134], [side * .120, .540, .170],
+      [side * .133, .508, .168], [side * .039, .393, .201]
+    ], .0125);
+    ribbon(kit, lab, `wardrobe-lab-pocket-${side}`, p.seam, [[side * .175, .138, .128],
+      [side * .133, .121, .151], [side * .096, .114, .158]], .0071);
+    mesh(vest, 'box', p.seam, side * .123, .276, .170, .138, .108, .027, [0, side * .41, 0]);
+    ribbon(kit, vest, `wardrobe-vest-pocket-top-${side}`, p.seam, [[side * .061, .326, .188],
+      [side * .127, .332, .176], [side * .181, .329, .144]], .009);
+    mesh(vest, 'bead', p.copper, side * .121, .324, .193, .016, .016, .007);
     mesh(tech, 'box', p.lens, side * .136, .491, .182, .157, .126, .046, [.24, side * .32, -side * .27]);
     mesh(tech, 'box', p.light, side * .135, .486, .210, .133, .014, .016, [.24, side * .32, -side * .27]);
     mesh(celestial, 'gem', p.light, side * .174, .405, .168, .023, .041, .024, [0, side * .5, .38]);
     ribbon(kit, hoodie, `wardrobe-hoodie-thread-${side}`, p.trim,
-      [[side * .062, .626, .137], [side * .078, .512, .182], [side * .073, .431, .193]], .010);
+      [[side * .070, .618, .137], [side * .079, .533, .177], [side * .065, .457, .190]], .006);
+    mesh(hoodie, 'beam', p.leather, side * .065, .453, .190, .0075, .021, .008, [0, 0, -.15]);
   }
-  mesh(vest, 'gem', p.accent, .142, .466, .194, .051, .054, .017, [0, .27, .16]);
+  ribbon(kit, lab, 'wardrobe-lab-front', p.seam, [[.020, -.194, .193], [.018, -.095, .185],
+    [.020, .158, .180], [.018, .398, .202]], .0042);
+  for (let row = 0; row < 3; row++) mesh(lab, 'bead', p.copper, .020, .101 + row * .126,
+    .181 + row * .006, .012, .012, .007);
+  const badge = pivot(lab, -.109, .443, .178);
+  badge.rotation.set(-.12, -.32, -.12);
+  mesh(badge, 'box', p.trim, 0, 0, 0, .082, .049, .020);
+  mesh(badge, 'box', p.sneakerTrim, .007, .004, .013, .055, .024, .006);
+  mesh(vest, 'box', p.accent, .134, .460, .176, .073, .041, .013, [0, .35, .065]);
   sculpt(kit, parka, 'wardrobe-parka-fleece', closed([[.571, .179, .149, .148], [.628, .209, .166, .174],
     [.684, .169, .144, .144], [.727, .115, .109, .104]]), p.trim);
   for (let row = 0; row < 3; row++) {
@@ -58,8 +71,10 @@ function shirts(kit, rig, p, tools) {
     ribbon(kit, parka, `wardrobe-parka-stitches-${row}`, p.seam,
       [[-.231, y, .073], [-.151, y, .169], [0, y, .206], [.151, y, .169], [.231, y, .073]], .013);
   }
-  mesh(hoodie, 'soft', p.seam, 0, .575, -.146, .205, .204, .134, [.2, 0, 0]);
-  mesh(hoodie, 'soft', p.seam, 0, .241, .176, .163, .083, .027, [-.08, 0, 0]);
+  mesh(hoodie, 'soft', p.seam, 0, .529, -.153, .171, .156, .106, [.35, 0, 0]);
+  mesh(hoodie, 'soft', p.coat, 0, .237, .169, .145, .071, .025, [-.08, 0, 0]);
+  ribbon(kit, hoodie, 'wardrobe-hoodie-pocket-top', p.seam, [[-.131, .262, .178],
+    [-.073, .304, .195], [.070, .304, .195], [.131, .262, .178]], .0045);
   const neckline = [[-.113, .621, .087], [-.065, .583, .144], [0, .575, .163], [.065, .583, .144], [.113, .621, .087]];
   ribbon(kit, tee, 'wardrobe-tee-neck', p.trim, neckline, .018, 12);
   ribbon(kit, hoodie, 'wardrobe-hoodie-neck', p.trim, neckline, .020, 12);
@@ -84,26 +99,28 @@ function hairstyle(kit, rig, p, tools) {
     [.520, .087, .071, .097, -.049], [.538, .002, .002, .002, -.045]], p.hair, 22);
   for (const side of sides) {
     ribbon(kit, hair.bob, `wardrobe-bob-strand-${side}`, p.hairLight,
-      [[side * .071, .473, .080], [side * .174, .416, .119], [side * .194, .283, .082], [side * .171, .150, .035]], .030);
+      [[side * .071, .473, .080], [side * .174, .416, .119], [side * .194, .283, .082], [side * .171, .150, .035]], .028, 13, .13);
     ribbon(kit, hair.bun, `wardrobe-bun-bang-${side}`, p.hairLight,
-      [[side * .149, .429, .097], [side * .052, .476, .132], [side * .023, .424, .148], [side * .157, .334, .106]], .026, 14);
+      [[side * .149, .429, .097], [side * .052, .476, .132], [side * .023, .424, .148], [side * .157, .334, .106]], .023, 14, .12);
     for (let bead = 0; bead < 6; bead++) {
       mesh(hair.braids, 'soft', bead % 2 ? p.hairLight : p.hair, side * (.168 + bead * .008),
         .353 - bead * .055, -.042 - bead * .008, .045 - bead * .0026, .047, .048, [0, 0, side * -.29]);
     }
     mesh(hair.braids, 'beam', p.trim, side * .212, .055, -.081, .029, .018, .029, [0, 0, side * -.16]);
   }
-  mesh(hair.bun, 'soft', p.hair, 0, .548, -.139, .115, .093, .103, [.20, 0, 0]);
-  mesh(hair.bun, 'ring', p.hairLight, 0, .559, -.194, .081, .072, .068, [.23, 0, 0]);
+  mesh(hair.bun, 'soft', p.hair, 0, .538, -.145, .106, .080, .089, [.20, 0, 0]);
+  ribbon(kit, hair.bun, 'wardrobe-bun-twist', p.hairLight, [[-.074, .518, -.180], [-.046, .570, -.213],
+    [.021, .589, -.220], [.063, .537, -.215], [.009, .508, -.218]], .009, 11);
   for (let curl = 0; curl < 12; curl++) {
     const angle = curl / 12 * Math.PI * 2;
-    const height = .408 + Math.cos(angle * 4) * .025;
-    mesh(hair.curls, 'soft', curl % 3 ? p.hair : p.hairLight, Math.sin(angle) * .151, height, Math.cos(angle) * .141 - .043,
-      .072, .088, .079, [.12, angle, .17]);
+    const height = .409 + Math.cos(angle * 3) * .023;
+    const width = .051 + .013 * Math.cos(angle * 2 + 1) ** 2;
+    mesh(hair.curls, 'soft', curl % 4 ? p.hair : p.hairLight, Math.sin(angle) * .152, height, Math.cos(angle) * .133 - .037,
+      width, .061, .066, [.12, angle, .32]);
   }
   for (let topCurl = 0; topCurl < 4; topCurl++) {
-    mesh(hair.curls, 'soft', p.hair, (topCurl - 1.5) * .067, .507 + (topCurl % 2) * .026,
-      -.031 + (topCurl % 2) * .028, .066, .061, .076);
+    mesh(hair.curls, 'soft', p.hair, (topCurl - 1.5) * .061, .491 + (topCurl % 2) * .012,
+      -.031 + (topCurl % 2) * .032, .059, .055, .072, [.04, topCurl * .17, .20]);
   }
   return hair;
 }
@@ -156,12 +173,12 @@ function expression(kit, rig, p, { pivot, ribbon }) {
   const calm = pivot(rig.head, 0, 0, 0);
   const curious = pivot(rig.head, 0, 0, 0);
   ribbon(kit, grin, 'wardrobe-mouth-grin', p.line,
-    [[-.074, .164, .195], [-.039, .145, .222], [0, .137, .229], [.038, .145, .222], [.074, .164, .195]], .015);
-  mesh(grin, 'soft', kit.paint('#fff1e2', 0, 0, 'soft'), .001, .151, .231, .039, .009, .006);
+    [[-.061, .166, .211], [-.033, .150, .218], [0, .145, .224], [.033, .150, .218], [.061, .167, .210]], .0078);
+  mesh(grin, 'soft', kit.paint('#e8e0d7', 0, 0, 'soft'), .001, .150, .228, .023, .0045, .0015);
   ribbon(kit, calm, 'wardrobe-mouth-calm', p.line,
-    [[-.045, .148, .205], [-.017, .152, .224], [.018, .152, .224], [.043, .148, .207]], .006);
+    [[-.044, .150, .211], [-.018, .152, .221], [.018, .152, .221], [.043, .151, .212]], .0035);
   ribbon(kit, curious, 'wardrobe-mouth-curious', p.line,
-    [[-.044, .151, .206], [0, .147, .227], [.033, .154, .218], [.059, .169, .199]], .008);
+    [[-.042, .151, .213], [0, .150, .223], [.034, .154, .218], [.051, .165, .213]], .0048);
   return { smile: rig.smile, grin, calm, curious };
 }
 
@@ -243,7 +260,7 @@ export function updateWardrobeGeometry(model, appearance) {
   p.shadowSkin.color.copy(p.skin.color).multiplyScalar(.64);
   p.line.color.copy(p.skin.color).lerp(new THREE.Color('#472033'), .72);
   p.hair.color.set(colorOf('hairColor', look.hairColor));
-  p.hairLight.color.copy(p.hair.color).lerp(new THREE.Color('#f4cfb1'), .18);
+  p.hairLight.color.copy(p.hair.color).lerp(new THREE.Color('#f4cfb1'), .095);
   p.brow.color.copy(p.hair.color).lerp(new THREE.Color('#2c2134'), .27);
   p.iris.color.set(colorOf('eyes', look.eyes));
 
@@ -253,11 +270,12 @@ export function updateWardrobeGeometry(model, appearance) {
   selectGroup(accessory, look.accessory);
   rig.gogglesKit.visible = rig.pack.visible = rig.straps.visible = look.accessory === 'trail-kit';
   rig.scarfCollar.visible = rig.scarfTail.visible = look.accessory === 'scarf' || look.accessory === 'trail-kit';
+  rig.belt.visible = look.top === 'jacket' || look.top === 'vest' || look.top === 'tech';
   const [shapeWidth, shapeHeight, browHeight] = silhouettes[look.face];
   rig.eyes.forEach((eye, index) => {
     eye.scale.x = shapeWidth;
     eye.scale.y = eye.userData.expressionHeight = shapeHeight;
-    rig.eyebrows[index].position.y = .302 + browHeight * (look.face === 'curious' && index === 0 ? -.55 : 1);
+    rig.eyebrows[index].position.y = .291 + browHeight * (look.face === 'curious' && index === 0 ? -.55 : 1);
   });
 
   const tee = look.top === 'tee';

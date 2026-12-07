@@ -136,7 +136,7 @@ export const guideSteps = Object.freeze([
   guide('bring-a-friend', 'Manage your team', 'Open Pets and choose Equip best or equip a companion from its card.', 'equip'),
   guide('first-fracture', 'Break a crystal', 'Walk into Sunstep Field. Equipped companions target nearby crystals when automatic targeting is on.', 'crystal-break', field),
   guide('magnet-gold', 'Collect the Gold', 'Move close to the Gold piles and let your magnet draw them in.', 'collect', field),
-  guide('buy-an-upgrade', 'Train your team', 'Open Upgrades. Spend earned Gold on a rank you can afford.', 'upgrade'),
+  guide('buy-an-upgrade', 'Train your team', 'Open Upgrades and buy a rank with the Mythical Stones earned by your team.', 'upgrade'),
   guide('open-collection', 'Browse your collection', 'Open Pets → Collection. Try filtering by rarity or habitat.', 'collection'),
   guide('assign-a-field', 'Assign a field', 'Open Farming to select an unlocked field. Your team can keep working while you explore.', 'assign', field),
   guide('charge-a-hatch', 'Turn the crank', 'Walk to the workshop and press E at the handle.', 'crank', crank),

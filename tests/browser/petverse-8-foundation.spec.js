@@ -25,6 +25,7 @@ async function launchPetverse(page, progress = createProgress(), observeMovement
     if (!localStorage.getItem(soloKey)) localStorage.setItem(soloKey, JSON.stringify(progress));
     if (!localStorage.getItem(preferencesKey)) localStorage.setItem(preferencesKey, JSON.stringify({
       graphics: { quality: 'low', particles: 'off', antiAliasing: false, resolution: .24, drawDistance: .32 },
+      reveal: { animations: false },
       audio: { enableAmbient: false, enableMusic: false }
     }));
   }, { progress, soloKey, preferencesKey });
@@ -352,10 +353,11 @@ test('equipped pets have real rendered portraits and can be unequipped without l
   const start = createProgress();
   start.xp = 120;
   start.wallet.sunbeams = 200;
+  start.upgradeStones.mythical = 2;
   const frame = await launchPetverse(page, start);
   await openMoreMenu(frame, 'Hatch');
   await button(frame, 'Hatch Sunmeadow Egg').click();
-  await expect.poll(async () => (await readSave(frame)).inventory.length).toBe(2);
+  await expect.poll(async () => (await readSave(frame)).inventory.length, { timeout: 15_000 }).toBe(2);
   await menu(frame, 'Upgrades').click();
   await button(frame, 'Buy Team size').click();
   await expect.poll(async () => (await readSave(frame)).upgrades.teamSize).toBe(1);

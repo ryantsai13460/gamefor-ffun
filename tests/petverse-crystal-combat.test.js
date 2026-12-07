@@ -55,13 +55,14 @@ test('new teammates spread out when one pet already covers the near-dead target'
   const world = createFarmingWorld({ stats, random: () => 1 });
   const owner = player();
   let injuredAt;
-  for (let now = 0; now <= 3000 && injuredAt === undefined; now += 50) {
-    if (world.advance([owner], now, () => true).some(event => event.crystalId === startingCrystal && event.type === 'damage')) {
+  for (let now = 0; now <= 3500 && injuredAt === undefined; now += 50) {
+    world.advance([owner], now, () => true);
+    if (world.snapshot().crystals.find(item => item.id === startingCrystal).health <= 48) {
       injuredAt = now;
     }
   }
   assert.ok(injuredAt);
-  assert.equal(world.snapshot().crystals.find(item => item.id === startingCrystal).health, 41);
+  assert.equal(world.snapshot().crystals.find(item => item.id === startingCrystal).health, 46);
   const partner = { ...owner.progress.inventory[0], id: 'pet-2' };
   owner.progress.inventory.push(partner);
   owner.progress.equipped.push(partner.id);
@@ -82,7 +83,7 @@ test('each authored site clears solid scenery and a blocked spawn waits for the 
   }
   const owner = player();
   const world = createFarmingWorld({ stats: () => ({ damage: 1000, attackRate: 1, moveSpeed: 8 }), random: () => 1 });
-  const broken = step(world, [owner], 1500).find(event => event.crystalId === startingCrystal && event.type === 'break');
+  const broken = step(world, [owner], 4000).find(event => event.crystalId === startingCrystal && event.type === 'break');
   assert.ok(broken);
   const due = broken.time + startFamily.respawnMs;
   owner.position = crystalAtId(startingCrystal);
@@ -106,7 +107,7 @@ test('special crystal rolls match the documented exclusive odds and use the earn
     owner.progress.xp = unlocked ? 144 : 0;
     owner.progress.upgrades.specialCrystalLuck = luck;
     const world = createFarmingWorld({ stats: () => ({ damage: 200, attackRate: 1, moveSpeed: 8 }), random: () => roll });
-    const broken = step(world, [owner], 900).find(event => event.crystalId === startingCrystal && event.type === 'break');
+    const broken = step(world, [owner], 4000).find(event => event.crystalId === startingCrystal && event.type === 'break');
     assert.ok(broken);
     world.advance([owner], broken.time + startFamily.respawnMs);
     return world.snapshot().crystals.find(item => item.id === startingCrystal).specialTier;
@@ -120,16 +121,17 @@ test('special crystal rolls match the documented exclusive odds and use the earn
   assert.equal(spawnedTier(5, false, .04), 1);
 });
 
-test('normal play takes repeated hits, damage ranks speed it up, and strong late pets can one-shot Sunglass', () => {
+test('starter damage ranks speed up mining and even powerful late pets need repeated hits', () => {
   function firstBreak(owner) {
     const world = createFarmingWorld({ stats: petCombatStats, random: () => 1 });
-    const events = step(world, [owner], 15_000).filter(event => event.crystalId === startingCrystal);
+    const events = step(world, [owner], 24_000).filter(event => event.crystalId === startingCrystal);
     const complete = events.findIndex(event => event.type === 'break');
     assert.ok(complete > 0);
     return events.slice(0, complete + 1);
   }
 
   const owner = player();
+  owner.progress.upgradeStones = { mythical: 500, chromatic: 500 };
   const starter = firstBreak(owner);
   const upgrade = applyAction(owner.progress, { type: 'upgrade', id: 'petDamage' });
   assert.equal(upgrade.event.type, 'upgrade');
@@ -142,26 +144,46 @@ test('normal play takes repeated hits, damage ranks speed it up, and strong late
 
   owner.progress.inventory[0] = { ...owner.progress.inventory[0], speciesId: 'embercoil', variant: 'titanium' };
   const veteran = firstBreak(owner);
-  assert.equal(veteran.filter(event => event.type === 'damage').length, 1);
+  assert.equal(veteran.filter(event => event.type === 'damage').length, startFamily.minimumStrikes);
+  assert.ok(veteran.at(-1).time < trained.at(-1).time);
+});
+
+test('a fully occupied crystal survives the first swing of every attacker', () => {
+  const site = crystalAtId('ember-verge-1');
+  const family = CRYSTAL_FAMILIES.find(item => item.id === site.familyId);
+  const owner = player({ x: site.x, z: site.z + 2 });
+  owner.progress.xp = 250;
+  owner.progress.rebirths = 1;
+  for (let index = 2; index <= family.slots; index++) {
+    const pet = { ...owner.progress.inventory[0], id: `pet-${index}` };
+    owner.progress.inventory.push(pet);
+    owner.progress.equipped.push(pet.id);
+  }
+  const world = createFarmingWorld({ stats: () => ({ damage: 1_000_000, attackRate: 1, moveSpeed: 10 }), random: () => 1 });
+  const events = step(world, [owner], 6500).filter(event => event.crystalId === site.id);
+  const breakIndex = events.findIndex(event => event.type === 'break');
+  assert.ok(breakIndex > family.slots);
+  const hits = events.slice(0, breakIndex).filter(event => event.type === 'damage');
+  assert.ok(hits.length > family.slots);
+  assert.ok(new Set(hits.map(event => event.petId)).size > 1);
 });
 
 test('the shared break identifies both the winning contributor and the actual finishing pet', () => {
   const world = createFarmingWorld({
-    stats: pet => ({ damage: pet.speciesId === 'twigpup' ? 85 : 70, attackRate: 1, moveSpeed: 4 })
+    stats: pet => ({ damage: pet.speciesId === 'twigpup' ? 85 : 47, attackRate: 1, moveSpeed: 4 })
   });
   const position = { x: 2.1, z: 11.57 };
   const leading = { ...player(position), id: 'leading' };
   const finishing = { ...player({ x: 3.33, z: 12.8 }), id: 'finishing' };
   finishing.progress.inventory[0].speciesId = 'budfinch';
   const paid = [];
-  const events = step(world, [leading, finishing], 950, (ownerId, reward) => paid.push({ ownerId, reward }));
+  const events = step(world, [leading, finishing], 2500, (ownerId, reward) => paid.push({ ownerId, reward }));
   const justThisCrystal = events.filter(event => event.crystalId === startingCrystal);
-  assert.deepEqual(justThisCrystal.map(event => event.type), ['damage', 'damage', 'break']);
-  assert.equal(justThisCrystal[0].ownerId, leading.id);
-  assert.equal(justThisCrystal[1].ownerId, finishing.id);
-  assert.equal(justThisCrystal[2].ownerId, leading.id);
-  assert.equal(justThisCrystal[2].attackerId, finishing.id);
-  assert.equal(justThisCrystal[2].petId, finishing.progress.equipped[0]);
+  assert.deepEqual(justThisCrystal.map(event => event.type), ['damage', 'damage', 'damage', 'damage', 'break']);
+  assert.deepEqual(justThisCrystal.slice(0, -1).map(event => event.ownerId), [leading.id, finishing.id, leading.id, finishing.id]);
+  assert.equal(justThisCrystal.at(-1).ownerId, leading.id);
+  assert.equal(justThisCrystal.at(-1).attackerId, finishing.id);
+  assert.equal(justThisCrystal.at(-1).petId, finishing.progress.equipped[0]);
   assert.deepEqual(paid.map(entry => entry.ownerId), [leading.id]);
   assert.equal(paid[0].reward.petId, leading.progress.equipped[0]);
 });
@@ -184,7 +206,7 @@ test('Giant pulses trigger every fourth landed strike and pay a shatter only onc
     }
     const damage = hits.filter(event => event.type === 'damage');
     assert.deepEqual(damage.slice(0, 3).map(hit => hit.damage), [35, 35, 35]);
-    assert.equal(damage[3].damage, variant === 'normal' ? 35 : 44);
+    assert.equal(damage[3].damage, variant === 'normal' ? 35 : Math.ceil(startFamily.maxHealth / startFamily.minimumStrikes));
     assert.equal(damage[3].ability, variant === 'normal' ? undefined : 'giant-pulse');
     assert.equal(damage.reduce((sum, hit) => sum + hit.damage, 0), startFamily.maxHealth);
     assert.equal(hits.filter(event => event.type === 'break').length, 1);
@@ -197,17 +219,17 @@ test('Obsidian damage applies at the 40% fracture threshold on an actual hit', (
   const owner = player();
   const world = createFarmingWorld({ stats: () => ({ damage: 30, attackRate: 2, moveSpeed: 8, fractureForce: .3 }),
     random: () => 1 });
-  const events = step(world, [owner], 2600).filter(event => event.crystalId === startingCrystal && event.type === 'damage');
-  assert.deepEqual(events.map(event => event.damage), [30, 30, 30, 39, 21]);
+  const events = step(world, [owner], 3500).filter(event => event.crystalId === startingCrystal && event.type === 'damage');
+  assert.deepEqual(events.map(event => event.damage), [30, 30, 30, 30, 39, 31]);
 });
 
 test('Diamond and Titanium target conditional formations rather than every crystal', () => {
-  for (const [familyId, expected] of [['sun-glass', 50], ['cinder-geode', 60], ['titan-silicate', 75]]) {
+  for (const [familyId, expected] of [['sun-glass', 40], ['cinder-geode', 48], ['titan-silicate', 60]]) {
     const site = CRYSTAL_SITES.find(crystal => crystal.familyId === familyId);
     const owner = player({ x: site.x, z: site.z + 2 });
     owner.progress.xp = 2000;
     owner.progress.rebirths = 5;
-    const world = createFarmingWorld({ random: () => 1, stats: () => ({ damage: 50, attackRate: 1, moveSpeed: 8,
+    const world = createFarmingWorld({ random: () => 1, stats: () => ({ damage: 40, attackRate: 1, moveSpeed: 8,
       crystalForce: .2, alloyForce: .3 }) });
     const first = step(world, [owner], 3000).find(event => event.type === 'damage');
     assert.equal(first.crystalId, site.id, familyId);
@@ -271,11 +293,12 @@ test('a newcomer may finish an injured crystal when its current pet is still on 
   }) });
   const owner = player();
   let now = 0;
-  let first;
-  for (; now < 3000 && !first; now += 50) {
-    first = world.advance([owner], now, () => true).find(event => event.type === 'damage');
+  const initialHits = [];
+  for (; now < 15_000 && initialHits.length < startFamily.minimumStrikes - 1; now += 50) {
+    initialHits.push(...world.advance([owner], now, () => true).filter(event => event.type === 'damage'));
   }
-  assert.equal(first.crystalId, startingCrystal);
+  assert.equal(initialHits.length, startFamily.minimumStrikes - 1);
+  assert.ok(initialHits.every(event => event.crystalId === startingCrystal));
   const readyPet = { ...owner.progress.inventory[0], id: 'pet-2' };
   owner.progress.inventory.push(readyPet);
   owner.progress.equipped.push(readyPet.id);
@@ -295,9 +318,9 @@ test('Gold Vein follows the earning owner’s strongest contributor even when a 
   owner.progress.inventory.push(finisher);
   owner.progress.equipped.push(finisher.id);
   const world = createFarmingWorld({ random: () => 1, stats: pet => ({
-    damage: pet.id === lead.id ? 95 : 65, attackRate: 1, moveSpeed: 8
+    damage: pet.id === lead.id ? 95 : 47, attackRate: 1, moveSpeed: 8
   }) });
-  const events = step(world, [owner], 950, (_, reward) => {
+  const events = step(world, [owner], 2500, (_, reward) => {
     const payout = awardCrystalBreak(owner.progress, reward);
     assert.equal(payout.event.type, 'crystal-break');
     owner.progress = payout.progress;

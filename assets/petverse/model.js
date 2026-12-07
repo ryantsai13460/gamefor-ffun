@@ -1,11 +1,11 @@
 import { meetsBiomeProgression, EXPEDITION_BIOMES, expeditionEggAt, OVERWORLD_BIOMES, OVERWORLD_SURVEYS, PERMANENT_BIOMES, REGION_SURVEYS,
   TRAVEL_BIOMES, WORLD_EXTENT } from './biomes.js?v=20261207-3';
-import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt, isGiantCrystalSite } from './farming.js?v=20261207-3';
+import { canFarmArea, crystalAtId, CRYSTAL_SITES, FARM_PRIORITIES, farmSettings, farmingAreaAt, isGiantCrystalSite } from './farming.js?v=20261207-4';
 import { canOperateGenerator, createGeneratorProgress, GENERATOR_ACHIEVEMENTS, GENERATOR_UPGRADES,
   generatorAction, generatorEggCost, generatorPlan, restoreGeneratorProgress, spendGeneratorCharge } from './generator.js?v=20261202-7';
 import { BESTIARY_EGGS, BESTIARY_HABITATS, BESTIARY_PETS, PET_RARITIES } from './bestiary.js?v=20261124-1';
 import { OVERWORLD_EGGS, OVERWORLD_HABITATS, OVERWORLD_PETS } from './overworld-pets.js?v=20261202-1';
-import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261207-3';
+import { applyStoryAction, restoreStory, STORY_ACTIONS } from './story.js?v=20261207-4';
 import { FORM_SCHEMA, migratePetForm, petForm, VARIANTS } from './pet-forms.js?v=20261207-1';
 import { combatResearch, FAMILY_RESEARCH } from './family-research.js?v=20261202-7';
 import { FLAGSHIP_PETS, SEASONAL_PETS, SPECIAL_EGGS, SPECIAL_PETS } from './special-families.js?v=20261207-3';
@@ -14,15 +14,17 @@ import { applyArmoryAction, ARMORY_ACTIONS, ARMORY_UPGRADES, armoryFormDamage, a
   removePetLoadouts, restoreArmory } from './armory.js?v=20261207-3';
 import { activateCrystalBuff, CRYSTAL_RESEARCH, crystalMagnetBonuses, restoreCrystalBuffs } from './crystal-research.js?v=20261207-3';
 import { AETHERWATCH_COMPANION_EGG, GIANT_EGGS, GIANT_PETS } from './giant-pets.js?v=20261207-3';
-import { applyResearchHubAction, fusionScholarReward, restoreResearchHub } from './research-hub.js?v=20261207-1';
+import { applyResearchHubAction, fusionScholarReward, restoreResearchHub } from './research-hub.js?v=20261207-4';
 import { discoveryIndex, giantPulse, metalTrait, VARIANT_RESEARCH, variantResearchLock } from './variant-research.js?v=20261207-1';
-import { hatchInterval, hatchVariantWeights, RARITY_SHOP_UPGRADES, rarityShopMultiplier, rarityUpgradePreview } from './rarity-shop.js?v=20261207-1';
+import { hatchInterval, hatchVariantWeights, RARITY_SHOP_UPGRADES, rarityShopMultiplier, rarityUpgradePreview } from './rarity-shop.js?v=20261207-4';
 import { ATLAS_EGGS, ATLAS_PETS } from './wildlife-atlas.js?v=20261203-5';
 import { addMetallicDiscovery, applyMetallicForge, awardMetallicFragments, createMetallicForge,
-  metallicDamageMultiplier, metallicProfile, METALLIC_BY_ID, restoreMetallicForge } from './metallic-forge.js?v=20261207-3';
+  metallicDamageMultiplier, metallicProfile, METALLIC_BY_ID, restoreMetallicForge } from './metallic-forge.js?v=20261207-4';
 import { completeGiantMiningBreak, createGiantMining, eligibleGiantSpecies, prepareGiantFragmentClaim,
-  prepareGiantMiningUpgrade, restoreGiantMining } from './giant-mining.js?v=20261207-3';
+  prepareGiantMiningUpgrade, restoreGiantMining } from './giant-mining.js?v=20261207-4';
 import { GIANT_MINE_STATION } from './special-biomes.js?v=20261207-3';
+import { awardUpgradeStones, formatStoneCost, restoreUpgradeStones, spendUpgradeStone,
+  stoneCostForUpgrade } from './upgrade-stones.js?v=20261207-4';
 
 export { BESTIARY_HABITATS, OVERWORLD_HABITATS, PET_RARITIES, VARIANTS };
 
@@ -376,6 +378,7 @@ export function createProgress() {
     version: SAVE_VERSION,
     formSchema: FORM_SCHEMA,
     wallet: { sunbeams: 40, crystals: 0, ascension: 0 },
+    upgradeStones: restoreUpgradeStones(),
     xp: 0,
     rebirths: 0,
     inventory: [starter],
@@ -428,7 +431,7 @@ export function teamSlotStatus(progress) {
     const number = index + 1;
     if (number <= ownedSlots) return { number, petId: progress.equipped[index] ?? null };
     const rank = number - baseTeamSlots;
-    return { number, requirement: { rank, level: upgrade.level, cost: upgrade.costs[rank - 1], currency: upgrade.currency } };
+    return { number, requirement: { rank, level: upgrade.level, stoneCost: stoneCostForUpgrade(upgrade, rank - 1) } };
   });
 }
 
@@ -743,6 +746,7 @@ export function restoreProgress(value, { now = Date.now(), strict = false } = {}
   }
   progress.wallet = { sunbeams: integer(value.wallet?.sunbeams), crystals: integer(value.wallet?.crystals),
     ascension: integer(value.wallet?.ascension) };
+  progress.upgradeStones = restoreUpgradeStones(value.upgradeStones);
   progress.xp = integer(value.xp);
   progress.rebirths = integer(value.rebirths, 0, maxRebirths);
   for (const upgrade of UPGRADES) progress.upgrades[upgrade.id] = integer(value.upgrades?.[upgrade.id], 0, upgrade.costs.length);
@@ -871,6 +875,8 @@ const messages = {
   'giant-equipment-maxed': 'This Giant mining equipment is fully upgraded.',
   'giant-equipment-milestone': 'Complete the next mining milestone before upgrading this equipment.',
   'giant-equipment-funds': 'Earn more Gold and Crystals for this mining purchase.',
+  'giant-equipment-stones': 'Earn the required upgrade stones before purchasing this mining rank.',
+  'insufficient-upgrade-stones': 'Earn more upgrade stones by breaking crystals with your pets.',
   'giant-titanium-required': 'Register the Titanium form of this species before unlocking its Giant form.',
   'giant-fragments-short': 'Collect more Giant Crystal fragments before claiming this companion.',
   'egg-locked': 'Level up to unlock this egg.',
@@ -1153,8 +1159,8 @@ function giantMineAction(progress, action, now, position) {
   if (action.type === 'upgrade-giant-mining') {
     const result = prepareGiantMiningUpgrade(progress, action.id);
     if (result.error) return failure(progress, result.error);
-    return { progress: { ...progress, giantMining: result.mining, wallet: result.wallet },
-      event: { type: 'giant-mining-upgrade', id: action.id, rank: result.mining.equipment[action.id] } };
+    return { progress: { ...progress, giantMining: result.mining, wallet: result.wallet, upgradeStones: result.upgradeStones },
+      event: { type: 'giant-mining-upgrade', id: action.id, rank: result.mining.equipment[action.id], stoneCost: result.stoneCost } };
   }
   if (!petById.has(action.speciesId)) return failure(progress, 'unknown-pet');
   const result = prepareGiantFragmentClaim(progress, action.speciesId);
@@ -1201,7 +1207,8 @@ export function awardCrystalBreak(progress, { crystalId, areaId, petId, gold, cr
     expiresAt: Number.MAX_SAFE_INTEGER };
   const stats = { ...progress.stats, crystalsDestroyed: addNumber(progress.stats.crystalsDestroyed || 0, 1),
     specialCrystalsDestroyed: addNumber(progress.stats.specialCrystalsDestroyed || 0, specialTier > 0 ? 1 : 0) };
-  let next = { ...progress, stats, drops: stack ? pending.map(entry => entry.id === stack.id ? drop : entry) : [...pending, drop],
+  const { upgradeStones, stonesEarned } = awardUpgradeStones(progress, site, specialTier);
+  let next = { ...progress, stats, upgradeStones, drops: stack ? pending.map(entry => entry.id === stack.id ? drop : entry) : [...pending, drop],
     nextDropId: stack ? serial : serial + 1 };
   const giantMine = completeGiantMiningBreak(progress, { areaId, strikes: miningStrikes, specialTier });
   if (giantMine) next.giantMining = giantMine.mining;
@@ -1218,7 +1225,7 @@ export function awardCrystalBreak(progress, { crystalId, areaId, petId, gold, cr
       receipt = { ...reward, pending: true };
     }
   }
-  return { progress: next, event: { type: 'crystal-break', crystalId: site.id, areaId, specialTier, drop,
+  return { progress: next, event: { type: 'crystal-break', crystalId: site.id, areaId, specialTier, drop, stonesEarned,
     ...(giantMine && { mining: { fragmentsEarned: giantMine.fragmentsEarned, strikesEarned: giantMine.strikesEarned,
       milestoneReached: giantMine.milestoneReached } }),
     ...(fragments?.amount && { metallicFragments: { resourceId: fragments.resourceId, amount: fragments.amount } }),
@@ -1314,13 +1321,17 @@ function buyUpgrade(progress, id, position) {
   if (upgrade.family && researchDiscoveries(progress, upgrade.family) < upgrade.discoveries) {
     return failure(progress, 'upgrade-discovery-locked');
   }
-  if ((progress.wallet[upgrade.currency] || 0) < cost) return failure(progress, `insufficient-${upgrade.currency}`);
+  const stoneCost = stoneCostForUpgrade(upgrade, rank);
+  const upgradeStones = spendUpgradeStone(progress, stoneCost);
+  if (!upgradeStones) return failure(progress, 'insufficient-upgrade-stones', { message: `Requires ${formatStoneCost(stoneCost)}.` });
   const next = structuredClone(progress);
-  next.wallet[upgrade.currency] -= cost;
+  next.upgradeStones = upgradeStones;
+  if (upgrade.shop) next.wallet[upgrade.currency] -= cost;
   next.upgrades[id] = rank + 1;
   if (next.settings.autoEquip && (['teamSize', 'petDamage', 'attackRate', 'petSpeed'].includes(id) ||
       ['damage', 'rate', 'speed'].includes(upgrade.effect) || upgrade.research === 'material' || upgrade.research === 'giant-resonance')) equipBest(next);
-  return { progress: next, event: { type: 'upgrade', id, rank: next.upgrades[id], spent: cost, currency: upgrade.currency } };
+  return { progress: next, event: { type: 'upgrade', id, rank: next.upgrades[id], stoneCost,
+    spent: upgrade.shop ? cost : stoneCost.amount, currency: upgrade.shop ? upgrade.currency : stoneCost.stone } };
 }
 
 export function researchDiscoveries(progress, family) {

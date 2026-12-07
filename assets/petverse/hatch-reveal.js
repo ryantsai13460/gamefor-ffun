@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-3';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-4';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { rareGlowStrength } from './preferences.js?v=20261207-3';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
 import { hatchRevealCue } from './sound.js?v=20261207-3';
-import { metallicProfile } from './metallic-forge.js?v=20261207-3';
+import { metallicProfile } from './metallic-forge.js?v=20261207-4';
 
 const TAU = Math.PI * 2;
 const smooth = THREE.MathUtils.smoothstep;

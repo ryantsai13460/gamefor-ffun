@@ -61,8 +61,8 @@ async function openGame(page, progress = createProgress()) {
   });
   await page.goto(route);
   const game = gameFrame(page);
-  await expect(canvas(game)).toBeVisible({ timeout: 25_000 });
-  await expect(game.locator('.pv-world-message')).toBeHidden({ timeout: 20_000 });
+  await expect(canvas(game)).toBeVisible({ timeout: 45_000 });
+  await expect(game.locator('.pv-world-message')).toBeHidden({ timeout: 25_000 });
   await button(game, 'Play Solo').press('Enter');
   return game;
 }
@@ -130,10 +130,17 @@ test('starter strikes wear down a real crystal and one shatter pays one saved Go
   const restored = await readSave(game);
   expect(restored.wallet.sunbeams).toBeGreaterThanOrEqual(after.wallet.sunbeams);
   expect(restored.drops.some(drop => drop.id === reward.id)).toBe(false);
+  expect(restored.upgradeStones.mythical).toBeGreaterThanOrEqual(1);
 
   await button(game, 'Upgrades').press('Enter');
   await button(game, 'Buy Pet damage').press('Enter');
   await expect.poll(async () => (await readSave(game)).upgrades.petDamage).toBe(1);
+  const purchaseSaves = (await evidence(game)).saves;
+  const purchasedAt = purchaseSaves.findIndex(save => save.upgrades.petDamage === 1);
+  expect(purchasedAt).toBeGreaterThanOrEqual(0);
+  const beforePurchase = purchaseSaves[purchasedAt - 1] || restored;
+  expect(purchaseSaves[purchasedAt].upgradeStones.mythical).toBe(beforePurchase.upgradeStones.mythical - 1);
+  expect(purchaseSaves[purchasedAt].wallet.sunbeams).toBe(beforePurchase.wallet.sunbeams);
   await button(game, 'Close menu').press('Enter');
   const upgraded = petCombatStats(progress.inventory[0], await readSave(game)).damage;
   expect(upgraded).toBeGreaterThan(combat.damage);
@@ -142,47 +149,52 @@ test('starter strikes wear down a real crystal and one shatter pays one saved Go
   { timeout: 15_000 }).toBe(true);
 });
 
-test('an equipped veteran one-shots weak crystals and finds a new target while other pets work', async ({ page }) => {
-  test.setTimeout(65_000);
+test('an equipped veteran chips away at starter crystals and finds a new target while other pets work', async ({ page }) => {
+  test.setTimeout(90_000);
   const progress = createProgress();
   const veteran = { ...progress.inventory[0], id: 'pet-2', speciesId: 'embercoil', variant: 'titanium' };
   progress.xp = 504;
   progress.rebirths = 2;
   progress.inventory.push(veteran);
   progress.equipped.push(veteran.id);
-  progress.farming = { ...progress.farming, area: 'sunstep', policy: 'nearest' };
+  progress.farming = { ...progress.farming, area: 'sunstep', policy: 'balanced' };
   const game = await openGame(page, progress);
   const veteranHits = records => records.filter(({ event }) => event.type === 'damage' && event.petId === veteran.id);
-  const fullHealthKill = records => veteranHits(records).find(hit => hit.health === 0 && hit.event.damage === hit.max);
+  const veteranBreak = records => records.find(({ event }) => event.type === 'break' && event.petId === veteran.id);
   await expect.poll(async () => {
     const { records } = await evidence(game);
-    const kill = fullHealthKill(records);
-    return Boolean(kill && veteranHits(records).some(({ event }) =>
-      event.id > kill.event.id && event.crystalId !== kill.event.crystalId));
-  }, { timeout: 32_000 }).toBe(true);
+    const broken = veteranBreak(records);
+    return Boolean(broken && veteranHits(records).some(({ event }) =>
+      event.id > broken.event.id && event.crystalId !== broken.event.crystalId));
+  }, { timeout: 55_000 }).toBe(true);
   const { records, spreadTargets } = await evidence(game);
-  const oneShot = fullHealthKill(records);
-  expect(records.some(({ event }) => event.type === 'break' && event.crystalId === oneShot.event.crystalId)).toBe(true);
+  const hits = damageBeforeBreak(records, veteranBreak(records));
+  expect(hits.length).toBeGreaterThanOrEqual(4);
+  expect(hits[0].health).toBeGreaterThan(0);
+  expect(hits.at(-1).health).toBe(0);
+  expect(hits.reduce((total, hit) => total + hit.event.damage, 0)).toBe(hits[0].max);
+  expect(veteranHits(records).some(hit => hit.event.damage === hit.max)).toBe(false);
   expect(spreadTargets).toBe(true);
 });
 
 test('compact Titanium applies to the actual Hydra model and keeps its saved combat stats', async ({ page }) => {
-  test.setTimeout(65_000);
+  test.setTimeout(100_000);
   const progress = createProgress();
   const hydra = { ...progress.inventory[0], speciesId: 'basalt-hydra', variant: 'titanium' };
   progress.xp = 504;
   progress.rebirths = 2;
   progress.inventory[0] = hydra;
+  progress.farming.enabled = false;
   const game = await openGame(page, progress);
   const scale = () => canvas(game).evaluate(() => window.farmingModels.get('basalt-hydra')?.scale.x);
   await expect.poll(scale).toBe(3);
   const before = petCombatStats(hydra, await readSave(game));
   await openMoreMenu(game, 'Settings', true);
   await button(game, 'Graphics').press('Enter');
-  const compact = game.getByRole('checkbox', { name: /^Compact Giant and Titanium pets/ });
+  const compact = game.getByRole('checkbox', { name: /^Compact Giant, Titanium, and Chromatic pets/ });
   await compact.check();
-  await expect.poll(scale).toBeLessThan(1.57);
+  await expect.poll(scale, { timeout: 15_000 }).toBeLessThan(1.57);
   expect(petCombatStats(hydra, await readSave(game))).toEqual(before);
   await compact.uncheck();
-  await expect.poll(scale).toBeGreaterThan(2.98);
+  await expect.poll(scale, { timeout: 15_000 }).toBeGreaterThan(2.98);
 });

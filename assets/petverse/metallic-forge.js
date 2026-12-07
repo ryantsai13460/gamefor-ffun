@@ -1,6 +1,7 @@
 import { METALLIC_SPECIES } from './metallic-roster.js?v=20261207-3';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { METALLIC_FORGE_SITE } from './special-biomes.js?v=20261207-3';
+import { formatStoneCost, STONE_NAMES, spendUpgradeStone, stoneBalance } from './upgrade-stones.js?v=20261207-4';
 
 export const METALLIC_TIERS = Object.freeze([
   ['chrome', 'Chrome', 'Chrome fragments', 'chrome-kingdom', 7, 2, 8, 11.5],
@@ -317,8 +318,12 @@ function walletRequirements(progress, forge, cost) {
 function planResult(requirements, position, priorError = null) {
   const unmet = requirements.find(item => !item.met);
   const code = priorError?.[0] || (unmet ? 'metallic-requirement' : !atForge(position) ? 'metallic-forge-distance' : null);
-  const message = priorError?.[1] || (unmet ? unmet.label + ' requires ' + unmet.required + '.' :
-    code ? 'Approach the Metallic Forge in Chrome Kingdom.' : 'Ready at the Metallic Forge.');
+  let message = 'Ready at the Metallic Forge.';
+  if (priorError) message = priorError[1];
+  else if (unmet && Object.hasOwn(STONE_NAMES, unmet.id)) {
+    message = 'Requires ' + formatStoneCost({ stone: unmet.id, amount: unmet.required }) + '.';
+  } else if (unmet) message = unmet.label + ' requires ' + unmet.required + '.';
+  else if (code) message = 'Approach the Metallic Forge in Chrome Kingdom.';
   return { requirements, available: !code, code, message };
 }
 
@@ -346,14 +351,18 @@ export function metallicForgeUpgradePlan(progress, id, { position, level = level
   const tier = tierById.get(item.tierId || 'chrome');
   const cost = rank < maxRank ? { resourceId: tier.id, quantity: (7 + 3 * tier.rank) * (rank + 1),
     sunbeams: (650 + 350 * tier.rank) * (rank + 1) ** 2, crystals: (2 + tier.rank) * (rank + 1) } : null;
+  const stoneCost = !cost ? null : tier.rank >= 5 || rank >= 2 ?
+    { stone: 'chromatic', amount: 1 + rank * 2 + Math.floor(tier.rank / 3) } :
+    { stone: 'mythical', amount: 3 + rank * 2 + tier.rank };
   const requirements = [requirement('level', 'Player level', level, tier.level),
     requirement('rebirths', 'Rebirths', progress.rebirths || 0, tier.rebirths),
     ...(item.tierId ? [requirement('tier-discoveries', 'Discovered in ' + tier.name,
       metallicProfileSummary(progress).tiers[tier.rank - 1].discovered, rank + 2)] : []),
-    ...(cost ? walletRequirements(progress, forge, cost) : [])];
+    ...(cost ? [...walletRequirements(progress, forge, cost),
+      requirement(stoneCost.stone, STONE_NAMES[stoneCost.stone], stoneBalance(progress, stoneCost.stone), stoneCost.amount)] : [])];
   const effect = value => item.effect === 'fragments' ? '+' + value + ' fragment per break' :
     Math.round(value * 1000) / 10 + '%';
-  return { item, id, rank, maxRank, cost, current: effect(item.amount * rank),
+  return { item, id, rank, maxRank, cost, stoneCost, current: effect(item.amount * rank),
     next: rank === maxRank ? null : effect(item.amount * (rank + 1)),
     ...planResult(requirements, position, cost ? null : ['metallic-research-complete', 'This research is complete.']) };
 }
@@ -381,6 +390,7 @@ export function applyMetallicForge(progress, action, options) {
       discovery, freshVariant: discovery, cost: plan.cost } };
   }
   const rank = plan.rank + 1;
-  return { progress: { ...progress, wallet, metallicForge: { ...forge, upgrades: { ...forge.upgrades, [action.id]: rank } } },
-    event: { type: 'metallic-researched', id: action.id, rank, cost: plan.cost } };
+  const upgradeStones = spendUpgradeStone(progress, plan.stoneCost);
+  return { progress: { ...progress, wallet, upgradeStones, metallicForge: { ...forge, upgrades: { ...forge.upgrades, [action.id]: rank } } },
+    event: { type: 'metallic-researched', id: action.id, rank, cost: plan.cost, stoneCost: plan.stoneCost } };
 }

@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261207-3';
-import { GIANT_MINE_ID } from './giant-mining.js?v=20261207-3';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261207-4';
+import { GIANT_MINE_ID } from './giant-mining.js?v=20261207-4';
 import { GIANT_MINE_STATION } from './special-biomes.js?v=20261207-3';
 
 const styles = [null,

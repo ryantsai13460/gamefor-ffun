@@ -7,7 +7,7 @@ import { ETERNAL_CRYSTAL_BIOME, crystalKingdomHeight } from './realm16.js?v=2026
 import { CRYSTAL_TRAILS, createCrystalKingdom } from './crystal-kingdom-art.js?v=20261203-2';
 import { OUTPOST_TRAILS, createResearchOutpost } from './research-site-art.js?v=20261203-5';
 import { RESEARCH_REALM, outpostHeight } from './research-sites.js?v=20261203-5';
-import { createGiantMineStation } from './mine-art.js?v=20261207-3';
+import { createGiantMineStation } from './mine-art.js?v=20261207-4';
 import { createGiantMineScenery } from './giant-mine-scenery.js?v=20261207-3';
 
 const TAU = Math.PI * 2;

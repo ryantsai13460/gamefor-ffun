@@ -29,6 +29,7 @@ test('research purchases apply their bonuses by family and obey discovery and cu
   let progress = createProgress();
   progress.xp = 360;
   progress.wallet.crystals = 50;
+  progress.upgradeStones.mythical = 30;
   const mechanical = PETS.filter(pet => pet.family === 'mechanical' && !pet.seasonMonth).slice(0, 3);
   const chromatic = PETS.filter(pet => pet.family === 'chromatic').slice(0, 3);
   const robot = { speciesId: mechanical[0].id, variant: 'normal' };
@@ -51,7 +52,8 @@ test('research purchases apply their bonuses by family and obey discovery and cu
   assert.deepEqual(petCombatStats(progress.inventory[0], progress), twigpup);
   assert.ok(generatorPlan(progress).speed > flywheel);
   assert.equal(collectionMetrics(progress).collectionScore - score, 15);
-  assert.equal(progress.wallet.crystals, 20);
+  assert.equal(progress.wallet.crystals, 50);
+  assert.ok(progress.upgradeStones.mythical < 30);
   for (const entry of FAMILY_RESEARCH) assert.ok(Object.hasOwn(progress.upgrades, entry.id));
 });
 

@@ -1,5 +1,6 @@
 import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
 import { discoveryIndex } from './variant-research.js?v=20261207-1';
+import { formatStoneCost, spendUpgradeStone, stoneBalance, stoneCostForUpgrade } from './upgrade-stones.js?v=20261207-4';
 
 export const RESEARCH_HUB_ACTIONS = Object.freeze(['research-hub']);
 export const RESEARCH_HUB_STEPS = Object.freeze(['talk', 'accept', 'claim', 'buy']);
@@ -107,7 +108,7 @@ const offers = {
     requires: { quest: 'fusion-scholarship', level: 5, rebirths: 1 }
   }],
   'upgrade-merchant': [{
-    id: 'magnet-tuning', title: 'Magnet speed rank 1', description: 'Install the first magnet speed rank for Gold.',
+    id: 'magnet-tuning', title: 'Magnet speed rank 1', description: 'Install the first magnet speed rank and shorten the time it takes to collect nearby drops.',
     cost: { sunbeams: 26 }, reward: { upgrade: { id: 'magnetSpeed', rank: 1 } }
   }, {
     id: 'habitat-shelves', title: 'Habitat space rank 1', description: 'Add 12 spaces to your habitat by buying the first capacity rank.',
@@ -134,7 +135,7 @@ const dialogue = {
   'traveling-merchant': ['I bring two offers each day. Today’s prices and forms are written below.', 'The stock sheet changes at midnight UTC.'],
   'daily-quest-master': ['Pick a task, do the work, then come back for your payment and the patrol requisition.', 'The log resets at midnight UTC. Only progress after acceptance counts.'],
   'pet-fusion-scientist': ['Fusion tells me how the same species carries a stronger form.', 'Finish my resonance study to earn one Crystal after each future fusion and access the reserve enclosure.'],
-  'upgrade-merchant': ['The workshop sells a few entry-level fittings for Gold.', 'If you already installed a rank, you don’t have to buy it here.'],
+  'upgrade-merchant': ['The workshop takes Gold and earned Stones for its entry-level fittings.', 'If you already installed a rank, you don’t have to buy it here.'],
   'endgame-merchant': ['These supplies travel out of Aetherwatch in small batches.', 'The outpost requires Level 10 and three rebirths. Show the field report to access our reserve companion.'],
   'collection-master': ['This ledger counts species even if you no longer own the pet that introduced them.', 'Record several forms of the same species to raise your score and keep that species in one index entry.']
 };
@@ -238,12 +239,17 @@ function questView(entry, record, value, lock, progress) {
 }
 
 function offerView(entry, bought, progress, speciesById, lock) {
-  if (bought) return { ...entry, status: 'purchased', message: 'Already purchased.' };
   const { pet, upgrade } = entry.reward;
+  const stoneCost = upgrade ? stoneCostForUpgrade({ id: upgrade.id, level: entry.requires?.level ?? 1,
+    rebirths: entry.requires?.rebirths }, upgrade.rank - 1) : null;
+  const offer = { ...entry, stoneCost };
+  if (bought) return { ...offer, status: 'purchased', message: 'Already purchased.' };
   if (!lock && pet && !speciesById?.has(pet.speciesId)) lock = 'This companion is temporarily unavailable.';
   if (!lock && upgrade && (progress.upgrades?.[upgrade.id] || 0) >= upgrade.rank) lock = 'This upgrade is already installed.';
-  const reason = lock || walletLock(progress, entry.reward, entry.cost);
-  return reason ? { ...entry, status: 'locked', message: reason } : { ...entry, status: 'available', message: 'In stock.' };
+  const stoneLock = stoneCost && stoneBalance(progress, stoneCost.stone) < stoneCost.amount ?
+    'Requires ' + formatStoneCost(stoneCost) + '.' : '';
+  const reason = lock || walletLock(progress, entry.reward, entry.cost) || stoneLock;
+  return reason ? { ...offer, status: 'locked', message: reason } : { ...offer, status: 'available', message: 'In stock.' };
 }
 
 export function researchNpcView(progress, npcId, { now = Date.now(), level = 1, speciesById, metrics, position } = {}) {
@@ -309,7 +315,9 @@ export function applyResearchHubAction(progress, action, { position, now = Date.
     const rotating = npcId === 'traveling-merchant';
     const nextHub = rotating ? { ...hub, market: { day, purchased: [...(hub.market.day === day ? hub.market.purchased : []), id] } } :
       { ...hub, purchased: [...hub.purchased, id] };
-    let next = { ...withReward(progress, item.reward, item.cost), researchHub: nextHub };
+    const upgradeStones = item.stoneCost ? spendUpgradeStone(progress, item.stoneCost) : progress.upgradeStones;
+    let next = { ...withReward(progress, item.reward, item.cost), researchHub: nextHub,
+      ...(item.stoneCost && { upgradeStones }) };
     let adopted;
     if (pet) {
       next = { ...next, inventory: [...next.inventory], discovered: [...next.discovered],
@@ -317,7 +325,8 @@ export function applyResearchHubAction(progress, action, { position, now = Date.
       adopted = receivePet(next, pet.speciesId, pet.variant, now).pet;
     }
     return { progress: next, event: { type: 'research-hub-purchased', npcId, id,
-      reward: item.reward, cost: item.cost, ...(adopted && { pet: adopted }), message: item.title + ' purchased.' } };
+      reward: item.reward, cost: item.cost, ...(item.stoneCost && { stoneCost: item.stoneCost }),
+      ...(adopted && { pet: adopted }), message: item.title + ' purchased.' } };
   }
   const entry = view.quests.find(quest => quest.id === id);
   const accepting = step === 'accept';

@@ -1,12 +1,22 @@
 # Petverse 11.0 · Crystal combat
 
+## Current balance and upgrade stones
+
+The later mining update raised health again and capped damage per landed strike for each crystal family. Sunglass now has 190 HP and takes at least four strikes even from a veteran pet. Larger deposits need more strikes. Base damage, attack rate, and travel speed still help your team mine faster.
+
+Earn Mythical Stones by breaking crystals with your pets. An Exotic break also gives a Chromatic Stone, a Giant break gives two, and every completed crystal in Chromatic Paradise adds one. The stones enter your balance when the game records a successful break. Gold and Crystal drops still use the existing pickup system.
+
+Check your balances and the price of the next rank under **Upgrades**. The Shiny Shop, Forge research, Giant Mine tools, and NPC rank offers add a stone requirement to their existing prices. Purchased ranks and upgrade stones persist in the same adventure save. Private rooms use the matching server build.
+
+## Petverse 11.0 balance notes
+
 Equip pets and enter a field to watch them approach, take up positions, and strike repeatedly. A hit subtracts the pet’s actual damage from the crystal. Attack rate controls the wait between hits, movement speed controls the approach, and reach is measured from the edge of the crystal. The Pet inventory shows all four stats. Pets can share one seam or split across the field. The targeting system tries to redirect a traveling pet if teammates are already on pace to finish its target.
 
 The number above an active crystal reports exact health. The colored bar eases toward that value. Fissures appear at 75%, multiply at 50%, and deepen at 25%. At zero health, the crystal shatters and leaves an earned Gold pile. Swipe, swoop, breath, sting, slam, and leap effects are tied to committed damage. Reduced motion and particle settings still apply.
 
 ## Field balance
 
-Gold values are base payouts before magnet efficiency, Harvest, and rebirth bonuses. These are example seams from the current map.
+Gold values are base payouts before magnet efficiency, Harvest, and rebirth bonuses. These examples show the balance in version 11.0.
 
 | Crystal | Size | HP | Gold |
 | --- | --- | ---: | ---: |
