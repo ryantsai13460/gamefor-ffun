@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { CLOUDSTEP_COTTAGES } from './special-biomes.js?v=20261207-3';
 
 const TAU = Math.PI * 2;
 const axisY = [Math.PI / 2, 0, 0];
@@ -378,6 +379,189 @@ export function dressRealmTerrain({ region, group, palette, floor, kit, batch })
   batch(surfaces);
 }
 
+const capProfile = new THREE.SplineCurve([
+  [0, .04], [.35, -.04], [.68, -.012], [.92, .099], [1, .23], [.96, .34], [.81, .50], [.54, .65], [.29, .72], [0, .75]
+].map(([x, y]) => new THREE.Vector2(x, y)));
+const capGeometry = new THREE.LatheGeometry(capProfile.getPoints(21), 46);
+
+function mushroom(group, kit, tint, x, y, z, scale, tilt = 0) {
+  const cream = kit.paint('#d6bb99');
+  const shade = kit.paint('#a6818e', .025, .20);
+  const spores = kit.paint('#f8ca9e', .145, .05);
+  const body = new THREE.Group();
+  body.position.set(x, y, z);
+  body.rotation.z = tilt;
+  body.scale.setScalar(scale);
+  group.add(body);
+  strand(body, cream, [[0, 0, 0], [-.09, .26, .03], [-.14, .63, .05], [.02, .95, 0]], .117, 17);
+  useMesh(body, capGeometry, tint, .01, .89, 0, .79, .60, .74, .15);
+  kit.mesh(body, 'disc', cream, .01, .916, 0, .68, 1, .64);
+  for (let index = 0; index < (scale >= 1.4 ? 9 : 0); index++) {
+    const angle = index * TAU / 9;
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    strand(body, shade, [[dx * .16, .906, dz * .16], [dx * .39, .895, dz * .38], [dx * .60, .928, dz * .56]], .013, 6);
+  }
+  for (let index = 0; index < (scale >= 1.4 ? 15 : 0); index++) {
+    const turn = index * 2.39996;
+    const profile = capProfile.getPoint(.54 + index % 6 * .06);
+    const x = Math.cos(turn) * profile.x;
+    const z = Math.sin(turn) * profile.x;
+    const size = .026 + index % 4 * .007;
+    kit.mesh(body, 'soft', spores, .01 + x * .79, .898 + profile.y * .60, z * .74, size * 1.3, size * .42, size,
+      [z * .56, turn, -x * .58]);
+  }
+}
+
+function mushroomCanopy({ monument, group, kit, floor, batch, animated }) {
+  const colors = ['#b44462', '#8c4169', '#dc805e', '#479181'].map(color => kit.paint(color, .045, .075));
+  mushroom(monument, kit, colors[0], -.68, 0, .14, 4.68, -.12);
+  mushroom(monument, kit, colors[1], 2.19, 0, -1.24, 3.04, .28);
+  mushroom(monument, kit, colors[2], -2.93, 0, .86, 2.09, -.28);
+  const undergrowth = new THREE.Group();
+  group.add(undergrowth);
+  for (const [index, [x, z]] of [[-5.25, 10.5], [5.3, 13.1], [-8.4, 9.8], [-11.8, 1.9], [-12.4, -5.7], [-9.7, -12.4], [-5.8, -13.8],
+    [3.2, -13.1], [8.6, -11.9], [13.8, -4.8], [11.9, 8.5], [8.1, 10.7], [4.8, 14.9]].entries()) {
+    for (const [dx, dz, size] of [[0, 0, .96], [.73, -.28, .53], [-.51, -.48, .62]]) {
+      mushroom(undergrowth, kit, colors[(index + Math.round(size * 4)) % colors.length], x + dx, floor(x + dx, z + dz), z + dz,
+        size * (index < 2 ? 1.33 : 1), .15 * Math.sin(index + dx));
+    }
+  }
+  const moss = ['#567958', '#607c5d', '#388364', '#8c9667'].map(color => kit.paint(color));
+  for (const [index, [x, z]] of [[-3.4, 11.05], [2.6, 11.5], [-3.8, 8.5], [4.3, 8.2],
+    [-6.9, 5.5], [6.8, 6.15], [-3.2, 4], [3.72, 2.4], [-8.8, -4.4], [8.65, -.80]].entries()) {
+    const color = moss[index % moss.length];
+    for (let sprig = 0; sprig < 6; sprig++) {
+      const yaw = sprig * 2.397 + index;
+      const size = .38 + sprig % 3 * .17;
+      const tx = x + Math.cos(yaw) * (.12 + sprig * .1);
+      const tz = z + Math.sin(yaw) * (.12 + sprig * .1);
+      kit.mesh(undergrowth, 'soft', color, tx, floor(tx, tz) + size * .19, tz,
+        .13, size, .045, [.64, yaw, -.17]);
+    }
+  }
+  batch(undergrowth);
+  const dust = new THREE.Group();
+  const gleam = new THREE.MeshBasicMaterial({ color: '#dcf6aa', transparent: true, opacity: .61 });
+  for (let index = 0; index < 18; index++) {
+    const angle = index * 2.39996;
+    const radius = 1.2 + index % 6 * .47;
+    const firefly = kit.mesh(dust, 'gem', gleam, Math.cos(angle) * radius, .9 + index % 7 * .34, Math.sin(angle) * radius, .024, .045, .024);
+    firefly.userData.home = firefly.position.clone();
+  }
+  monument.add(dust);
+  animated.push((time, moving) => {
+    dust.visible = moving;
+    if (!moving) return;
+    dust.children.forEach((petal, index) => {
+      const home = petal.userData.home;
+      petal.position.set(home.x + Math.sin(time * .74 + index) * .24, home.y + Math.sin(time * .62 + index * 2.1) * .4,
+        home.z + Math.cos(time * .91 + index) * .34);
+    });
+  });
+}
+
+function belfry({ monument, group, kit, floor, batch, animated, obstacles, region }) {
+  const stone = kit.paint('#586386', .025, .33);
+  const pearl = kit.paint('#c0c9d9');
+  const brass = kit.steel('#c28a52');
+  const glass = kit.paint('#eaaf77', .18, .32);
+  const wood = kit.paint('#8a435f');
+  platform(monument, kit, stone, brass, 3.14);
+  for (const side of [-1, 1]) {
+    for (const z of [-1.48, 1.48]) {
+      useMesh(monument, crest, pearl, side * 1.48, 2.18, z, .21, 3.48, .24, Math.PI / 4);
+      kit.mesh(monument, 'beam', stone, side * 1.48, .46, z, .54, .32, .54);
+    }
+    kit.mesh(monument, 'box', wood, side * .67, 4.29, 0, 1.74, .18, 3.24, [0, 0, side * -.29]);
+    kit.mesh(monument, 'box', brass, side * 1.5, 4.01, 0, .083, .08, 3.23);
+  }
+  useMesh(monument, crest, wood, 0, 4.71, 0, 1.89, 1.09, 1.90, Math.PI / 4);
+  const bell = new THREE.Group();
+  bell.position.y = 3.82;
+  monument.add(bell);
+  strand(bell, brass, [[0, 0, 0], [.05, -.27, 0], [0, -.50, 0]], .035, 8);
+  useMesh(bell, crest, brass, 0, -1.08, 0, .79, 1.22, .79);
+  kit.mesh(bell, 'ring', glass, 0, -1.67, 0, .80, .80, .80, axisY);
+  kit.mesh(bell, 'soft', stone, 0, -1.76, 0, .19, .18, .19);
+  animated.push((time, moving) => { bell.rotation.z = moving ? Math.sin(time * .84) * .12 : 0; });
+
+  const sails = new THREE.Group();
+  const linen = new THREE.MeshStandardMaterial({ color: '#eac199', roughness: .83, side: THREE.DoubleSide });
+  const blue = new THREE.MeshStandardMaterial({ color: '#6d99bd', roughness: .83, side: THREE.DoubleSide });
+  group.add(sails);
+  for (const [index, [x, z, height, axis]] of [[-7.1, 9.8, 2.9, -.42], [11.3, 7.4, 3.2, .38],
+    [-12.5, -.8, 3.75, -.22], [13, -5.6, 3.12, .27]].entries()) {
+    const mast = new THREE.Group();
+    mast.position.set(x, floor(x, z), z);
+    mast.rotation.y = axis;
+    sails.add(mast);
+    kit.mesh(mast, 'beam', wood, 0, height / 2, 0, .105, height, .105);
+    kit.mesh(mast, 'beam', brass, 0, .19, 0, .34, .26, .34);
+    strand(mast, wood, [[0, height - 1.25, 0], [.80, height - .63, 0], [1.7, height - .84, 0]], .049, 12);
+    const sail = new THREE.PlaneGeometry(1.75, 1.1, 12, 8);
+    const position = sail.getAttribute('position');
+    for (let index = 0; index < position.count; index++) {
+      const u = sail.getAttribute('uv').getX(index), v = sail.getAttribute('uv').getY(index);
+      position.setXYZ(index, .035 + u * 1.7, height - 1.35 + v * (1.27 - .69 * u),
+        Math.sin(u * Math.PI) * (.13 + Math.sin(v * Math.PI) * .28));
+    }
+    sail.computeVertexNormals();
+    mast.add(new THREE.Mesh(sail, index % 2 ? blue : linen));
+  }
+  batch(sails);
+
+  const village = new THREE.Group();
+  village.name = 'Skyglass terraces and windkeepers’ cottages';
+  group.add(village);
+  const plaster = kit.paint('#c7b8a2');
+  const slate = kit.paint('#475a81');
+  const teal = kit.paint('#53849b', .03, .10);
+  const lamp = kit.paint('#ffc17a', .36, .11);
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-1.06, 0);
+  gableShape.lineTo(1.06, 0);
+  gableShape.lineTo(0, .46);
+  gableShape.closePath();
+  const gable = new THREE.ExtrudeGeometry(gableShape, { bevelEnabled: false, depth: 1.88 });
+  for (const [index, { x, z, scale: size, yaw, radius }] of CLOUDSTEP_COTTAGES.entries()) {
+    const house = new THREE.Group();
+    house.position.set(x, floor(x, z), z);
+    house.rotation.y = yaw;
+    house.scale.setScalar(size);
+    village.add(house);
+    obstacles.push({ x: region.x + x, z: region.z + z, radius, height: size * 2.52 });
+    kit.mesh(house, 'box', stone, 0, .19, 0, 2.51, .38, 2.36);
+    kit.mesh(house, 'box', plaster, 0, 1.20, 0, 2.18, 1.72, 1.90);
+    useMesh(house, gable, plaster, 0, 1.96, -.94, 1, 1, 1);
+    kit.mesh(house, 'box', slate, 0, 1.02, .957, .63, 1.20, .07);
+    kit.mesh(house, 'box', teal, 0, 1.02, 1.01, .48, 1.09, .065);
+    kit.mesh(house, 'soft', brass, .16, 1.0, 1.061, .038, .045, .033);
+    for (const side of [-1, 1]) {
+      kit.mesh(house, 'box', slate, side * .71, 1.44, .974, .45, .55, .115);
+      kit.mesh(house, 'box', lamp, side * .71, 1.44, 1.04, .28, .38, .045);
+      kit.mesh(house, 'box', slate, side * .71, 1.44, 1.08, .30, .044, .024);
+      kit.mesh(house, 'box', index === 1 ? teal : wood, side * .63, 2.15, 0, 1.42, .21, 2.31, [0, 0, side * -.41]);
+      kit.mesh(house, 'box', brass, side * 1.248, 1.884, 0, .076, .10, 2.36);
+    }
+    kit.mesh(house, 'box', slate, -.68, 2.38, -.45, .31, .75, .34);
+    kit.mesh(house, 'box', pearl, -.68, 2.77, -.45, .40, .16, .44);
+    kit.mesh(house, 'box', brass, 0, 2.46, 0, .12, .071, 2.34);
+    batch(house);
+  }
+
+  const cobbles = new THREE.Group();
+  group.add(cobbles);
+  const path = [[0, 11.17], [.22, 8.8], [.77, 6.1], [.90, 3.35], [.9, .9]];
+  for (const edge of [-1, 1]) {
+    const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x + edge * 1.14, 0, z)));
+    for (let index = 0; index < 16; index++) {
+      const p = curve.getPointAt(index / 15);
+      kit.mesh(cobbles, 'beam', index % 4 === 0 ? brass : pearl, p.x, floor(p.x, p.z) + .029, p.z, .15, .052, .36, [0, edge * .12, 0]);
+    }
+  }
+  batch(cobbles);
+}
+
 export const realmMonuments = Object.freeze({
   'cybernetic-empire': reactor,
   'chromatic-paradise': refraction,
@@ -387,5 +571,7 @@ export const realmMonuments = Object.freeze({
   'chrome-kingdom': ctx => shrine(ctx, 'chrome'),
   'golden-empire': ctx => shrine(ctx, 'gold'),
   'diamond-sanctuary': ctx => shrine(ctx, 'diamond'),
-  'titanium-universe': ctx => observatory(ctx, true)
+  'titanium-universe': ctx => observatory(ctx, true),
+  'luminous-grove': mushroomCanopy,
+  'cloudstep-village': belfry
 });

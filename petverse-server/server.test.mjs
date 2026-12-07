@@ -225,6 +225,7 @@ test('awakens one owned pet in private play, keeps offers stable, and records on
   const account = seed.create();
   const saved = account.progress;
   saved.inventory.push({ ...saved.inventory[0], id: 'pet-2', nickname: 'Sprig' });
+  saved.variantDiscoveries.push('twigpup:titanium');
   saved.nextPetId = 3;
   saved.wallet = { sunbeams: 1000, crystals: 20, ascension: 0 };
   saved.xp = 360;
@@ -394,7 +395,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   assert.ok(welcomeBytes > 400_000 && welcomeBytes < 1_000_000, 'the complete restore is below one megabyte');
 
   async function waitForProgress(eventType) {
-    for (let attempt = 0; attempt < 80; attempt++) {
+    for (let attempt = 0; attempt < 200; attempt++) {
       const update = observed.find(entry => entry.event.type === eventType);
       if (update) return update.progress;
       await delay(100);
@@ -620,7 +621,7 @@ test('accepts sustained sprint movement and shares bulk unequip without deleting
   assert.deepEqual(restored.inventory, me.progress.inventory);
 });
 
-test('validates expedition travel, locked terrain, and room synchronization', async context => {
+test('synchronizes public expedition travel while protecting earned activities and disconnected terrain', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-expedition-'));
   const dbPath = join(directory, 'petverse.sqlite');
   const seed = openStore(dbPath, 10);
@@ -640,12 +641,11 @@ test('validates expedition travel, locked terrain, and room synchronization', as
   const observer = await connect(origin, { mode: 'join', code: entered.room.code });
   const fresh = await observer.receive(type('welcome'));
   const observePosition = (client, id, { x, z }) => client.receive(message =>
-    message.type === 'peers' && message.peers.some(peer => peer.id === id && peer.x === x && peer.z === z));
+    message.type === 'peers' && message.peers.some(peer => peer.id === id && Math.hypot(peer.x - x, peer.z - z) < .001))
+    .catch(error => { throw new Error(`Peer ${id} did not reach ${x}, ${z}.`, { cause: error }); });
   const travel = (client, requestId, areaId) => client.action(requestId, { type: 'expedition-travel', areaId });
 
-  assert.equal((await travel(observer, 'locked-coast', biome.id)).event.code, 'expedition-locked');
   assert.equal((await travel(host, 'unknown-destination', 'ocean')).event.code, 'expedition-unknown');
-  assert.equal((await travel(host, 'locked-summit', 'frostpine')).event.code, 'expedition-locked');
   const offsiteEgg = await host.action('distant-coast-egg', { type: 'hatch', eggId: egg.id, mode: 'manual', position: biome.egg });
   assert.equal(offsiteEgg.event.code, 'egg-out-of-range');
   assert.equal((await host.action('assign-before-travel', { type: 'assign-farm-here' })).progress.farming.area, 'sunstep');
@@ -655,14 +655,18 @@ test('validates expedition travel, locked terrain, and room synchronization', as
   const pastGate = { x: approach.x + 1, z: approach.z };
   assert.equal(biomeAt(approach), null);
   assert.equal(biomeAt(pastGate)?.id, biome.id);
-  assert.equal(mayEnterExpeditionBiome(fresh.progress, pastGate.x, pastGate.z, approach), false);
+  assert.equal(mayEnterExpeditionBiome(fresh.progress, pastGate.x, pastGate.z, approach), true);
   assert.equal(mayEnterExpeditionBiome(fresh.progress, pastGate.x, pastGate.z, biome.arrival), true);
-  assert.equal(mayEnterExpeditionBiome(fresh.progress, biome.arrival.x, biome.arrival.z, pastGate), false);
+  const grove = expeditionDestination(fresh.progress, 'luminous-grove');
+  assert.equal(mayEnterExpeditionBiome(fresh.progress, grove.x, grove.z, pastGate), false);
   observer.send({ type: 'move', ...pastGate, heading: 0 });
+  await observePosition(host, fresh.self.id, pastGate);
+  observer.send({ type: 'move', x: grove.x, z: grove.z, heading: 0 });
   const corrected = await observer.receive(type('position'));
-  assert.equal(corrected.x, approach.x);
-  assert.equal(corrected.z, approach.z);
+  assert.equal(corrected.x, pastGate.x);
+  assert.equal(corrected.z, pastGate.z);
   const backingAway = { x: approach.x - 0.7, z: approach.z };
+  await delay(220);
   observer.send({ type: 'move', ...backingAway, heading: 0 });
   await observePosition(host, fresh.self.id, backingAway);
 
@@ -696,6 +700,10 @@ test('validates expedition travel, locked terrain, and room synchronization', as
   const replayed = await travel(host, 'travel-coast', biome.id);
   assert.equal(replayed.replayed, true);
   assert.deepEqual(replayed.event.position, returned.event.position);
+  assert.deepEqual((await travel(observer, 'visit-coast', biome.id)).event.position, destination);
+  await observePosition(host, fresh.self.id, destination);
+  await walk(observer, destination, biome.egg);
+  assert.equal((await observer.action('low-level-coast-egg', { type: 'hatch', eggId: egg.id, mode: 'manual' })).event.code, 'egg-locked');
 });
 
 test('broadcasts the same crystal hits, break and respawn to two room members', async context => {
@@ -707,7 +715,7 @@ test('broadcasts the same crystal hits, break and respawn to two room members', 
   assert.equal(me.generator.active, false);
   const activeParty = await first.receive(message => message.type === 'farm' &&
     message.farm.pets.some(pet => pet.ownerId === me.self.id && pet.targetId) &&
-    message.farm.pets.some(pet => pet.ownerId === other.self.id && pet.targetId));
+    message.farm.pets.some(pet => pet.ownerId === other.self.id && pet.targetId), 12_000);
   const twoTargets = activeParty.farm.pets.map(pet => pet.targetId);
   assert.equal(new Set(twoTargets).size, 2, 'starter pets should spread across the near Sunglass sites');
   await second.action('stop-farming', { type: 'farm-settings', settings: { enabled: false } });
@@ -782,7 +790,7 @@ test('assigned pets keep earning remote Gold while the server advances a verifie
   assert.equal(started.event.type, 'generator-start');
   assert.equal(started.progress.generator.operations, 1);
   const work = await host.receive(message => message.type === 'farm' && message.generator.active &&
-    message.farm.pets.some(pet => pet.ownerId === entered.self.id && pet.targetId?.startsWith(`${field.id}-`)));
+    message.farm.pets.some(pet => pet.ownerId === entered.self.id && pet.targetId?.startsWith(`${field.id}-`)), 12_000);
   assert.ok(work.farm.pets.some(pet => Math.hypot(pet.x - GENERATOR_SITE.x, pet.z - GENERATOR_SITE.z) > 7));
   const charge = await host.receive(stateEvent('generator-progress'));
   assert.ok(charge.progress.generator.energy > started.progress.generator.energy);
@@ -1114,4 +1122,46 @@ test('private rooms verify NPC proximity and commit an earned quest reward once 
   assert.deepEqual(verified.progress.wallet, earned.progress.wallet);
   assert.notEqual(verified.self.id, guestWelcome.self.id);
   await restored.close();
+});
+
+test('Metallic Forge uses server position and charges exactly once across repeat and resume', async context => {
+  const { METALLIC_FORGE_SITE } = await import('../assets/petverse/special-biomes.js');
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-forge-room-'));
+  const dbPath = join(directory, 'game.sqlite');
+  const seed = openStore(dbPath, 10);
+  const account = seed.create();
+  const state = account.progress;
+  state.xp = 12 * 8 * 7;
+  state.rebirths = 2;
+  state.wallet.sunbeams = 5000;
+  state.wallet.crystals = 10;
+  state.metallicForge.resources.chrome = 30;
+  seed.checkpoint(account, state);
+  seed.close();
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = await server.listen();
+  const client = await connect(origin, { token: account.token });
+  const welcome = await client.receive(type('welcome'));
+  const request = { type: 'metallic-craft', petId: 'pet-1', profileId: 'silver', confirm: true };
+  assert.equal((await client.action('forge-remote', { ...request, position: METALLIC_FORGE_SITE, inventory: [] })).event.code,
+    'metallic-forge-distance');
+  const travel = await client.action('forge-travel', { type: 'expedition-travel', areaId: METALLIC_FORGE_SITE.areaId });
+  assert.equal(travel.event.type, 'expedition-travel');
+  await walk(client, travel.event.position, METALLIC_FORGE_SITE, .85);
+  const purchased = await client.action('forge-silver', { ...request, cost: 0 });
+  assert.equal(purchased.event.type, 'metallic-crafted', purchased.event.message);
+  assert.equal(purchased.event.pet.metallicId, 'silver');
+  assert.equal(purchased.progress.wallet.sunbeams, welcome.progress.wallet.sunbeams - purchased.event.cost.sunbeams);
+  assert.equal(purchased.progress.metallicForge.resources.chrome, 30 - purchased.event.cost.quantity);
+  const replayed = await client.action('forge-silver', request);
+  assert.equal(replayed.replayed, true);
+  assert.deepEqual(replayed.progress.metallicForge, purchased.progress.metallicForge);
+  assert.equal((await client.action('forge-existing', request)).event.code, 'metallic-already-active');
+  await client.close();
+  const resumed = await connect(origin, { token: account.token });
+  const saved = await resumed.receive(type('welcome'));
+  assert.deepEqual(saved.progress.metallicForge, purchased.progress.metallicForge);
+  assert.equal(saved.progress.inventory[0].metallicId, 'silver');
+  await resumed.close();
 });

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { openMoreMenu } from './petverse-menu.js';
-import { canEnterBiome } from '../../assets/petverse/biomes.js';
+import { meetsBiomeProgression } from '../../assets/petverse/biomes.js';
 import { awardCrystalBreak, collectionMetrics, createProgress, progression, restoreProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { saveSlotsKey } from '../../assets/petverse/save-slots.js';
@@ -165,7 +165,7 @@ test('the typed full restart resets just the chosen solo adventure and resumes o
   const restored = restoreProgress(restarted.progress);
   expect(progression(restored)).toMatchObject({ level: 1, generation: 1, rebirths: 0 });
   expect(collectionMetrics(restored)).toMatchObject({ uniquePets: 1, shiny: 0, metallic: 0, titanium: 0, giant: 0 });
-  expect(canEnterBiome(restored, 'blossom-gardens')).toBe(false);
+  expect(meetsBiomeProgression(restored, 'blossom-gardens')).toBe(false);
   await action(lab, 'Return to Sunstep').press('Enter');
   await expect(game.getByText('Take your first steps', { exact: true })).toBeVisible();
   const guideImage = info.outputPath('restarted-adventure.png');

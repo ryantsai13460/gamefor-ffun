@@ -1,5 +1,5 @@
-import { SEASONAL_EVENTS } from './special-families.js?v=20261203-2';
-import { seasonPlan, seasonRewardLock, WINTER_STORY } from './seasonal.js?v=20261203-2';
+import { SEASONAL_EVENTS } from './special-families.js?v=20261207-3';
+import { seasonPlan, seasonRewardLock, WINTER_STORY } from './seasonal.js?v=20261207-3';
 
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' });
 const fullMonth = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' });

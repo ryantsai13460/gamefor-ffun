@@ -1,9 +1,10 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-2';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-3';
 import { petForm } from './pet-forms.js?v=20261207-1';
-import { rareGlowStrength } from './preferences.js?v=20261207-1';
+import { rareGlowStrength } from './preferences.js?v=20261207-3';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
-import { hatchRevealCue } from './sound.js?v=20261207-1';
+import { hatchRevealCue } from './sound.js?v=20261207-3';
+import { metallicProfile } from './metallic-forge.js?v=20261207-3';
 
 const TAU = Math.PI * 2;
 const smooth = THREE.MathUtils.smoothstep;
@@ -13,6 +14,8 @@ const metalTiming = { crackAt: .82, splitAt: 1.78, emergeAt: 2.18, openedAt: 3.0
 const giantTiming = { crackAt: .80, splitAt: 1.90, emergeAt: 2.32, openedAt: 3.14, endAt: 6.10 };
 const breakthroughTiming = { crackAt: .25, splitAt: 1.02, emergeAt: 1.48, openedAt: 2.31, endAt: 5.50 };
 const giantCrystal = { id: 'giant-crystal', name: 'Giant Crystal breakthrough', color: '#756cb3' };
+const forgeChamber = { id: 'metallic-forge', name: 'Metallic Forge', color: '#8cbccd' };
+const forgeTiming = { crackAt: .45, splitAt: 1.24, emergeAt: 1.60, openedAt: 3.06, endAt: 5.75 };
 
 const styles = {
   forest: { room: '#12332f', shadow: '#254839', spark: '#caf0a4', segments: 6, effect: 'leaf' },
@@ -420,13 +423,34 @@ function makeFinishLight(kit, room, variant) {
   return { points, material };
 }
 
+function clipFinish(model, normal) {
+  const plane = new THREE.Plane(new THREE.Vector3(0, normal, 0));
+  const copies = new Map();
+  model.traverse(mesh => {
+    if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
+    const original = mesh.material;
+    if (!copies.has(original)) {
+      const material = original.clone();
+      material.onBeforeCompile = original.onBeforeCompile;
+      material.customProgramCacheKey = original.customProgramCacheKey;
+      material.clippingPlanes = [plane];
+      copies.set(original, material);
+    }
+    mesh.material = copies.get(original);
+  });
+  return { plane, dispose: () => copies.forEach(material => material.dispose()) };
+}
+
 function makeSlot(kit, egg, entry, style, effects, glowStrength, graphics) {
   const { pet, species } = entry;
-  const { kind, metal } = revealType(pet.variant);
+  const { kind, metal: baseMetal } = revealType(pet.variant);
+  const profile = metallicProfile(pet);
+  const metal = style.forge ? { ...metalThemes.chrome, spark: profile?.accent || style.spark,
+    metal: profile?.color || metalThemes.chrome.metal } : baseMetal;
   const giant = kind === 'giant';
   const { material, shiny } = petForm(pet.variant);
   const chromatic = material === 'chromatic';
-  const colors = revealColors(pet.variant, style);
+  const colors = style.forge ? metal : revealColors(pet.variant, style);
   const room = new THREE.Scene();
   room.background = new THREE.Color(colors.room);
   room.fog = new THREE.FogExp2(colors.room, giant ? .022 : .036);
@@ -449,7 +473,9 @@ function makeSlot(kit, egg, entry, style, effects, glowStrength, graphics) {
     particles: effects ? 'low' : 'off',
     shine: effects && graphics.shinyEffects !== false,
     metalGlints: effects && graphics.chromeSparkles !== false,
-    intensity: glowStrength, petGlow: graphics.petGlow !== false, reducedEffects: graphics.reducedEffects
+    intensity: glowStrength, petGlow: graphics.petGlow !== false, reducedEffects: graphics.reducedEffects,
+    trails: graphics.metallicTrails !== false, bloom: graphics.metallicBloom !== false,
+    reducedFlash: graphics.reducedFlash, quality: graphics.quality
   };
   kit.mesh(room, 'beam', basePaint, 0, -.17, 0, 1.52, .31, 1.52);
   kit.mesh(room, 'beam', basePaint, 0, -.34, 0, 1.82, .10, 1.82);
@@ -479,25 +505,38 @@ function makeSlot(kit, egg, entry, style, effects, glowStrength, graphics) {
   const light = new THREE.PointLight(glow, 0, 6.5, 2);
   light.position.set(0, .90, .0);
   room.add(light);
-  const creature = createPet(species, pet.variant, kit);
+  const creature = createPet(species, pet.variant, kit, [], { metallicId: pet.metallicId });
   room.add(creature);
   const base = creature.scale.clone();
   if (creature.userData.aura) creature.userData.aura.visible = false;
   const box = petModelBounds(creature);
   const bounds = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
+  let transformation;
+  if (style.forge && entry.previousPet) {
+    const { variant, metallicId } = entry.previousPet;
+    const original = createPet(species, variant, kit, [], { metallicId });
+    if (original.userData.aura) original.userData.aura.visible = false;
+    room.add(original);
+    const before = clipFinish(original, 1);
+    const after = clipFinish(creature, -1);
+    const line = kit.mesh(room, 'ring', trace, 0, 0, 0, 1, 1, .18, [Math.PI / 2, 0, 0]);
+    transformation = { original, before, after, line, low: box.min.y - .3, high: box.max.y + .3 };
+  }
   creature.visible = false;
   const rare = Object.hasOwn(variantLights, pet.variant);
   const motes = effects && !metal && (style.crystal || !stars && !shiny && !chromatic)
     ? makeMotes(kit, room, style, glow, rare) : [];
   const camera = new THREE.PerspectiveCamera(35, 1, .05, 90);
   return { room, shell, camera, pieces, seams, seamMaterial, panelMaterial, light, creature, base, bounds, center,
-    motes, rare, giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny, appearanceEffects };
+    motes, rare, giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny,
+    appearanceEffects, transformation };
 }
 
 function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, center, light, motes, rare,
-    giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny, appearanceEffects } = slot;
+    giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny, appearanceEffects,
+    transformation } = slot;
   const { crackAt, splitAt, emergeAt, openedAt, endAt } = timing;
   const opening = smooth(time, splitAt, openedAt);
   const cracks = reduced ? 0 : smooth(time, crackAt, splitAt);
@@ -505,7 +544,7 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const fadedShell = time > openedAt + .24;
   const angle = style.effect === 'coil' ? Math.PI * .22 * opening : 0;
   const shake = reduced ? 0 : .039 * Math.sin(time * 8) * (1 - cracks) + Math.sin((time - crackAt) * 13) * .090 * cracks * (1 - opening);
-  shell.visible = !fadedShell && !reduced;
+  shell.visible = !style.forge && !fadedShell && !reduced;
   shell.rotation.set(shake * .37, time * .21 * (1 - opening), shake);
   shell.position.y = .05 + Math.abs(shake) * .12;
   seamMaterial.opacity = .92 * cracks * (1 - opening);
@@ -529,7 +568,7 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const reaction = reduced ? 0 : Math.sin(Math.PI * smooth(time, emergeAt, openedAt + .69));
   const landing = giant && !reduced ? smooth(time, emergeAt, openedAt + .18) : 1;
   const settle = (1 - landing) * reaction;
-  const rotatingShowcase = shiny || chromatic;
+  const rotatingShowcase = shiny || chromatic || style.forge;
   const turning = rotatingShowcase ? smooth(time, emergeAt, endAt) * (giant ? .71 : .96) : 0;
   const yaw = reduced ? .20 : (giant ? .72 - .94 * landing : .48 - .33 * rise) +
     reaction * .18 + .055 * Math.sin(time * 1.4 + index) + turning;
@@ -539,6 +578,24 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
     creature.rotation.y = yaw;
     animateCompanion(creature, time, { reducedMotion: reduced, celebration: reaction, state: reaction > .15 ? 'celebrating' : 'idle',
       greeting: giant ? reaction * .37 : 0, activity: giant && flying ? settle * .44 : 0, appearanceEffects });
+  }
+  if (transformation) {
+    const { original, before, after, line, low, high } = transformation;
+    const coating = reduced ? 1 : smooth(time, emergeAt, openedAt);
+    const boundary = THREE.MathUtils.lerp(low, high, coating);
+    before.plane.constant = -boundary;
+    after.plane.constant = boundary;
+    original.visible = coating < 1;
+    creature.visible = coating > 0;
+    creature.scale.copy(base);
+    creature.position.y = 0;
+    creature.rotation.y = yaw;
+    original.rotation.y = yaw;
+    if (original.visible) animateCompanion(original, time, { reducedMotion: reduced, state: 'idle', appearanceEffects });
+    if (creature.visible && original.visible) animateCompanion(creature, time, { reducedMotion: reduced, state: 'idle', appearanceEffects });
+    line.visible = effects && !appearanceEffects.reducedFlash && coating > 0 && coating < 1;
+    line.position.y = boundary;
+    line.scale.set(Math.max(1.25, bounds.x * .66), Math.max(1.25, bounds.z * .66), .16);
   }
   if (chamber) {
     const { halo, crest, wave, waveMaterial } = chamber;
@@ -590,7 +647,7 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   }
   const targetWidth = Math.max(bounds.x, bounds.z * .66, 1.7);
   const targetHeight = Math.max(bounds.y, 1.45);
-  const cameraAge = reduced ? 1 : smooth(time, splitAt + .03, openedAt + .52);
+  const cameraAge = reduced || style.forge ? 1 : smooth(time, splitAt + .03, openedAt + .52);
   const orbit = giant ? THREE.MathUtils.lerp(.21, -.29, cameraAge) : time * .12 * (1 - cameraAge) + (rare ? .17 : .09) - cameraAge * .1;
   const width = rotatingShowcase ? Math.max(targetWidth, bounds.x * Math.abs(Math.cos(yaw - orbit)) +
     bounds.z * Math.abs(Math.sin(yaw - orbit))) : giant ? Math.max(bounds.x * .85 + bounds.z * .49, targetWidth) : targetWidth;
@@ -653,6 +710,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   onPhase, onFocus, onFinish, onError }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: graphics.antiAliasing !== false, powerPreference: 'low-power' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.localClippingEnabled = Boolean(style.forge);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const profile = qualityPresets[graphics.quality] || qualityPresets.medium;
   const resolution = Number.isFinite(graphics.resolution) ? THREE.MathUtils.clamp(graphics.resolution, 0, 1) : .5;
@@ -674,7 +732,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   let at = 0;
   let focus = reducedMotion && featured >= 0 ? featured : -1;
   const view = featured >= 0 ? revealType(entries[featured].pet.variant) : { kind: 'standard' };
-  const timing = style.crystal ? breakthroughTiming : view.kind === 'giant' ? giantTiming :
+  const timing = style.forge ? forgeTiming : style.crystal ? breakthroughTiming : view.kind === 'giant' ? giantTiming :
     view.kind === 'shiny' || view.kind === 'chromatic' ? shinyTiming :
     slots.some(slot => slot.foundry) ? metalTiming : standardTiming;
 
@@ -775,6 +833,11 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
     document.removeEventListener('visibilitychange', visibility);
     for (const slot of slots) {
       disposeModelInstances(slot.creature);
+      if (slot.transformation) {
+        disposeModelInstances(slot.transformation.original);
+        slot.transformation.before.dispose();
+        slot.transformation.after.dispose();
+      }
       for (const mesh of [...slot.pieces, ...slot.seams]) mesh.geometry.dispose();
       slot.seamMaterial.dispose();
       slot.panelMaterial.dispose();
@@ -800,19 +863,20 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
 export function openHatchReveal(root, { el, button, egg, entries, effects = true, graphics = {},
   reducedMotion, charged, source = 'egg', onSound, onClose }) {
   const breakthrough = source === 'giant-crystal';
-  egg = breakthrough ? giantCrystal : egg;
-  const family = breakthrough ? 'crystal' : eggRevealStyle(egg, charged);
-  const style = breakthrough ? { ...styles.crystal, crystal: true } : styles[family];
+  const forged = source === 'metallic-forge';
+  egg = forged ? forgeChamber : breakthrough ? giantCrystal : egg;
+  const family = forged ? 'mechanical' : breakthrough ? 'crystal' : eggRevealStyle(egg, charged);
+  const style = forged ? { ...styles.mechanical, forge: true } : breakthrough ? { ...styles.crystal, crystal: true } : styles[family];
   effects = effects && !graphics.reducedEffects && graphics.particles !== 'off';
   reducedMotion = Boolean(reducedMotion || graphics.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const featured = featuredHatchIndex(entries);
+  const featured = forged ? 0 : featuredHatchIndex(entries);
   const spotlight = entries[featured];
   const view = spotlight ? revealType(spotlight.pet.variant) : { kind: 'standard' };
   const { kind } = view;
   const titanium = spotlight && isTitanium(spotlight.pet.variant);
   const chromatic = spotlight && petForm(spotlight.pet.variant).material === 'chromatic';
   const colors = spotlight ? revealColors(spotlight.pet.variant, style) : style;
-  const cue = hatchRevealCue(spotlight?.pet.variant);
+  const cue = forged ? 'fusion' : hatchRevealCue(spotlight?.pet.variant);
   const dialog = el('dialog', 'pv-hatch-cinematic');
   dialog.setAttribute('aria-labelledby', 'pv-hatch-cinematic-title');
   dialog.dataset.eggFamily = family;
@@ -833,7 +897,8 @@ export function openHatchReveal(root, { el, button, egg, entries, effects = true
   const canvas = el('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   stage.append(canvas);
-  const status = el('p', 'pv-hatch-cinematic-status', breakthrough ? 'A seam of light crosses the Giant Crystal…' : 'The shell is stirring…');
+  const status = el('p', 'pv-hatch-cinematic-status', forged ? 'The companion enters the forge…' :
+    breakthrough ? 'A seam of light crosses the Giant Crystal…' : 'The shell is stirring…');
   status.setAttribute('role', 'status');
   const results = el('ul', 'pv-hatch-cinematic-results');
   results.style.setProperty('--pv-hatch-count', entries.length);
@@ -868,7 +933,8 @@ export function openHatchReveal(root, { el, button, egg, entries, effects = true
     status.textContent = paused ? 'Reveal paused.' : phaseDescription;
     closeWhenFinished = false;
   });
-  const dismiss = button(reducedMotion ? 'Return to Petverse' : breakthrough ? 'Skip discovery animation' : 'Skip hatch animation', () => {
+  const dismiss = button(reducedMotion ? 'Return to Petverse' : forged ? 'Skip transformation' :
+    breakthrough ? 'Skip discovery animation' : 'Skip hatch animation', () => {
     if (dialog.dataset.phase === 'revealed' || !renderStage) exit();
     else {
       closeWhenFinished = false;
@@ -892,17 +958,20 @@ export function openHatchReveal(root, { el, button, egg, entries, effects = true
   });
   function setPhase(phase) {
     dialog.dataset.phase = phase;
-    if (phase === 'cracking') phaseDescription = breakthrough ? 'Cracks spread across the crystal…' : 'Hairline cracks spread across the shell…';
-    if (phase === 'opening') phaseDescription = breakthrough ? 'The crystal is breaking apart…' : 'The shell is opening…';
-    if (phase === 'emerging') phaseDescription = kind === 'giant' ? 'A Giant companion is emerging…'
+    if (phase === 'cracking') phaseDescription = forged ? 'The forge is warming the alloy…' :
+      breakthrough ? 'Cracks spread across the crystal…' : 'Hairline cracks spread across the shell…';
+    if (phase === 'opening') phaseDescription = forged ? 'The alloy is ready to bond…' :
+      breakthrough ? 'The crystal is breaking apart…' : 'The shell is opening…';
+    if (phase === 'emerging') phaseDescription = forged ? 'The finish is forming around the companion…' : kind === 'giant' ? 'A Giant companion is emerging…'
       : kind === 'shiny' ? 'A Shiny companion is emerging…'
       : chromatic ? 'A Chromatic finish catches the light…' : 'A Metallic companion starts to sparkle…';
     if (phase === 'revealed') {
       if (spotlight) {
-        announcement.textContent = `${spotlight.variant} discovery`;
+        announcement.textContent = forged ? spotlight.variant : `${spotlight.variant} discovery`;
         announcement.hidden = false;
       }
-      phaseDescription = breakthrough ? `${spotlight?.species.name || 'A Giant companion'} emerged from the Giant Crystal.`
+      phaseDescription = forged ? `${spotlight.species.name} now wears the ${spotlight.variant} finish.` :
+        breakthrough ? `${spotlight?.species.name || 'A Giant companion'} emerged from the Giant Crystal.`
         : spotlight && entries.length === 1 ? `${spotlight.species.name} hatched in its ${spotlight.variant} form.`
         : entries.length === 1 ? 'One companion hatched.' : `${entries.length} companions hatched.`;
       dismiss.textContent = 'Return to Petverse';

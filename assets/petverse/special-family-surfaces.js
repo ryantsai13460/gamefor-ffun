@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { dressMetalCoat, metalFinish } from './metallic-finish.js?v=20261207-1';
+import { dressMetalCoat, metalFinish } from './metallic-finish.js?v=20261207-3';
 
 const tau = 2 * Math.PI;
 const families = {

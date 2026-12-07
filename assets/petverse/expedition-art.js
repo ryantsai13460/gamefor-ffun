@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS } from './biomes.js?v=20261203-5';
+import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS } from './biomes.js?v=20261207-3';
 
 const TAU = Math.PI * 2;
 
@@ -54,22 +54,11 @@ function gateAt(biome, palette, groupAt, label, batch, kit, obstacles) {
   gate.add(inset);
   mesh(gate, 'gem', paint(palette.marker, .28, .15), 0, 4.67, .03, .4, .55, .4, [0, Math.PI / 6, 0]);
   batch(gate);
-  const open = label(gate, biome.label, palette.marker, 5.24);
-  const reason = biome.rebirths ? `Level ${biome.level} · Rebirth ${biome.rebirths}` : `Opens at Level ${biome.level}`;
-  const locked = label(gate, biome.label, '#ffd1a1', 5.24, reason);
-  const barrier = new THREE.Group();
-  gate.add(barrier);
-  const veil = new THREE.Mesh(new THREE.PlaneGeometry(3.62, 2.45), new THREE.MeshBasicMaterial({
-    color: palette.marker, transparent: true, opacity: .31, depthWrite: false, side: THREE.DoubleSide
-  }));
-  veil.position.set(0, 1.3, .05);
-  barrier.add(veil);
-  for (let i = -3; i <= 3; i++) {
-    mesh(barrier, 'beam', paint(palette.marker, .48), i * .49, 1.26, .10, .044, 2.49, .044);
-  }
-  batch(barrier);
-  open.visible = false;
-  return { open, locked, barrier, gate };
+  label(gate, biome.label, palette.marker, 5.24, 'Sunstep return gate');
+  // The scenery and return gate remain accessible while mining progression is tracked separately.
+  const open = new THREE.Group();
+  gate.add(open);
+  return { open, gate, gateLocation: biome.entry };
 }
 
 function nursery(biome, palette, egg, kit, groupAt, label, batch) {
@@ -213,6 +202,7 @@ export function createExpeditionTerrain(kit, { groupAt, ground, label, path, bat
       circle(ground, 1.40, palette.base, site.x, site.z, .066, .81, site.x * .23);
     }
     fieldViews.set(biome.id, gateAt(biome, palette, groupAt, label, batch, kit, obstacles));
+    interactables.push({ ...biome.entry, id: 'return-to-sunstep', type: 'travel', label: 'Return to Sunstep Meadow', radius: 2.55 });
     const egg = eggs.find(item => item.id === biome.eggId);
     if (egg) {
       interactables.push(nursery(biome, palette, egg, kit, groupAt, label, batch));

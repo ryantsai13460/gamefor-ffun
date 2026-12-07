@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyAction, collectionMetrics, createProgress, EGGS, giantAwakeningPlan, hatchOdds, PETS,
   restoreProgress } from '../assets/petverse/model.js';
-import { GIANT_PETS } from '../assets/petverse/giant-pets.js';
+import { AETHERWATCH_COMPANION_EGG_ID, GIANT_PETS } from '../assets/petverse/giant-pets.js';
 import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
 import { petForm } from '../assets/petverse/pet-forms.js';
 
@@ -22,54 +22,52 @@ test('every catalog species still comes from an egg or festival, and only the sp
   const progress = createProgress();
   const covered = new Set(SEASONAL_EVENTS.flatMap(event => event.speciesIds));
   const exclusive = new Set(GIANT_PETS.map(pet => pet.id));
+  progress.variantDiscoveries.push(...GIANT_PETS.map(pet => pet.id + ':titanium'));
   for (const egg of EGGS) {
     const odds = hatchOdds(progress, egg.id);
     assert.equal(odds.variants.some(form => form.size === 'giant' && form.weight > 0), egg.giantExclusive === true, egg.id);
     assert.equal(odds.variants.every(form => form.size === 'giant'), egg.giantExclusive === true);
     for (const candidate of odds.pool) {
-      assert.equal(exclusive.has(candidate.speciesId), egg.giantExclusive === true);
+      assert.equal(exclusive.has(candidate.speciesId), egg.giantExclusive === true || egg.id === AETHERWATCH_COMPANION_EGG_ID);
       if (candidate.weight > 0) covered.add(candidate.speciesId);
     }
   }
   assert.deepEqual(PETS.filter(species => !covered.has(species.id)), []);
 });
 
-test('every owned species has a deterministic Giant route and Giant-exclusive companions stay eligible as Giant only', () => {
+test('every owned species has a deterministic awakening after its matching Titanium discovery', () => {
   const awakenedSpecies = new Set();
   for (const species of PETS) {
     const progress = funded();
-    const form = species.giantExclusive ? 'giant' : species.preferredVariant || 'normal';
-    progress.inventory[0] = { ...progress.inventory[0], speciesId: species.id, variant: form };
+    progress.inventory[0] = { ...progress.inventory[0], speciesId: species.id, variant: 'normal' };
     progress.discovered = [species.id];
-    progress.variantDiscoveries = [species.id + ':' + form];
+    progress.variantDiscoveries = [species.id + ':normal', species.id + ':titanium'];
     const { progress: next, event } = applyAction(progress, command, { now });
     const pet = next.inventory[0];
-    if (species.giantExclusive) {
-      assert.equal(event.code, 'giant-awakening-already', species.id);
-      assert.strictEqual(next, progress);
-    } else if (form === 'giant') {
-      assert.equal(event.code, 'giant-awakening-already', species.id);
-    } else {
-      assert.equal(event.type, 'giant-awakened', species.id);
-      assert.equal(pet.variant, form === 'titanium' ? 'giant-titanium' : 'giant', species.id);
-      assert.ok(next.variantDiscoveries.includes(species.id + ':' + pet.variant));
-      assert.equal(next.wallet.sunbeams, 0);
-      assert.equal(next.wallet.crystals, 0);
-    }
+    assert.equal(event.type, 'giant-awakened', species.id);
+    assert.equal(pet.variant, 'giant', species.id);
+    assert.ok(next.variantDiscoveries.includes(species.id + ':' + pet.variant));
+    assert.equal(next.wallet.sunbeams, 0);
+    assert.equal(next.wallet.crystals, 0);
     assert.equal(petForm(pet.variant).size, 'giant');
     awakenedSpecies.add(pet.speciesId);
   }
   assert.equal(awakenedSpecies.size, PETS.length);
 });
 
-test('awaken checks confirmation, ownership, progress, and funds without changing failed attempts', () => {
+test('awakening confirms ownership, progress, matching Titanium and payment before spending anything', () => {
   const progress = funded();
+  const unmatched = structuredClone(progress);
+  unmatched.variantDiscoveries.push('budfinch:titanium', 'twigpup:chromatic');
+  assert.equal(giantAwakeningPlan(unmatched, command.petId).available, false);
+  progress.variantDiscoveries.push('twigpup:titanium');
   assert.equal(giantAwakeningPlan(progress, command.petId).available, true);
   const rejected = [
     [progress, { ...command, confirm: false }, 'giant-awakening-unconfirmed'],
     [progress, { ...command, petId: 'pet-3' }, 'unknown-pet'],
     [{ ...progress, xp: 359 }, command, 'giant-awakening-level'],
     [{ ...progress, rebirths: 0 }, command, 'giant-awakening-rebirth'],
+    [unmatched, command, 'giant-titanium-required'],
     [{ ...progress, wallet: { ...progress.wallet, sunbeams: 799 } }, command, 'giant-awakening-gold'],
     [{ ...progress, wallet: { ...progress.wallet, crystals: 11 } }, command, 'giant-awakening-crystals']
   ];

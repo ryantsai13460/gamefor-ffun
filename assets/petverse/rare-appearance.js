@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { dressMetalCoat, isExtendedCoat } from './metallic-finish.js?v=20261207-3';
 
 const faceFeatures = /\beye(s|lid)?\b|eyelid|iris|pupil|catchlight|glint|nostril|nose pad|nose leather|mouth line|fang|tooth|teeth/i;
 const magicFeatures = /breath|strike|energy|light orbit|bloom|resonance|aura|ring light|luminescent|spark|trail|beam|wick|starlight|seam/i;
@@ -26,7 +27,9 @@ const eyesWithin = (eyes, node) => {
 };
 
 function surfaceClock(kit) {
-  if (!clocks.has(kit)) clocks.set(kit, { time: { value: 0 }, strength: { value: 1 } });
+  if (!clocks.has(kit)) clocks.set(kit, {
+    time: { value: 0 }, strength: { value: 1 }, animation: { value: 1 }, bloom: { value: 1 }
+  });
   return clocks.get(kit);
 }
 
@@ -51,7 +54,7 @@ const polishedGlow = {
 function polishedLight(finish) {
   const [tint, base, sweep, edge] = polishedGlow[finish];
   return `totalEmissiveRadiance += vec3(${tint}) *
-    (${base} + ${sweep} * pvSweep + ${edge} * pvRim) * pvFinishStrength;`;
+    (${base} + ${sweep} * pvSweep + ${edge} * pvRim * mix(.44, 1., pvFinishBloom)) * pvFinishStrength;`;
 }
 
 const finishLights = {
@@ -80,33 +83,66 @@ const finishLights = {
   `
 };
 
-function movingFinish(kit, material, finish) {
+const engravedLight = `
+  float pvFinishRelief = texture2D(bumpMap, vBumpMapUv).r;
+  float pvEtch = 1. - smoothstep(.31, .61, pvFinishRelief);
+  diffuseColor.rgb *= 1. - .39 * pvEtch;
+  float pvPatternMotion = cos(pvFinishRecipe.x * pvWave - pvFinishTime * pvFinishRecipe.y + pvFinishRecipe.z);
+  float pvTravel = pow(.5 + .5 * mix(.12, pvPatternMotion, pvFinishAnimation), 3.0);
+  vec3 pvIridescence = .7 + .3 * cos(vec3(0., 2.1, 4.2) + pvWave * 3.3 - pvFinishTime * .34);
+  vec3 pvMetalLight = mix(pvFinishTint, pvFinishTint * pvIridescence + .15 * pvIridescence, pvFinishRefraction);
+  float pvRimEnergy = pvRim * pvFinishPower.y;
+  float pvFocusedGlow = pvFinishPower.x * (.08 + .37 * pvTravel * pvFinishPower.z)
+    + pvRimEnergy * (.27 + .55 * pvFinishBloom * pvFinishPower.w);
+  totalEmissiveRadiance += pvMetalLight * pvFocusedGlow * (1. - .35 * pvEtch) * pvFinishStrength;
+`;
+const extendedUniforms = `uniform vec3 pvFinishTint;
+  uniform vec4 pvFinishPower;
+  uniform vec3 pvFinishRecipe;
+  uniform float pvFinishRefraction;`;
+
+function movingFinish(kit, material, finish, profile) {
   const original = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const clock = surfaceClock(kit);
-  material.customProgramCacheKey = () => key + ':rare-coat:' + finish;
+  const extended = isExtendedCoat(profile);
+  const appearance = profile?.appearance;
+  const values = extended ? {
+    pvFinishTint: { value: new THREE.Color(appearance.emissiveColor) },
+    pvFinishPower: { value: new THREE.Vector4(clamp(appearance.emissiveIntensity, 0, 1.60),
+      clamp(appearance.edgeGlow, 0, 1.35), clamp(appearance.sweep, 0, 1.5), clamp(appearance.bloom, 0, 1.55)) },
+    pvFinishRecipe: { value: new THREE.Vector3(3.5 + profile.number % 7 * .5,
+      clamp(appearance.animationSpeed, .08, 1.4) * 1.10, profile.number * .41) },
+    pvFinishRefraction: { value: clamp(appearance.iridescence, 0, 1) }
+  } : null;
+  material.customProgramCacheKey = () => key + ':rare-coat:' + (extended ? 'forge' : finish);
   material.onBeforeCompile = function (shader, renderer) {
     original.call(this, shader, renderer);
     shader.uniforms.pvFinishTime = clock.time;
     shader.uniforms.pvFinishStrength = clock.strength;
+    shader.uniforms.pvFinishAnimation = clock.animation;
+    shader.uniforms.pvFinishBloom = clock.bloom;
+    if (values) Object.assign(shader.uniforms, values);
     shader.vertexShader = 'varying vec3 vPvSurface;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPvSurface = position;');
     shader.fragmentShader = 'varying vec3 vPvSurface;\nuniform float pvFinishTime;\nuniform float pvFinishStrength;\n' +
+      'uniform float pvFinishAnimation;\nuniform float pvFinishBloom;\n' + (extended ? extendedUniforms + '\n' : '') +
       shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 pvView = normalize(vViewPosition + vec3(0., 0., .00001));
         float pvFacing = clamp(dot(normal, pvView), 0., 1.);
         float pvRim = pow(1. - pvFacing, 3.5);
         float pvWave = dot(vPvSurface, vec3(.56, .82, -.44)) + .58 * normal.x + .35 * normal.y;
-        float pvBand = pow(.5 + .5 * cos(4.2 * pvWave - 1.14 * pvFinishTime), 10.);
+        float pvBand = pow(.5 + .5 * cos(4.2 * pvWave - 1.14 * pvFinishTime), 10.) * pvFinishAnimation;
         // A broad, slow-moving highlight leaves room for the darker reflection underneath.
-        float pvSweep = pow(.5 + .5 * cos(3.1 * pvWave - .78 * pvFinishTime), 3.);
-        ${finishLights[finish]}
+        float pvSweep = pow(.5 + .5 * cos(3.1 * pvWave - .78 * pvFinishTime), 3.) * pvFinishAnimation;
+        ${extended ? engravedLight : finishLights[finish]}
       `);
   };
 }
 
-export function finishRareAnatomy(pet, kit, { material, shiny }, hue, shell) {
-  const properties = plateProfiles[material];
+export function finishRareAnatomy(pet, kit, { material, shiny, forgeProfile }, hue, shell) {
+  const extended = isExtendedCoat(forgeProfile);
+  const properties = plateProfiles[material] || (extended ? plateProfiles[forgeProfile.tierId] || plateProfiles.metallic : null);
   if (!properties && !shiny) return;
   const eyes = new Set(pet.userData.eyes || []);
   const result = new Map();
@@ -117,10 +153,28 @@ export function finishRareAnatomy(pet, kit, { material, shiny }, hue, shell) {
       (source.emissiveIntensity > .28 && source.emissive.getHex() !== 0 && !source.map && !source.envMap)) return;
     const isCoat = source === shell || source.name.startsWith('Petverse ');
     if (!properties && !isCoat && !sheenFeature.test(node.name)) return;
-    if (!result.has(source)) result.set(source, properties ? isCoat ? reflectCoat(kit, source, material) :
-      polishAccent(kit, source, material, hue, properties) : shinyCoat(kit, source));
+    if (!result.has(source)) result.set(source, extended ? forgeAnatomy(kit, source, forgeProfile, hue, isCoat) :
+      properties ? isCoat ? reflectCoat(kit, source, material) : polishAccent(kit, source, material, hue, properties) :
+        shinyCoat(kit, source));
     node.material = result.get(source);
   });
+}
+
+function forgeAnatomy(kit, source, profile, hue, isCoat) {
+  const key = `forge-anatomy:${source.id}:${profile.id}:${hue.getHexString()}`;
+  if (kit.materials.has(key)) return kit.materials.get(key);
+  const surface = source.isMeshPhysicalMaterial && isCoat ? source.clone() :
+    new THREE.MeshPhysicalMaterial({ color: source.color, map: source.map, side: source.side, vertexColors: source.vertexColors });
+  surface.onBeforeCompile = source.onBeforeCompile;
+  if (isCoat) surface.color.copy(hue);
+  else surface.color.lerp(hue, .71).lerp(new THREE.Color(profile.appearance.particleColor), .11);
+  surface.name = (source.name || 'Petverse anatomy') + ' · ' + profile.name;
+  dressMetalCoat(kit, surface, null, null, profile);
+  kit.registerRareGlow(surface, surface.emissiveIntensity * (isCoat ? 1 : .52));
+  kit.dressMetalMaterial(surface, profile.appearance.reflectionIntensity >= 1.8);
+  movingFinish(kit, surface, profile.tierId, profile);
+  kit.materials.set(key, surface);
+  return surface;
 }
 
 function reflectCoat(kit, material, finish) {
@@ -237,6 +291,40 @@ const auras = {
   chromatic: { palette: typeColors.chromatic, length: 1.45, brightness: 1.15, radius: 1.26, core: .22, halo: 4 }
 };
 const rarityMotes = { rare: 2, epic: 3, legendary: 4, mythic: 5, exalted: 6, celestial: 6, ethereal: 6, primordial: 6 };
+const forgeAuras = new Map();
+const prismaticMotifs = new Set(['aurora', 'facets', 'nebula']);
+const silhouettes = {
+  polish: .96, satin: .13, brushed: 1.1, flow: 4, circuit: 3, weave: 1.1, facets: 2, cracks: 1.1, frost: 5,
+  rings: 3, stars: .97, nebula: 4, aurora: 4, runes: 2, lattice: 3, rays: 5, leaves: 2, waves: 3, embers: 4, foil: 2
+};
+const forgeTrails = {
+  spark: { length: .44, lift: .15, breadth: .76, shape: 1.14, fade: 1 },
+  mist: { length: .60, lift: .32, breadth: 1.26, shape: -.4, fade: .68 },
+  comet: { length: 1.03, lift: .11, breadth: 1.05, shape: 4, fade: .88 },
+  flare: { length: .83, lift: .24, breadth: 1.13, shape: 5, fade: .96 }
+};
+
+function forgeAura(profile) {
+  if (!forgeAuras.has(profile.id)) {
+    const { emissiveColor, particleColor, pattern, sparkleDensity, bloom, animationSpeed, trail, iridescence } = profile.appearance;
+    const prismatic = iridescence > .64 && prismaticMotifs.has(pattern);
+    const colors = palette(particleColor, emissiveColor, '#f0f6ff');
+    if (prismatic) colors.push(...typeColors.chromatic.map(color => color.clone().lerp(colors[0], .57)));
+    forgeAuras.set(profile.id, {
+      palette: colors, length: 1 + profile.rank * .035,
+      brightness: .96 + .042 * profile.tierRank,
+      radius: 1.01 + profile.rank * .016,
+      count: Math.round(clamp(5 + sparkleDensity * 10 + profile.tierRank * .30, 6, 22)),
+      animation: clamp(animationSpeed, .10, 1.15),
+      trail: forgeTrails[trail],
+      core: .085 + clamp(bloom, 0, 1.5) * .052,
+      halo: profile.tierRank >= 7 ? 3 : 2,
+      shape: silhouettes[pattern] ?? .95,
+      spectrum: prismatic
+    });
+  }
+  return forgeAuras.get(profile.id);
+}
 
 function pointMaterial(kit) {
   const key = 'rare-companion-aura';
@@ -274,7 +362,19 @@ function pointMaterial(kit) {
         float core = 1.0 - smoothstep(.08, .45, radius);
         float rays = (1.0 - smoothstep(.015, .17, min(p.x, p.y))) *
           (1.0 - smoothstep(.03, .91, max(p.x, p.y)));
-        float shape = vGlitter < 0.0 ? fog : mix(.52 * fog + .48 * core, .10 * fog + .31 * core + .59 * rays, vGlitter);
+        float shape = vGlitter < 0.0 ? fog : mix(.52 * fog + .48 * core, .10 * fog + .31 * core + .59 * rays, clamp(vGlitter, 0., 1.));
+        if (vGlitter > 1.6 && vGlitter < 2.5) {
+          // Crystal shards and runes have a sharp faceted outline.
+          shape = 1.0 - smoothstep(.24, .84, (p.x + p.y) * .92);
+        } else if (vGlitter > 2.5 && vGlitter < 3.5) {
+          shape = .80 * (1.0 - smoothstep(.07, .27, abs(.52 - radius))) + .20 * core;
+        } else if (vGlitter > 3.5 && vGlitter < 4.5) {
+          float tapered = length(vec2(p.x * 2.3, p.y * .78));
+          shape = pow(max(0., 1. - tapered), 2.) + .15 * rays;
+        } else if (vGlitter > 4.5) {
+          float spokes = pow(abs(cos(3. * atan(p.y, p.x))), 12.);
+          shape = .35 * core + .65 * spokes * (1. - smoothstep(.08, .88, radius));
+        }
         if (vAlpha * shape < .002) discard;
         gl_FragColor = vec4(vTint, vAlpha * shape);
         #include <tonemapping_fragment>
@@ -353,8 +453,9 @@ function motesColor(frame, colors, index, time, chromatic) {
 function moveAura(frame, index, traits, profile, time, phase, alpha, activity, impact, scale) {
   const season = phaseAt(index + 1);
   const motif = phaseAt(index + 11);
-  const cycle = (season + time * weighted(motif, .13, .19)) % 1;
-  const angle = index * 2.39996 + time * weighted(season, .42, .76) + phase;
+  const clock = time * (profile.animation || 1);
+  const cycle = (season + clock * weighted(motif, .13, .19)) % 1;
+  const angle = index * 2.39996 + clock * weighted(season, .42, .76) + phase;
   const level = traits.shiny ? (rarityMotes[traits.rarity] || 0) / bonusCapacity : 0;
   const spread = 1 + impact * .30;
   const radius = weighted(motif, .46, .66) * spread * profile.radius;
@@ -362,16 +463,20 @@ function moveAura(frame, index, traits, profile, time, phase, alpha, activity, i
   const length = Math.max(size.x, size.z * .64, .66);
   const height = Math.max(.55, size.y);
   const x = center.x + Math.cos(angle) * Math.min(length, 1.95) * radius;
-  const z = center.z + Math.sin(angle) * Math.max(.64, size.z) * radius - activity * motif * .31;
-  const y = center.y + (cycle - .49) * height * weighted(season, .80, 1.11) + impact * .12;
-  const color = motesColor(frame, profile.palette, index, time, traits.material === 'chromatic');
+  const trail = activity > .12 && motif > .39 ? profile.trail : null;
+  const tail = trail ? trail.length * (.32 + season) : .31;
+  const drift = activity * motif * tail;
+  const z = center.z + Math.sin(angle) * Math.max(.64, size.z) * radius - drift;
+  const y = center.y + (cycle - .49) * height * weighted(season, .80, 1.11) + impact * .12 + drift * (trail?.lift || 0);
+  const color = motesColor(frame, profile.palette, index, time, traits.material === 'chromatic' || profile.spectrum);
   const fade = Math.sin(Math.PI * cycle) ** 1.5;
   pos.setXYZ(index, x, y, z);
   tint.setXYZ(index, color.r, color.g, color.b);
-  frame.alpha.setX(index, Math.min(.92, alpha * profile.brightness * fade * weighted(motif, .45, .85)));
+  frame.alpha.setX(index, Math.min(.92, alpha * profile.brightness * fade * weighted(motif, .45, .85) * (trail?.fade ?? 1)));
   diameter.setX(index, scale * weighted(season, traits.giant ? 22 : 15, traits.giant ? 49 : 35) *
-    (.58 + .42 * fade) * profile.length * (1 + .09 * level));
-  glitter.setX(index, motif > (profile.brightness > 1 ? .28 : .54 - .22 * level) ? .95 : .08);
+    (.58 + .42 * fade) * profile.length * (1 + .09 * level) * (trail?.breadth ?? 1));
+  const shape = motif > (profile.brightness > 1 ? .28 : .54 - .22 * level) ? profile.shape ?? .95 : .08;
+  glitter.setX(index, trail?.shape ?? shape);
 }
 
 function glowCore(frame, index, profile, opacity, impact, scale) {
@@ -398,7 +503,7 @@ function rimHalo(frame, index, lobe, profile, time, opacity, impact, scale) {
   glitter.setX(index, -1);
 }
 
-function moveGlint(frame, index, renderIndex, traits, time, phase, alpha, activity, impact, scale) {
+function moveGlint(frame, index, renderIndex, traits, profile, time, phase, alpha, activity, impact, scale) {
   const { point, center, size, anchors, inverse, pos, tint, diameter, glitter } = frame;
   const season = .23 * index;
   const curve = ((time * (.37 + .07 * activity) + season + phase) % 1 + 1) % 1;
@@ -406,53 +511,60 @@ function moveGlint(frame, index, renderIndex, traits, time, phase, alpha, activi
   const anchor = anchors[index];
   if (anchor) point.copy(anchor.spot).applyMatrix4(anchor.node.matrixWorld).applyMatrix4(inverse);
   else point.set(center.x + Math.sin(index * 2.7) * size.x * .43, center.y + size.y * .28, center.z + size.z * .23);
-  const color = motesColor(frame, typeColors[traits.material], index, time, traits.material === 'chromatic');
+  const color = motesColor(frame, profile.palette, index, time, traits.material === 'chromatic' || profile.spectrum);
   pos.setXYZ(renderIndex, point.x, point.y, point.z);
   tint.setXYZ(renderIndex, color.r, color.g, color.b);
   frame.alpha.setX(renderIndex, alpha * (.12 + sweep * .61 + impact * .14));
   diameter.setX(renderIndex, scale * (10 + sweep * 34 + impact * 6));
-  glitter.setX(renderIndex, .98);
+  glitter.setX(renderIndex, profile.shape ?? .98);
 }
 
 export function animateRareAppearance(pet, kit, traits, time, options, petBounds) {
   const { appearanceEffects, activity, strikeAge, celebration, reducedMotion } = options;
-  const clock = reducedMotion ? 0 : time;
-  surfaceClock(kit).time.value = clock;
+  const resting = reducedMotion || appearanceEffects?.reducedFlash;
+  const clock = resting ? 0 : time;
+  const surface = surfaceClock(kit);
+  surface.time.value = clock;
+  surface.animation.value = resting ? .30 : 1;
+  surface.bloom.value = appearanceEffects?.bloom === false ? 0 : resting ? .26 :
+    appearanceEffects?.quality === 'ultra' ? 1.18 : appearanceEffects?.quality === 'low' ? .52 : 1;
   let frame = effectsLife.get(pet);
   const detail = quality[appearanceEffects?.particles] || 0;
   const amount = appearanceEffects?.intensity;
   const intensity = clamp(Number.isFinite(amount) ? amount : 1, 0, 1) * detail;
   const shiny = intensity && traits.shiny && appearanceEffects.shine;
-  const metal = intensity && Object.hasOwn(typeColors, traits.material) && appearanceEffects.metalGlints;
+  const extended = isExtendedCoat(traits.forgeProfile);
+  const metal = intensity && (extended || Object.hasOwn(typeColors, traits.material)) && appearanceEffects.metalGlints;
   if (!shiny && !metal) {
     if (frame) frame.points.visible = false;
     return;
   }
   if (!frame) frame = initialize(pet, kit, traits, petBounds(pet));
-  const polishAura = metal && Object.hasOwn(auras, traits.material);
-  const profile = auras[polishAura || (shiny && traits.material === 'chrome') ? traits.material : 'shiny'];
+  const polishAura = metal && (extended || Object.hasOwn(auras, traits.material));
+  const profile = extended && metal ? forgeAura(traits.forgeProfile) :
+    auras[polishAura || (shiny && traits.material === 'chrome') ? traits.material : 'shiny'];
   const capacity = (traits.giant ? giantCapacity : ordinaryCapacity) + (shiny && !reducedMotion ? rarityMotes[traits.rarity] || 0 : 0);
-  const auraCapacity = shiny || traits.giant || ['metallic', 'titanium', 'chromatic'].includes(traits.material) ? capacity : 8;
-  const count = shiny || polishAura ? Math.ceil(auraCapacity * (reducedMotion ? .19 : detail)) : 0;
-  const glints = metal ? Math.ceil(metallicCapacity * (reducedMotion ? .20 : detail)) : 0;
+  const auraCapacity = profile.count || (shiny || traits.giant || ['metallic', 'titanium', 'chromatic'].includes(traits.material) ? capacity : 8);
+  const count = shiny || polishAura ? Math.ceil(auraCapacity * (resting ? .19 : detail)) : 0;
+  const glints = metal ? Math.ceil(metallicCapacity * (resting ? .20 : detail)) : 0;
   const phase = pet.userData.facePhase || 0;
-  const strike = !reducedMotion && strikeAge > .14 && strikeAge < .68 ? Math.sin(Math.PI * (strikeAge - .14) / .54) : 0;
-  const bloom = Math.max(strike, reducedMotion ? 0 : .72 * clamp(celebration, 0, 1));
+  const strike = !resting && strikeAge > .14 && strikeAge < .68 ? Math.sin(Math.PI * (strikeAge - .14) / .54) : 0;
+  const bloom = Math.max(strike, resting ? 0 : .72 * clamp(celebration, 0, 1));
   const scale = clamp(pet.scale.x, .7, traits.giant ? 3.55 : 2.15);
-  const opacity = intensity * (reducedMotion ? .57 : 1);
-  const travel = reducedMotion ? 0 : activity;
+  const opacity = intensity * (resting ? .57 : 1);
+  const travel = resting || appearanceEffects?.trails === false ? 0 : activity;
   frame.points.visible = true;
   frame.geometry.setDrawRange(0, count + glints);
   if (glints) {
     pet.updateWorldMatrix(true, true);
     frame.inverse.copy(pet.matrixWorld).invert();
   }
-  const haloLimit = detail >= quality.medium && !reducedMotion ? profile.halo || 1 : 1;
+  const haloLimit = appearanceEffects?.bloom === false ? 0 : detail >= quality.medium && !resting ? profile.halo || 1 : 1;
   const halos = Math.min(count, haloLimit);
   const motes = count - halos;
   for (let index = 0; index < motes; index++) moveAura(frame, index, traits, profile, clock, phase, opacity, travel, bloom, scale);
   for (let lobe = 0; lobe < halos - 1; lobe++) rimHalo(frame, motes + lobe, lobe, profile, clock, opacity, bloom, scale);
   if (halos) glowCore(frame, count - 1, profile, opacity, bloom, scale);
-  for (let index = 0; index < glints; index++) moveGlint(frame, index, index + count, traits, clock, phase, opacity, travel, bloom, scale);
+  for (let index = 0; index < glints; index++) moveGlint(frame, index, index + count, traits, profile, clock, phase, opacity, travel, bloom, scale);
   for (const key of ['pos', 'tint', 'alpha', 'diameter', 'glitter']) frame[key].needsUpdate = true;
 }

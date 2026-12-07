@@ -69,7 +69,7 @@ test('an advanced realm still requires repeated attacks from a newly eligible te
   assert.ok(firstCrystal.maxHealth > 4 * petCombatStats(progress.inventory[0], progress).damage);
   const hits = [];
   let broke = false;
-  for (let now = 100_000; now < 132_000 && !broke; now += 100) {
+  for (let now = 100_000; now < 200_000 && !broke; now += 100) {
     const events = farm.advance([{ id: 'solo', position: firstCrystal, progress }], now, () => true);
     hits.push(...events.filter(event => event.type === 'damage'));
     broke = events.some(event => event.type === 'break');

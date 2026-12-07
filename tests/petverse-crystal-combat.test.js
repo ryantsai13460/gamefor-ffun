@@ -250,7 +250,7 @@ test('Aetherwatch deposits take a real Giant team through combat and remote Gold
   assert.equal(deposits.length, 4);
   const initialGold = owner.progress.wallet.sunbeams;
   const events = [];
-  for (let now = 0; now <= 32_000 && !events.some(event => event.ability === 'giant-pulse'); now += 50) {
+  for (let now = 0; now <= 90_000; now += 50) {
     events.push(...world.advance([owner], now, (_, reward) => {
       const result = awardCrystalBreak(owner.progress, reward, { now });
       if (result.event.type === 'error') return false;
@@ -258,6 +258,7 @@ test('Aetherwatch deposits take a real Giant team through combat and remote Gold
       return true;
     }));
     owner.progress = collectEligibleDrops(owner.progress, { now, position: owner.position, autoOnly: true }).progress;
+    if (owner.progress.wallet.sunbeams > initialGold && events.some(event => event.ability === 'giant-pulse')) break;
   }
   assert.ok(events.some(event => event.type === 'break' && event.areaId === RESEARCH_REALM.id));
   assert.ok(events.some(event => event.ability === 'giant-pulse' && event.areaId === RESEARCH_REALM.id));

@@ -1,16 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Vector3 } from '../assets/petverse/vendor/three/three.module.min.js';
-import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
-import { applyAction, createProgress, generatorEggs, hatchOdds, hatchPlan, restoreProgress } from '../assets/petverse/model.js';
+import { AETHERWATCH_COMPANION_EGG, GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
+import { applyAction, createProgress, EGGS, generatorEggs, hatchOdds, hatchPlan, restoreProgress } from '../assets/petverse/model.js';
 import { animateCompanion, createModelKit, createPet, disposeModelInstances } from '../assets/petverse/models.js';
 import { RESEARCH_REALM } from '../assets/petverse/research-sites.js';
 
-test('the Giant Resonance Egg contains six distinct Giant-exclusive species', () => {
+test('Aetherwatch provides ordinary and Giant hatch paths for the same six species', () => {
   const [egg] = GIANT_EGGS;
+  const ordinaryEgg = EGGS.find(candidate => candidate.id === AETHERWATCH_COMPANION_EGG.id);
+  const progress = createProgress();
+  progress.xp = 12 * 9 * 10;
+  progress.rebirths = 3;
+  progress.wallet.sunbeams = ordinaryEgg.cost;
   assert.equal(GIANT_PETS.length, 6);
   assert.equal(new Set(GIANT_PETS.map(pet => pet.id)).size, 6);
   assert.deepEqual(egg.pool.map(slot => slot.speciesId), GIANT_PETS.map(pet => pet.id));
+  assert.deepEqual(ordinaryEgg.pool, egg.pool);
+  assert.deepEqual(hatchOdds(progress, egg.id).pool, []);
+  const ordinaryForms = hatchOdds(progress, ordinaryEgg.id).variants.map(form => form.id);
+  assert.ok(ordinaryForms.includes('normal') && ordinaryForms.includes('titanium'));
+  assert.ok(!ordinaryForms.includes('giant'));
+  assert.ok(!generatorEggs(progress).some(available => available.id === ordinaryEgg.id));
+  const baseHatch = applyAction(progress, { type: 'hatch', eggId: ordinaryEgg.id },
+    { position: RESEARCH_REALM.egg, now: 10_000, random: () => 0 });
+  assert.equal(baseHatch.event.type, 'hatch');
+  assert.equal(baseHatch.event.pets[0].speciesId, GIANT_PETS[0].id);
+  assert.equal(baseHatch.event.pets[0].variant, 'normal');
+  assert.equal(baseHatch.event.spent, ordinaryEgg.cost);
+  assert.deepEqual(hatchOdds(baseHatch.progress, egg.id).pool, []);
   assert.equal(egg.pool.reduce((sum, slot) => sum + slot.weight, 0), 10_000);
   for (const species of GIANT_PETS) {
     assert.equal(species.preferredVariant, 'giant');
@@ -20,8 +38,8 @@ test('the Giant Resonance Egg contains six distinct Giant-exclusive species', ()
   }
 });
 
-test('the hatch station applies its unlocks, payment and Giant form to every species', () => {
-  const [egg] = GIANT_EGGS;
+test('the Giant hatch station filters candidates to matching Titanium discoveries and charges for the shown form', () => {
+  const egg = EGGS.find(candidate => candidate.id === GIANT_EGGS[0].id);
   const hatch = { type: 'hatch', eggId: egg.id };
   const progress = createProgress();
   assert.equal(applyAction(progress, hatch, { position: RESEARCH_REALM.egg }).event.code, 'generation-locked');
@@ -32,7 +50,14 @@ test('the hatch station applies its unlocks, payment and Giant form to every spe
   progress.rebirths = 3;
   assert.ok(!generatorEggs(progress).some(available => available.id === egg.id));
   assert.equal(hatchPlan(progress, egg.id, { mode: 'generator' }).code, 'egg-locked');
+  progress.variantDiscoveries.push('twigpup:titanium');
+  assert.equal(hatchPlan(progress, egg.id).code, 'giant-titanium-required');
+  assert.deepEqual(hatchOdds(progress, egg.id).pool, []);
+  const unlockedSpecies = GIANT_PETS[2].id;
+  progress.variantDiscoveries.push(unlockedSpecies + ':titanium');
+  assert.deepEqual(hatchOdds(progress, egg.id).pool.map(slot => slot.speciesId), [unlockedSpecies]);
   assert.equal(applyAction(progress, hatch, { position: { x: 0, z: 0 } }).event.code, 'egg-out-of-range');
+  progress.variantDiscoveries.push(...GIANT_PETS.filter(species => species.id !== unlockedSpecies).map(species => species.id + ':titanium'));
   const odds = hatchOdds(progress, egg.id);
   assert.deepEqual(odds.variants.map(variant => variant.id), ['giant']);
   let cumulative = 0;

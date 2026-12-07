@@ -1,4 +1,4 @@
-import { canEnterBiome, OVERWORLD_BIOMES } from './biomes.js?v=20261203-5';
+import { canEnterBiome, meetsBiomeProgression, OVERWORLD_BIOMES } from './biomes.js?v=20261207-3';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
 
 const [blossom] = OVERWORLD_BIOMES;
@@ -16,7 +16,7 @@ export const STORY_CHARACTERS = Object.freeze([
     ])
   ], ['signal-under-sunstep']),
   person('mira', 'Mira', 'Route explorer', [
-    line('I’ve been following the Wayline’s echoes. The Sunstep atlas has enough power to reach Blossom Gardens if you’ve reached Level 2.'),
+    line('I’ve been following the Wayline’s echoes. You can travel to Blossom Gardens from the Sunstep atlas. Reach Level 2 before you try the survey.'),
     line('The Petal Observatory points toward the old routes. Survey the marker beside it and I can compare your reading with Professor Pebble’s map.')
   ], ['petal-wayline', 'beyond-the-trail']),
   person('gearsmith-atlas', 'Gearsmith Atlas', 'Workshop engineer', [
@@ -94,7 +94,7 @@ export const STORY_QUESTS = Object.freeze([
       objective('gold-earned', 'Collect Gold', 18, field)
     ], reward(42, 3)),
   quest('petal-wayline', 'The Petal Wayline', 'mira', 'Story', 'Follow the signal out of Sunstep and record the old observatory.', [
-    objective('blossom-open', 'Reach Level 2 to open Blossom Gardens', 1, atlas),
+    objective('blossom-open', 'Reach Level 2 to survey Blossom Gardens', 1, atlas),
     objective('petal-survey', 'Survey the Petal Observatory', 1, observatory)
   ], reward(70, 4), 'signal-under-sunstep'),
   quest('forge-the-signal', 'Forge the Signal', 'gearsmith-atlas', 'Story', 'Put the observatory reading through Atlas’s flywheel and see how it answers.', [
@@ -140,7 +140,7 @@ export const guideSteps = Object.freeze([
   guide('open-collection', 'Browse your collection', 'Open Pets → Collection. Try filtering by rarity or habitat.', 'collection'),
   guide('assign-a-field', 'Assign a field', 'Open Farming to select an unlocked field. Your team can keep working while you explore.', 'assign', field),
   guide('charge-a-hatch', 'Turn the crank', 'Walk to the workshop and press E at the handle.', 'crank', crank),
-  guide('first-gate', 'Open a route', 'Reach Level 2 to open Blossom Gardens in the Dimension Atlas.', 'unlock', atlas),
+  guide('first-gate', 'Prepare for Blossom', 'Find Blossom Gardens in the Dimension Atlas. Reach Level 2 to survey its observatory.', 'unlock', atlas),
   guide('try-fusion', 'Try a fusion', 'Gather three matching eligible companions. Open Pets → Fusion when you’re ready.', 'fusion')
 ]);
 
@@ -168,7 +168,7 @@ function milestoneValues(progress) {
     hatches: progress.stats?.eggsHatched || 0,
     breaks: progress.stats?.crystalsDestroyed || 0,
     'gold-earned': progress.stats?.goldEarned || 0,
-    'blossom-open': Number(canEnterBiome(progress, blossom.id)),
+    'blossom-open': Number(meetsBiomeProgression(progress, blossom.id)),
     'petal-survey': Number(Boolean(progress.surveyed?.includes(blossom.survey.id))),
     'crank-starts': progress.generator?.operations || 0,
     charge: Math.floor((progress.generator?.produced || 0) / 1000),

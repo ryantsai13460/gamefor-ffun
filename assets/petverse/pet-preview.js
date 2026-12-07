@@ -58,7 +58,7 @@ export function createPetPreviews() {
   async function makeStudio() {
     const [THREE, models] = await Promise.all([
       import('./vendor/three/three.module.min.js'),
-      import('./models.js?v=20261207-2')
+      import('./models.js?v=20261207-3')
     ]);
     if (stopped) return null;
     const canvas = document.createElement('canvas');
@@ -82,12 +82,12 @@ export function createPetPreviews() {
     let kit = models.createModelKit();
 
     return {
-      draw(species, variant) {
+      draw(species, variant, metallicId) {
         if (kit.materials.size >= materialsLimit) {
           kit.dispose();
           kit = models.createModelKit();
         }
-        const pet = models.createPet(species, variant, kit);
+        const pet = models.createPet(species, variant, kit, [], { metallicId });
         scene.add(pet);
         try {
           models.petModelBounds(pet, bounds).getCenter(center);
@@ -137,7 +137,7 @@ export function createPetPreviews() {
         queued.delete(key);
         const holders = [...job.holders].filter(holder => holder.isConnected);
         if (!holders.length) continue;
-        const imageSource = studio.draw(job.species, job.variant);
+        const imageSource = studio.draw(job.species, job.variant, job.metallicId);
         if (imageSource) {
           cache.set(key, imageSource);
           if (cache.size > cacheLimit) cache.delete(cache.keys().next().value);
@@ -153,9 +153,9 @@ export function createPetPreviews() {
     }
   }
 
-  function attach(holder, species, variant = 'normal') {
+  function attach(holder, species, variant = 'normal', metallicId) {
     if (stopped || !species?.id) return;
-    const job = { key: `${species.id}:${variant}`, species, variant };
+    const job = { key: `${species.id}:${variant}${metallicId ? ':' + metallicId : ''}`, species, variant, metallicId };
     if (observer) {
       observed.set(holder, job);
       observer.observe(holder);

@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { PETS } from './model.js?v=20261207-1';
-import { animateCompanion, createModelKit, createPet, createTraveler } from './models.js?v=20261207-2';
-import { animateExplorer } from './explorer-model.js?v=20261202-5';
+import { PETS } from './model.js?v=20261207-3';
+import { animateCompanion, createModelKit, createPet, createTraveler } from './models.js?v=20261207-3';
+import { animateExplorer } from './explorer-model.js?v=20261207-3';
 import { animateStoryCharacter, createStoryCharacter } from './story-characters.js?v=20261202-2';
 
 const beats = [
@@ -284,6 +284,10 @@ export function openOpeningCinematic(root, { el, button, reducedMotion, onClose 
   dialog.setAttribute('aria-labelledby', 'pv-opening-title');
   const title = el('h2', '', 'The Fractured Wayline');
   title.id = 'pv-opening-title';
+  const mark = el('img', 'pv-opening-mark');
+  mark.src = './brand/paw.svg';
+  mark.alt = '';
+  title.prepend(mark);
   const sceneLabel = el('p', 'pv-opening-location');
   const stage = el('div', 'pv-opening-stage');
   const canvas = el('canvas');

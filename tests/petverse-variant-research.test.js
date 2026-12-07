@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { followStep } from '../assets/petverse/companion-path.js';
 import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
-import { achievementStatus, applyAction, createProgress, generatorEggs, hatchOdds, hatchPlan,
+import { achievementStatus, applyAction, createProgress, EGGS, generatorEggs, hatchOdds, hatchPlan,
   PETS, petCombatStats, restoreProgress } from '../assets/petverse/model.js';
 import { RESEARCH_REALM } from '../assets/petverse/research-sites.js';
 import { discoveryIndex, METAL_TRAITS } from '../assets/petverse/variant-research.js';
@@ -10,19 +10,22 @@ import { discoveryIndex, METAL_TRAITS } from '../assets/petverse/variant-researc
 const species = new Map(PETS.map(pet => [pet.id, pet]));
 
 test('the Giant nursery checks location and progression, awards the displayed Giant and preserves older data', () => {
-  const [egg] = GIANT_EGGS;
+  const egg = EGGS.find(candidate => candidate.id === GIANT_EGGS[0].id);
   const elapse = 1_000;
   const action = { type: 'hatch', eggId: egg.id, mode: 'manual' };
   const old = createProgress();
   old.wallet.sunbeams = 100_000;
   assert.equal(applyAction(old, action, { now: elapse, position: RESEARCH_REALM.egg }).event.code, 'generation-locked');
   const unlocked = { ...old, xp: 1400, rebirths: 3 };
+  assert.equal(applyAction(unlocked, action, { now: elapse, position: RESEARCH_REALM.egg }).event.code, 'giant-titanium-required');
+  const selectedSpecies = GIANT_PETS.at(-1).id;
+  unlocked.variantDiscoveries = [...old.variantDiscoveries, selectedSpecies + ':titanium'];
   assert.equal(applyAction(unlocked, action, { now: elapse, position: { x: 0, z: 0 } }).event.code, 'egg-out-of-range');
   assert.equal(hatchPlan(unlocked, egg.id, { now: elapse, mode: 'generator' }).code, 'egg-locked');
   assert.ok(!generatorEggs(unlocked).some(item => item.id === egg.id));
   assert.deepEqual(hatchOdds(unlocked, egg.id).variants.map(form => form.id), ['giant']);
   const result = applyAction(unlocked, action, { now: elapse, position: RESEARCH_REALM.egg, random: () => .9999 });
-  assert.equal(result.event.pets[0].speciesId, GIANT_PETS.at(-1).id);
+  assert.equal(result.event.pets[0].speciesId, selectedSpecies);
   assert.equal(result.event.pets[0].variant, 'giant');
   assert.equal(result.progress.wallet.sunbeams, unlocked.wallet.sunbeams - egg.cost);
   const restored = restoreProgress(result.progress, { now: elapse });

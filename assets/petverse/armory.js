@@ -260,8 +260,7 @@ export function gearForPet(progress, pet) {
   });
 }
 
-export function armoryFormDamage(progress, pet) {
-  const material = petForm(pet?.variant).material;
+export function armoryFormDamage(progress, pet, material = petForm(pet?.variant).material) {
   return material === 'titanium' || material === 'chromatic' ? 1 + (progress?.upgrades?.titaniumPower || 0) * titaniumPowerPerRank : 1;
 }
 

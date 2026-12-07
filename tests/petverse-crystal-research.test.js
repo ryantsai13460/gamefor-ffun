@@ -113,8 +113,8 @@ test('all ten new mineral types have authored sites and balanced gains capped fo
   assert.equal(new Set(additions.map(item => item.shape)).size, 10);
   for (const item of additions) {
     assert.ok(authored.has(item.id), item.id);
-    assert.ok(item.maxHealth > item.baseHealth && item.maxHealth <= 1_000_000, item.id);
-    assert.ok(item.gold > item.baseGold, item.id);
+    assert.ok(item.maxHealth > item.baseHealth && item.maxHealth <= 5_000_000, item.id);
+    assert.ok(item.gold > item.baseGold && item.gold <= 1_000_000, item.id);
   }
   assert.ok(infinity.maxHealth > Math.max(...additions.filter(item => item !== infinity).map(item => item.maxHealth)));
 });

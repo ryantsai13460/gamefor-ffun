@@ -1,6 +1,7 @@
 import { EXPEDITION_BIOMES, EXPEDITION_LAND, isExpeditionLand, landGroup, OVERWORLD_BIOMES, PERMANENT_BIOMES, TRAVEL_BIOMES,
-  WORLD_EXTENT } from './biomes.js?v=20261203-5';
-import { PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS, SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261203-2';
+  WORLD_EXTENT } from './biomes.js?v=20261207-3';
+import { CLOUDSTEP_COTTAGES, GIANT_CRYSTAL_MINE, GIANT_MINE_FIXTURES, GIANT_MINE_STATION, PERMANENT_CRYSTAL_OFFSETS, PERMANENT_OBSTACLE_OFFSETS,
+  SPECIAL_RESEARCH_SITES } from './special-biomes.js?v=20261207-3';
 import { WINTER_BIOME, WINTER_CRYSTAL_OFFSETS, WINTER_OBSTACLES } from './winter-biome.js?v=20261202-7';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { gearForPet } from './armory.js';
@@ -8,8 +9,9 @@ import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?
 import { BLACKSMITH_OBSTACLES, ETERNAL_CRYSTAL_BIOME, ETERNAL_CRYSTAL_OBSTACLES, ETERNAL_CRYSTAL_SITES } from './realm16.js';
 import { crystalResearchLuck, crystalRespawnMultiplier, crystalRewardMultiplier,
   crystalStrikeMultiplier } from './crystal-research.js';
-import { pickGiantCrystalSpecies } from './giant-pets.js?v=20261207-1';
+import { eligibleGiantSpecies, GIANT_MINE_ID, giantMiningModifiers } from './giant-mining.js?v=20261207-3';
 import { giantCrystalChance } from './rarity-shop.js?v=20261207-1';
+import { metallicCrystalChance, metallicDepositTier } from './metallic-forge.js?v=20261207-3';
 
 const field = (id, label, x, z, radius, level, rebirths) => Object.freeze({ id, label, x, z, radius, level, rebirths });
 
@@ -31,21 +33,21 @@ export const FARM_PRIORITIES = Object.freeze([
   priority('giant', 'Giant Crystals First')
 ]);
 
-const maximumCrystalValue = 1_000_000;
+const maximumCrystalValue = 5_000_000;
 // Advanced regions already had steep base values. Keep clear times viable for an
 // equipped team while giving their hardest formations a much larger Gold payout.
 const crystalBalance = {
-  Starter: [1.5, 2], Regular: [2, 3], Large: [3, 4], Exotic: [5, 8],
-  Giant: [3.75, 5.5], Colossal: [4.5, 7], Titanium: [5.5, 8.5], Galaxy: [5.75, 9.5], Infinity: [7, 13]
+  Starter: [1.5, 2], Regular: [2.6, 3.8], Large: [4.2, 5.4], Exotic: [7.5, 11.4],
+  Giant: [7.5, 8.3], Colossal: [10.8, 11.8], Titanium: [32, 11.2], Galaxy: [26, 12], Infinity: [39, 15.5]
 };
 const ordinaryTier = { Tiny: 'Starter', Small: 'Starter', Medium: 'Regular' };
-const crystalValue = value => Math.min(maximumCrystalValue, Math.round(value));
+const crystalValue = (value, maximum = maximumCrystalValue) => Math.min(maximum, Math.round(value));
 
 const family = (id, label, color, glow, baseHealth, baseGold, crystals, respawnMs, radius, slots, size, shape,
   material = 'quartz', tier = ordinaryTier[size] || size) => {
   const [healthScale, goldScale] = crystalBalance[tier];
   return Object.freeze({ id, label, color, glow, maxHealth: crystalValue(baseHealth * healthScale),
-    gold: crystalValue(baseGold * goldScale), crystals, respawnMs, radius, slots, size, shape, material, tier,
+    gold: crystalValue(baseGold * goldScale, 1_000_000), crystals, respawnMs, radius, slots, size, shape, material, tier,
     baseHealth, baseGold });
 };
 
@@ -69,6 +71,14 @@ const extraRealmFamilies = {
 };
 
 const realmFamilies = {
+  'luminous-grove': [
+    family('spore-beryl', 'Spore Beryl', '#337d75', '#f1ffc1', 3850, 590, 10, 11600, 1.07, 4, 'Large', 'spore'),
+    family('lantern-fluorite', 'Lantern Fluorite', '#7c6175', '#ffe2b0', 8250, 1210, 14, 13700, 1.25, 5, 'Giant', 'spore')
+  ],
+  'cloudstep-village': [
+    family('vane-calcite', 'Vane Calcite', '#7a78a3', '#ffe9be', 3950, 575, 10, 11600, 1.07, 4, 'Large', 'vane'),
+    family('cloudgear-vault', 'Cloudgear Vault', '#71608c', '#fbd696', 7900, 1200, 14, 13700, 1.25, 5, 'Giant', 'vane')
+  ],
   'cybernetic-empire': [
     family('dynamo-silicate', 'Dynamo Silicate', '#21938b', '#aefff4', 4800, 710, 9, 11300, 1.10, 4, 'Large', 'needle'),
     family('reactor-core', 'Reactor Core', '#3b7e93', '#adf4ff', 9200, 1470, 13, 14100, 1.32, 5, 'Giant', 'pinnacle')
@@ -110,6 +120,12 @@ const winterFamilies = [
   family('peppermint-shard', 'Peppermint Shard', '#c56985', '#ffcadb', 230, 38, 2, 8100, .80, 3, 'Small', 'needle'),
   family('winter-prism', 'Winter Prism', '#689fbb', '#cbfaff', 560, 91, 4, 10400, 1.10, 4, 'Medium', 'pinnacle')
 ];
+const giantMineFamilies = [
+  family('excavation-laminate', 'Laminate Vein', '#635081', '#ffd4b5', 23_500, 3580, 32, 19_800, 1.19, 5,
+    'Giant', 'excavation-laminate', 'giant-mine-ore'),
+  family('resonant-keystone', 'Resonant Keystone', '#554581', '#bdffdc', 42_000, 7400, 53, 33_200, 1.47, 6,
+    'Colossal', 'resonant-keystone', 'giant-mine-ore', 'Titanium')
+];
 const giantDiscoveryFamily = family('giant-discovery-crystal', 'Giant Crystal', '#56439c', '#fff1b0', 880, 115,
   9, 14_500, 1.68, 6, 'Giant', 'giant-discovery', 'giant-relic');
 const GIANT_DISCOVERY_TIER = 3;
@@ -132,7 +148,7 @@ export const CRYSTAL_FAMILIES = Object.freeze([
   family('sunstone-vault', 'Sunstone Vault', '#a56549', '#ffe29a', 1550, 255, 6, 12_500, 1.25, 4, 'Large', 'needle'),
   family('hoarfrost', 'Hoarfrost', '#508fbe', '#c9f7ff', 1200, 198, 5, 11_200, 1.02, 3, 'Medium', 'pinnacle'),
   family('glacier-eye', 'Glacier Eye', '#5360ad', '#b4ecff', 2600, 440, 8, 13_600, 1.30, 5, 'Large', 'pinnacle'),
-  ...Object.values(realmFamilies).flat(), ...winterFamilies, ...advancedFamilies, giantDiscoveryFamily
+  ...Object.values(realmFamilies).flat(), ...winterFamilies, ...advancedFamilies, ...giantMineFamilies, giantDiscoveryFamily
 ]);
 
 const overworldFamilies = [
@@ -184,7 +200,9 @@ const sitesByArea = {
     [-7.1, -10.2, 'celestial-crystal'], [8.4, -11.3, 'titanium-crystal']
   ].map(([x, z, family]) => [RESEARCH_REALM.x + x, RESEARCH_REALM.z + z, family]),
   [WINTER_BIOME.id]: WINTER_CRYSTAL_OFFSETS.map(([dx, dz, tier]) =>
-    [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, winterFamilies[tier].id])
+    [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, winterFamilies[tier].id]),
+  [GIANT_MINE_ID]: [[-7, 4, 0], [-9, -4, 1], [-.5, -5, 0], [7, -4, 1], [11, 1, 1], [7.5, 5.5, 0]]
+    .map(([dx, dz, tier]) => [GIANT_CRYSTAL_MINE.x + dx, GIANT_CRYSTAL_MINE.z + dz, giantMineFamilies[tier].id])
 };
 
 export const CRYSTAL_SITES = Object.freeze(FARM_AREAS.flatMap(({ id: areaId }) =>
@@ -202,6 +220,7 @@ const CAVE_OBSTACLES = [
     [-22 + side * (z > 2.4 ? 3.38 : 3.85), -19 + z, .91])),
   ...[-3.1, -1.55, 0, 1.55, 3.1].map(x => [-22 + x, -23.88, .89])
 ];
+const cloudstepVillage = PERMANENT_BIOMES.find(region => region.id === 'cloudstep-village');
 
 export const FARM_OBSTACLES = Object.freeze([
   [-12.2, -6, 2.4], [-3.08, -2.75, .82], [3.08, -2.75, .82],
@@ -219,7 +238,11 @@ export const FARM_OBSTACLES = Object.freeze([
     ...PERMANENT_OBSTACLE_OFFSETS.map(([dx, dz, radius]) => [x + dx, z + dz, radius])
   ]),
   ...WINTER_OBSTACLES.map(([dx, dz, radius]) => [WINTER_BIOME.x + dx, WINTER_BIOME.z + dz, radius]),
+  ...CLOUDSTEP_COTTAGES.map(({ x, z, radius }) => [cloudstepVillage.x + x, cloudstepVillage.z + z, radius]),
   ...Object.values(SPECIAL_RESEARCH_SITES).map(({ x, z }) => [x, z, .64]),
+  [GIANT_MINE_STATION.x, GIANT_MINE_STATION.z, 1.26],
+  ...[...GIANT_MINE_FIXTURES.cliffs, ...GIANT_MINE_FIXTURES.lamps, GIANT_MINE_FIXTURES.cart]
+    .map(([x, z, radius]) => [GIANT_CRYSTAL_MINE.x + x, GIANT_CRYSTAL_MINE.z + z, radius]),
   ...WORKSHOP_OBSTACLES, ...CAVE_OBSTACLES, ...ETERNAL_CRYSTAL_OBSTACLES, ...BLACKSMITH_OBSTACLES, ...RESEARCH_SCENERY_COLLIDERS
 ].map(([x, z, radius]) => Object.freeze({ x, z, radius })));
 
@@ -474,7 +497,7 @@ function nextCrystal(crystal, roll) {
   return { spec: original, specialTier: 0 };
 }
 
-function readyCrystal(crystal, { spec, specialTier, giantDiscovery = null }) {
+function readyCrystal(crystal, { spec, specialTier, giantDiscovery = null, metallicRich = false }) {
   // Rare rolls are measured against the original base, so an Exotic roll
   // cannot multiply the late-field balance twice.
   const original = familyById.get(crystal.site.familyId);
@@ -487,12 +510,14 @@ function readyCrystal(crystal, { spec, specialTier, giantDiscovery = null }) {
   crystal.spec = spec;
   crystal.specialTier = specialTier;
   crystal.health = crystal.maxHealth = crystalValue(health);
-  crystal.gold = crystalValue(gold);
+  crystal.gold = crystalValue(gold, 1_000_000);
   crystal.crystals = giantDiscovery ? Math.max(spec.crystals, original.crystals * 2) :
     spec.crystals + (spec.material === 'colossal' ? 0 : [0, 1, 3][specialTier]);
   crystal.slots = spec.slots + Number(specialTier > 0 && spec.material !== 'colossal' && !giantDiscovery);
   crystal.giantDiscovery = giantDiscovery;
   crystal.giantStage = giantDiscovery ? 1 : null;
+  crystal.metallicRich = metallicRich;
+  crystal.miningStrikes = 0;
   crystal.readyAt = 0;
   crystal.next = null;
 }
@@ -519,9 +544,9 @@ function strikeDamage(pet, crystal) {
   if (crystal.health <= crystal.maxHealth * .4) materialDamage += traits.fractureForce || 0;
   if (material === 'chrome' || material === 'titanium' || material === 'mechanical') materialDamage += traits.alloyForce || 0;
   return Math.max(1, Math.floor(traits.damage * (1 + materialDamage) *
-    crystalStrikeMultiplier(pet.context.owner.progress, crystal.spec)));
+    crystalStrikeMultiplier(pet.context.owner.progress, crystal.spec) * (pet.context.mining?.damage || 1)));
 }
-const attackInterval = pet => 1000 / Math.max(.05, pet.combat.attackRate);
+const attackInterval = pet => 1000 / Math.max(.05, pet.combat.attackRate * (pet.context.mining?.rate || 1));
 const attackWindup = pet => Math.min(180, attackInterval(pet) / 5);
 const pulseFraction = pet => pet.isGiant && Number.isFinite(pet.combat.giantPulse)
   ? Math.min(GIANT_PULSE_LIMIT, Math.max(0, pet.combat.giantPulse)) : 0;
@@ -567,6 +592,7 @@ function targetMetric(policy, pet, crystal, occupants) {
 
 export function createFarmingWorld({
   stats = defaultStats, random = Math.random, obstacles = FARM_OBSTACLES,
+  metallicRandom = Math.random,
   giantRandom = Math.random, giantSpeciesRandom = Math.random, giantId = () => globalThis.crypto.randomUUID(),
   giantProbability = upgrades => giantCrystalChance(upgrades).probability
 } = {}) {
@@ -584,7 +610,8 @@ export function createFarmingWorld({
 
   function emit(events, type, crystal, detail = {}) {
     events.push({ id: nextEvent++, type, crystalId: crystal.site.id, areaId: crystal.site.areaId,
-      familyId: crystal.spec.id, x: crystal.site.x, z: crystal.site.z, specialTier: crystal.specialTier, ...detail });
+      familyId: crystal.spec.id, x: crystal.site.x, z: crystal.site.z, specialTier: crystal.specialTier,
+      ...(crystal.metallicRich ? { metallicRich: true } : {}), ...detail });
   }
 
   function movePet(pet, goal, dt, now) {
@@ -679,7 +706,8 @@ export function createFarmingWorld({
       if (!area || !canFarmArea(owner.progress, area.id) || !settings.enabled && !fixed) continue;
       const { equipped, inventory } = owner.progress;
       const equippedIds = new Set(equipped);
-      const context = { owner, settings, fixed, area };
+      const context = { owner, settings, fixed, area,
+        mining: area.id === GIANT_MINE_ID ? giantMiningModifiers(owner.progress) : null };
       const ownerLand = landGroup(owner.position);
       const fieldLand = fixed ? landGroup(fixed) : ownerLand;
       const key = `${area.id}/${Boolean(fixed)}/${settings.enabled}/${settings.policy}/${settings.preferSpecial}`;
@@ -768,15 +796,18 @@ export function createFarmingWorld({
   function damageCrystal(pet, crystal, now, scheduledAt, owners, award, events) {
     const strike = strikeDamage(pet, crystal);
     const pulse = pulseFraction(pet) && (pet.pulseCharge || 0) + 1 === GIANT_PULSE_INTERVAL ? pulseDamage(pet, strike) : 0;
-    const damageLimit = crystal.giantDiscovery ? Math.floor(crystal.maxHealth / 4) : crystal.health;
+    const sustainedHits = crystal.giantDiscovery ? 4 : crystal.site.areaId === GIANT_MINE_ID ?
+      (crystal.spec.size === 'Colossal' ? 20 : 12) : 1;
+    const damageLimit = Math.floor(crystal.maxHealth / sustainedHits);
     const damage = Math.min(crystal.health, strike + pulse, damageLimit);
     const interval = attackInterval(pet);
     attackReadyAt.set(pet.runtimeId, Math.max(scheduledAt, now - Math.min(MAX_TICK_SECONDS * 1000, interval * .4)) + interval);
-    const contribution = crystal.contributions.get(pet.ownerId) || { total: 0, pets: new Map() };
+    const contribution = crystal.contributions.get(pet.ownerId) || { total: 0, strikes: 0, pets: new Map() };
     const priorPetDamage = contribution.pets.get(pet.id) || 0;
     let applied = damage;
     let ownerId;
     let rewardedGold = 0;
+    let giantReward;
     if (damage === crystal.health) {
       const totals = Array.from(crystal.contributions, ([id, other]) => [id, other.total])
         .filter(([id]) => id !== pet.ownerId && owners.has(id));
@@ -788,11 +819,21 @@ export function createFarmingWorld({
       const [winningPet] = [...winningPets].sort(([first, firstScore], [second, secondScore]) =>
         secondScore - firstScore || first.localeCompare(second));
       const { progress } = owners.get(ownerId);
-      rewardedGold = crystalValue(crystal.gold * crystalRewardMultiplier(progress, crystal.spec, crystal.specialTier));
+      rewardedGold = crystalValue(crystal.gold * crystalRewardMultiplier(progress, crystal.spec, crystal.specialTier), 1_000_000);
       const reward = { crystalId: crystal.site.id, areaId: crystal.site.areaId, x: crystal.site.x, z: crystal.site.z,
         gold: rewardedGold, crystals: crystal.crystals, specialTier: crystal.specialTier, now };
       reward.petId = winningPet[0];
-      if (crystal.giantDiscovery) reward.giantDiscovery = crystal.giantDiscovery;
+      if (crystal.metallicRich) reward.metallicRich = true;
+      if (crystal.site.areaId === GIANT_MINE_ID) reward.miningStrikes = ownerId === pet.ownerId ?
+        contribution.strikes + 1 : crystal.contributions.get(ownerId).strikes;
+      if (crystal.giantDiscovery) {
+        const eligible = eligibleGiantSpecies(progress);
+        if (eligible.length) {
+          const { id, speciesRoll } = crystal.giantDiscovery;
+          giantReward = { id, speciesId: eligible[Math.floor(speciesRoll * eligible.length)] };
+          reward.giantDiscovery = giantReward;
+        }
+      }
       try {
         if (award(ownerId, reward) === false) applied = damage - 1;
       } catch {
@@ -802,10 +843,13 @@ export function createFarmingWorld({
     if (!applied) return;
     crystal.health -= applied;
     contribution.total += applied;
+    contribution.strikes++;
+    crystal.miningStrikes = (crystal.miningStrikes || 0) + 1;
     contribution.pets.set(pet.id, priorPetDamage + applied);
     crystal.contributions.set(pet.ownerId, contribution);
     if (pulseFraction(pet)) pet.pulseCharge = ((pet.pulseCharge || 0) + 1) % GIANT_PULSE_INTERVAL;
     emit(events, 'damage', crystal, { damage: applied, ownerId: pet.ownerId, petId: pet.id,
+      ...(crystal.site.areaId === GIANT_MINE_ID ? { excavation: true, miningStrikes: crystal.miningStrikes } : {}),
       ...(pulse && applied > strike ? { ability: 'giant-pulse' } : {}) });
     if (crystal.giantDiscovery) {
       const stage = 5 - Math.ceil(4 * crystal.health / crystal.maxHealth);
@@ -820,11 +864,15 @@ export function createFarmingWorld({
     crystal.chromaticLuck = crystal.site.areaId === 'chromatic-paradise' ? progress.upgrades?.chromaticCrystalLuck || 0 : 0;
     crystal.specialUnlocked = canSpawnExotic(progress);
     crystal.researchLuck = crystalResearchLuck(progress);
-    crystal.giantChance = giantSites.has(crystal.site) ? giantProbability(progress.upgrades) : 0;
+    const discoveryBoost = crystal.site.areaId === GIANT_MINE_ID ? giantMiningModifiers(progress).discovery : 1;
+    crystal.giantChance = giantSites.has(crystal.site) ? Math.min(1, giantProbability(progress.upgrades) * discoveryBoost) : 0;
+    const metalTier = metallicDepositTier(crystal.site);
+    crystal.metallicChance = metalTier && (progress.xp || 0) >= 12 * metalTier.level * (metalTier.level - 1) &&
+      (progress.rebirths || 0) >= metalTier.rebirths ? metallicCrystalChance(progress) : 0;
     crystal.readyAt = now + Math.round(crystal.spec.respawnMs * crystalRespawnMultiplier(progress));
     crystal.contributions.clear();
     emit(events, 'break', crystal, { ownerId, attackerId: pet.ownerId, petId: pet.id, gold: rewardedGold,
-      ...(crystal.giantDiscovery ? { giantDiscovery: crystal.giantDiscovery } : {}) });
+      ...(giantReward ? { giantDiscovery: giantReward } : {}) });
   }
 
   function advance(players, now, award = () => false) {
@@ -861,10 +909,14 @@ export function createFarmingWorld({
             gap(site, other.site) < other.spec.radius + giantDiscoveryFamily.radius + .24)) {
         const roll = giantRandom();
         if (roll >= 0 && roll < crystal.giantChance) {
-          const speciesId = pickGiantCrystalSpecies(giantSpeciesRandom());
-          if (speciesId) next = { spec: giantDiscoveryFamily, specialTier: GIANT_DISCOVERY_TIER,
-            giantDiscovery: Object.freeze({ id: giantId(), speciesId }) };
+          const speciesRoll = giantSpeciesRandom();
+          if (speciesRoll >= 0 && speciesRoll < 1) next = { spec: giantDiscoveryFamily, specialTier: GIANT_DISCOVERY_TIER,
+            giantDiscovery: Object.freeze({ id: giantId(), speciesRoll }) };
         }
+      }
+      if (crystal.metallicChance > 0 && !next.giantDiscovery) {
+        const roll = metallicRandom();
+        if (roll >= 0 && roll < crystal.metallicChance) next = { ...next, metallicRich: true };
       }
       readyCrystal(crystal, next);
       emit(events, 'respawn', crystal);
@@ -924,9 +976,14 @@ export function createFarmingWorld({
       crystals: Array.from(crystals.values(), crystal => ({ ...crystal.site, familyId: crystal.spec.id, health: crystal.health,
         maxHealth: crystal.maxHealth, readyAt: crystal.readyAt, targeted: crystal.health ? (targeted.get(crystal.site.id)?.length || 0) : 0,
         specialTier: crystal.specialTier,
-        ...(crystal.giantDiscovery ? { giantCrystal: true, giantStage: crystal.giantStage } : {}) })),
+        ...(crystal.metallicRich ? { metallicRich: true } : {}),
+        ...(crystal.giantDiscovery ? { giantCrystal: true, giantStage: crystal.giantStage } : {}),
+        ...(crystal.site.areaId === GIANT_MINE_ID ? { miningStrikes: crystal.miningStrikes || 0,
+          miningEquipmentTier: Math.max(0, ...(targeted.get(crystal.site.id) || [])
+            .map(pet => pet.context.mining?.equipmentTier || 0)) } : {}) })),
       pets: Array.from(pets.values()).filter(pet => pet.crystal || pet.context.fixed).map(pet => ({
         ownerId: pet.ownerId, id: pet.id, speciesId: pet.spec.speciesId, variant: pet.spec.variant,
+        ...(pet.spec.metallicId && { metallicId: pet.spec.metallicId }),
         gear: gearForPet(pet.context.owner.progress, pet.spec).map(item => item.id),
         x: rounded(pet.x), z: rounded(pet.z), heading: rounded(pet.heading), state: pet.state,
         targetId: pet.crystal?.health > 0 ? pet.crystal.site.id : null

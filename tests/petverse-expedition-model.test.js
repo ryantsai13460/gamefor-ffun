@@ -35,7 +35,10 @@ test('regional eggs require both earned admission and reaching their own station
         biome.rebirths <= 2 ? 'generation-locked' : 'egg-locked');
     }
     const ready = explorer(biome.level, biome.rebirths);
+    const egg = EGGS.find(item => item.id === biome.eggId);
+    if (egg.giantExclusive) ready.variantDiscoveries.push(egg.pool[0].speciesId + ':titanium');
     const price = hatchPlan(ready, biome.eggId).unitCost;
+    ready.wallet.sunbeams = price * 2;
     const away = applyAction(ready, action, { position: SPAWN });
     assert.equal(away.event.code, 'egg-out-of-range');
     assert.strictEqual(away.progress, ready);
@@ -47,7 +50,7 @@ test('regional eggs require both earned admission and reaching their own station
     assert.equal(hatched.event.type, 'hatch');
     assert.equal(hatched.event.spent, price);
     assert.equal(hatched.progress.wallet.sunbeams, ready.wallet.sunbeams - price);
-    assert.equal(PETS.find(pet => pet.id === hatched.event.pets[0].speciesId).biomeId, biome.id);
+    assert.equal(hatched.event.pets[0].speciesId, egg.pool[0].speciesId);
   }
 });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { biomeAt, expeditionDestination, isExpeditionLand, mayEnterExpeditionBiome,
+import { biomeAt, expeditionDestination, isExpeditionLand, mayEnterExpeditionBiome, meetsBiomeProgression,
   OVERWORLD_BIOMES, OVERWORLD_SURVEYS } from '../assets/petverse/biomes.js';
 import { createFarmingWorld, CRYSTAL_SITES, farmingAreaAt } from '../assets/petverse/farming.js';
 import { achievementStatus, applyAction, awardCrystalBreak, collectEligibleDrops, createProgress,
@@ -11,12 +11,12 @@ const expeditionProgress = () => ({ ...createProgress(), xp: 240, rebirths: 1 })
 test('Overworld islands require authorized portals and retain connected legacy land', () => {
   const explorer = expeditionProgress();
   for (const area of OVERWORLD_BIOMES) {
-    assert.equal(expeditionDestination(createProgress(), area.id), null);
+    assert.deepEqual(expeditionDestination(createProgress(), area.id), area.arrival);
     const arrival = expeditionDestination(explorer, area.id);
     assert.equal(biomeAt(arrival).id, area.id);
     assert.equal(mayEnterExpeditionBiome(explorer, arrival.x, arrival.z, SPAWN), false);
     assert.equal(mayEnterExpeditionBiome(explorer, arrival.x, arrival.z - 1, arrival), true);
-    assert.equal(expeditionDestination({ ...explorer, xp: 12 * area.level * (area.level - 1) - 1 }, area.id), null);
+    assert.equal(meetsBiomeProgression({ ...explorer, xp: 12 * area.level * (area.level - 1) - 1 }, area.id), false);
     assert.equal(isExpeditionLand(area.survey.x, area.survey.z), true);
     const sites = CRYSTAL_SITES.filter(site => site.areaId === area.id);
     assert.equal(sites.length, 5);

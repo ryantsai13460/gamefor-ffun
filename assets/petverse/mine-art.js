@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { CRYSTAL_FAMILIES } from './farming.js?v=20261207-1';
+import { CRYSTAL_FAMILIES } from './farming.js?v=20261207-3';
+import { GIANT_MINE_ID } from './giant-mining.js?v=20261207-3';
+import { GIANT_MINE_STATION } from './special-biomes.js?v=20261207-3';
 
 const styles = [null,
   { name: 'Gleam', color: '#309d96', light: '#abf8e2', stone: '#4c7076' },
@@ -46,6 +48,18 @@ function faceCracks(bottom, top, side, angle, routes, thickness) {
   return vertices;
 }
 const formations = {
+  'excavation-laminate': { height: .94, width: 1.27, lean: .62, stone: '#4a3b50', sides: 5, aura: .28,
+    shards: [[.48, .83, -.28, -.29, .10], [.43, 1.35, .31, .14, -.10], [.31, 1.01, .64, .35, .22],
+      [.27, .51, -.21, -.44, -.23], [.21, .55, -.16, .24, -.49]] },
+  'resonant-keystone': { height: 1.19, width: .97, lean: 1.08, stone: '#423552', sides: 7, aura: .55, spectrum: .22,
+    shards: [[.43, 1.62, .12, -.06, -.04], [.36, 1.21, -.32, -.45, .07], [.32, 1.11, .28, .43, .14],
+      [.22, .67, .19, .14, -.47], [.20, .73, -.21, -.29, .40]] },
+  spore: { height: .82, width: 1.13, lean: 1.34, stone: '#466358', sides: 5, aura: .40,
+    shards: [[.42, 1.06, .08, .03, .02], [.29, .88, .47, -.33, -.14], [.27, 1.21, -.27, -.13, .33],
+      [.22, .65, .18, .37, .18], [.22, .77, .40, .25, -.25], [.18, .56, -.35, -.25, -.37]] },
+  vane: { height: 1.17, width: .78, lean: 1.1, stone: '#62556c', sides: 4, aura: .30,
+    shards: [[.48, 1.15, .12, -.08, .02], [.28, 1.14, -.32, -.46, .05], [.29, .90, .36, .39, .08],
+      [.18, .73, .42, .19, .38], [.21, .73, -.26, -.12, -.28]] },
   'giant-discovery-crystal': {
     height: 1.28, width: 1.11, lean: .94, stone: '#41355d', sides: 6, aura: .80, spectrum: .38,
     shards: [[.47, 2.04, -.35, -.27, -.09], [.40, 1.74, .32, .30, -.14], [.32, 1.39, .49, .14, .30],
@@ -136,7 +150,8 @@ const materialFinish = {
   galaxy: { iridescence: .4 },
   celestial: { iridescence: .4 },
   infinity: { iridescence: .82 },
-  'giant-relic': { metalness: .33, roughness: .19, iridescence: .40 }
+  'giant-relic': { metalness: .33, roughness: .19, iridescence: .40 },
+  'giant-mine-ore': { metalness: .36, roughness: .27, iridescence: .22 }
 };
 
 function prism(radii, offset, faces, shardIndex) {
@@ -295,6 +310,31 @@ function healthTag(host, id) {
   return { label, title, size, health, hpFill, fraction };
 }
 
+export function createGiantMineStation({ at, kit, label }) {
+  const { mesh, paint } = kit;
+  const platform = at(5.7, 9, 'Giant Mine survey gantry');
+  const steel = paint('#414c58', 0, .72, 'polished');
+  const iron = paint('#2e3040', 0, .66, 'polished');
+  const enamel = paint('#d89452', 0, .31, 'polished');
+  const signal = paint('#a5f5d2', .32, .16);
+  mesh(platform, 'beam', iron, 0, .11, 0, 1.16, .22, 1.16);
+  mesh(platform, 'beam', steel, 0, .24, 0, 1.04, .11, 1.04);
+  mesh(platform, 'box', iron, 0, .62, -.21, 1.43, .68, .96);
+  mesh(platform, 'box', enamel, 0, .97, -.17, 1.36, .20, .87, [.08, 0, 0]);
+  const display = mesh(platform, 'box', iron, 0, 1.27, -.39, 1.29, .64, .17, [-.20, 0, 0]);
+  mesh(display, 'box', signal, 0, 0, .61, .73, .61, .15);
+  for (const side of [-1, 1]) {
+    mesh(platform, 'box', steel, side * .88, 1.12, -.36, .17, 1.68, .2);
+    mesh(platform, 'box', enamel, side * .88, 1.88, -.36, .24, .23, .26);
+    mesh(platform, 'gem', signal, side * .88, 2.1, -.36, .09, .18, .09);
+    mesh(platform, 'beam', enamel, side * .47, 1.12, .15, .12, .12, .12);
+  }
+  mesh(platform, 'box', iron, 0, 1.9, -.36, 1.83, .17, .19);
+  label(platform, 'Giant Mine controls', '#ffe2b3', 2.48, 'Excavation and equipment');
+  const station = { ...GIANT_MINE_STATION, group: platform };
+  return { interactables: [station], obstacles: [{ x: station.x, z: station.z, radius: 1.26 }] };
+}
+
 /** Scene geometry and screen labels are projections of the farming simulator's authoritative state. */
 export function createMineView(scene, kit, host, { groundHeight, projectLabel }) {
   const families = new Map(CRYSTAL_FAMILIES.map(family => [family.id, family]));
@@ -322,6 +362,16 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const giantSparkMaterial = new THREE.MeshBasicMaterial({ color: '#e8ffce', toneMapped: false });
   const giantCoreMaterial = new THREE.MeshBasicMaterial({ color: '#ffd486', toneMapped: false });
+  const giantEggSkin = new THREE.MeshPhysicalMaterial({ color: '#e3ae79', emissive: '#ffb46d', emissiveIntensity: .18,
+    roughness: .31, metalness: .48, iridescence: .43, clearcoat: .72 });
+  const giantEggGeometry = new THREE.SphereGeometry(1, 20, 16);
+  const eggVertices = giantEggGeometry.attributes.position;
+  for (let index = 0; index < eggVertices.count; index++) {
+    const taper = 1 - eggVertices.getY(index) * .20;
+    eggVertices.setX(index, eggVertices.getX(index) * taper);
+    eggVertices.setZ(index, eggVertices.getZ(index) * taper);
+  }
+  giantEggGeometry.computeVertexNormals();
   const giantBeamMaterial = new THREE.MeshBasicMaterial({ color: '#a2d2ff', transparent: true, opacity: .10,
     depthWrite: false });
   const giantBeamGeometry = new THREE.CylinderGeometry(.17, .39, 5.8, 12, 1, true);
@@ -334,8 +384,10 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
 
   function texture(state) {
     const family = families.get(state.familyId);
-    const rare = family?.material === 'colossal' ? null : styles[state.specialTier];
-    const formation = formations[state.familyId] || exoticFormations[family?.shape] || regionalFormations[family?.shape];
+    const ore = state.metallicRich ? { name: 'Rich', color: '#617f9d', light: '#fff0d1', stone: '#57526d' } : null;
+    const rare = ore || (family?.material === 'colossal' ? null : styles[state.specialTier]);
+    const formation = formations[state.familyId] || formations[family?.shape] ||
+      exoticFormations[family?.shape] || regionalFormations[family?.shape];
     return {
       color: rare ? new THREE.Color(family?.color || '#bc8b75').lerp(new THREE.Color(rare.color), .58) : family?.color || '#bc8b75',
       light: rare?.light || family?.glow || '#ffd4ab',
@@ -376,13 +428,48 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     floaters.add(beam);
     floaters.visible = false;
     group.add(floaters);
-    const core = new THREE.Mesh(kit.geometries.gem, giantCoreMaterial);
+    const core = new THREE.Group();
     core.name = 'Exposed Giant Crystal core';
-    core.position.set(.09, height * .52, .68);
-    core.scale.set(.47, .72, .44);
+    core.position.set(.14, height * .46, .68);
+    core.scale.set(.61, .96, .58);
+    core.add(new THREE.Mesh(giantEggGeometry, giantEggSkin));
+    for (const y of [-.52, .34, .56]) {
+      const width = Math.sqrt(1 - y ** 2) * (1 - y * .20);
+      kit.mesh(core, 'ring', giantCoreMaterial, 0, y, 0, width, width, .42, [-Math.PI / 2, 0, 0]);
+    }
     core.visible = false;
     group.add(core);
     return { floaters, fragments, core };
+  }
+
+  function buildExcavator(group, radius) {
+    const rig = new THREE.Group();
+    rig.name = 'Vehicle-mounted extraction hammer';
+    rig.position.set(radius * .84, .10, radius * .41);
+    rig.rotation.y = -.38;
+    group.add(rig);
+    const metal = kit.paint('#3e444d', 0, .66, 'polished');
+    const enamel = kit.paint('#c58b50', 0, .4, 'polished');
+    const light = kit.paint('#ffcf8b', .39, .15);
+    kit.mesh(rig, 'box', metal, 0, .09, 0, .48, .17, .57);
+    kit.mesh(rig, 'box', metal, .17, .29, 0, .20, .45, .36);
+    const pivot = new THREE.Group();
+    pivot.position.set(.10, .43, 0);
+    rig.add(pivot);
+    kit.mesh(pivot, 'box', enamel, -.29, .05, 0, .73, .17, .22);
+    kit.mesh(pivot, 'box', metal, -.68, -.09, 0, .20, .39, .32);
+    kit.mesh(pivot, 'gem', light, -.70, -.31, 0, .09, .16, .12);
+    pivot.userData.tiers = [
+      kit.mesh(pivot, 'box', enamel, -.66, -.08, .20, .34, .29, .10),
+      kit.mesh(pivot, 'ring', kit.paint('#d5aa67', 0, .68, 'polished'), -.23, .07, .18, .19, .19, .66),
+      kit.mesh(pivot, 'beam', kit.paint('#a8bbca', .04, .64, 'polished'), -.37, .20, 0, .08, .56, .09, [0, 0, Math.PI / 2]),
+      kit.mesh(pivot, 'gem', kit.paint('#a5f5d2', .37, .26), -.35, .26, .03, .09, .13, .075)
+    ];
+    pivot.userData.tiers.forEach((attachment, index) => {
+      attachment.name = `Excavator attachment ${index + 1}`;
+      attachment.visible = false;
+    });
+    return pivot;
   }
 
   function build(state) {
@@ -392,7 +479,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     const ground = groundHeight(state.x, state.z);
     group.position.set(state.x, ground, state.z);
     const radius = look.radius * 1.23;
-    const key = `${state.familyId}:${state.specialTier}`;
+    const key = `${state.familyId}:${state.specialTier}:${Boolean(state.metallicRich)}`;
     if (!geometry.has(key)) {
       const parts = clusterGeometry(look.color, look.light, look.formation, state.specialTier);
       parts.bed = bedGeometry(look.stone, look.color, kit.geometries.facet);
@@ -445,8 +532,9 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     group.add(crystal);
     const height = scale * parts.geometry.boundingBox.max.y + .4;
     const giantFx = state.giantCrystal ? buildGiantEffects(group, height) : null;
+    const extractor = state.areaId === GIANT_MINE_ID ? buildExcavator(group, look.radius) : null;
     scene.add(group);
-    return { group, crystal, channels, rim, fractures, chips, scale, look, height, giantFx,
+    return { group, crystal, channels, rim, fractures, chips, scale, look, height, giantFx, extractor,
       ...healthTag(host, state.id) };
   }
 
@@ -472,7 +560,8 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     }
     for (const state of records) {
       let view = views.get(state.id);
-      if (!view || view.state.familyId !== state.familyId || view.state.specialTier !== state.specialTier) {
+      if (!view || view.state.familyId !== state.familyId || view.state.specialTier !== state.specialTier ||
+          view.state.metallicRich !== state.metallicRich) {
         if (view) disposeView(view);
         view = build(state);
         views.set(state.id, view);
@@ -493,6 +582,15 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
         view.size.textContent = giantStageLabels[state.giantStage] || '';
         view.label.dataset.giantStage = String(state.giantStage);
         view.giantFx.core.visible = state.health > 0 && state.giantStage >= 3;
+      }
+      if (view.extractor && !view.giantFx && view.state?.miningStrikes !== state.miningStrikes) {
+        const hits = Number(state.miningStrikes) || 0;
+        view.size.textContent = hits > 0 ? `${statusAmounts.format(hits)} ${hits === 1 ? 'strike' : 'strikes'}` : 'Excavation';
+        view.label.dataset.miningStrikes = String(hits);
+      }
+      if (view.extractor && view.state?.miningEquipmentTier !== state.miningEquipmentTier) {
+        const tier = Number(state.miningEquipmentTier) || 0;
+        view.extractor.userData.tiers.forEach((attachment, index) => { attachment.visible = index < tier; });
       }
       if (view.state?.health !== state.health || view.state?.maxHealth !== state.maxHealth) {
         const ratio = THREE.MathUtils.clamp(state.health / state.maxHealth, 0, 1);
@@ -523,8 +621,12 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       const pulse = event.ability === 'giant-pulse';
       view.hit = breaking ? 0 : pulse ? .34 : .20;
       const amount = graphics.particles === 'low' ? 6 : graphics.particles === 'high' ? 17 : 11;
-      const subdued = graphics.reducedMotion || graphics.particles === 'off' || view.giantFx && graphics.reducedEffects;
-      const density = subdued ? 0 : breaking && view.giantFx ? amount + 6 : breaking || pulse ? amount : Math.ceil(amount / 4);
+      const excavation = Boolean(view.extractor && event.excavation);
+      if (excavation) view.hammer = .24;
+      const subdued = graphics.reducedMotion || graphics.particles === 'off' ||
+        (view.giantFx || excavation) && graphics.reducedEffects;
+      const density = subdued ? 0 : breaking && view.giantFx ? amount + 6 : breaking || pulse ? amount :
+        Math.ceil(amount / (excavation ? 2 : 4));
       const attacker = poses.get(event.ownerId)?.get(event.petId);
       const angleOfHit = attacker ? Math.atan2(attacker.z - event.z, attacker.x - event.x) : event.id * 2.17;
       if (density) {
@@ -541,7 +643,7 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
           x: event.x + Math.cos(angle) * (breaking ? .32 : .55), y: view.group.position.y + view.height * .43,
           z: event.z + Math.sin(angle) * (breaking ? .32 : .55), ground: view.group.position.y,
           dx: Math.cos(angle) * speed, dy: 1 + Math.random() * (breaking ? 3.5 : 1.8), dz: Math.sin(angle) * speed,
-          color: view.look.formation?.spectrum && index % 3 === 0 ?
+          color: excavation && index % 5 === 0 ? '#ad856e' : view.look.formation?.spectrum && index % 3 === 0 ?
             new THREE.Color().setHSL((event.id * .127 + index / density) % 1, .76, .66) :
             index % 3 ? view.look.light : view.look.color,
           life: (breaking ? .95 : .43) + view.look.aura * .14,
@@ -583,6 +685,11 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
       if (visible) view.hpFill.style.transform = 'scaleX(' + view.displayRatio + ')';
       view.hit = Math.max(0, (view.hit || 0) - dt);
       view.crystal.rotation.z = graphics.reducedMotion ? 0 : Math.sin(view.hit * 42) * view.hit * .48;
+      if (view.extractor) {
+        view.hammer = Math.max(0, (view.hammer || 0) - dt);
+        view.extractor.rotation.z = graphics.reducedMotion || graphics.reducedEffects ? -.15 : -.15 + view.hammer * 4.1;
+        view.extractor.parent.visible = view.state.health > 0;
+      }
       const pulse = Math.sin(time * (2.4 + view.look.aura) + view.state.x * .15 - view.state.z * .11);
       const ringScale = view.look.radius * (1.06 + (graphics.reducedMotion ? 0 : pulse * (.03 + view.look.aura * .06)));
       view.rim.scale.set(ringScale, ringScale, ringScale * .26);
@@ -683,6 +790,8 @@ export function createMineView(scene, kit, host, { groundHeight, projectLabel })
     giantCrackMaterial.dispose();
     giantSparkMaterial.dispose();
     giantCoreMaterial.dispose();
+    giantEggSkin.dispose();
+    giantEggGeometry.dispose();
     giantBeamMaterial.dispose();
     giantBeamGeometry.dispose();
   }

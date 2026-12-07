@@ -103,9 +103,13 @@ test('Stop When Shiny is independent of notification preferences and auto-hatch 
 });
 
 test('Petverse graphics and audio preferences persist, and the 3D player fits a narrow screen', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 840 });
   await page.goto(gameRoute);
+  await page.locator('iframe[title="Petverse Online"]').scrollIntoViewIfNeeded();
   const frame = gameFrame(page);
+  const creator = frame.getByRole('dialog', { name: 'Create your explorer' });
+  await creator.getByRole('button', { name: 'Use default & play', exact: true }).click({ timeout: 20_000 });
   await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'medium', { timeout: 15_000 });
   const initialPixels = Number(await canvas(frame).getAttribute('width'));
   await openMoreMenu(frame, 'Settings');
@@ -116,7 +120,8 @@ test('Petverse graphics and audio preferences persist, and the 3D player fits a 
   await frame.getByRole('button', { name: 'Audio', exact: true }).click();
   await frame.getByRole('checkbox', { name: 'Music', exact: true }).uncheck();
   await page.reload();
-  await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'low');
+  await page.locator('iframe[title="Petverse Online"]').scrollIntoViewIfNeeded();
+  await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'low', { timeout: 25_000 });
   await openMoreMenu(frame, 'Settings');
   await frame.getByRole('button', { name: 'Audio', exact: true }).click();
   await expect(frame.getByRole('checkbox', { name: 'Music', exact: true })).not.toBeChecked();

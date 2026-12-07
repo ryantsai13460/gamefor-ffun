@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FARM_AREAS } from '../assets/petverse/farming.js';
 import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
+import { FLAGSHIP_PETS } from '../assets/petverse/special-families.js';
 import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
 import {
   ACHIEVEMENTS, achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets,
@@ -67,8 +68,8 @@ function farmNode(progress, node, now) {
 }
 
 test('the nursery preserves prior eggs while disclosing exact weights for Giant and Wildlife Atlas eggs', () => {
-  assert.equal(PETS.length, 684 + GIANT_PETS.length + ATLAS_PETS.length);
-  assert.equal(EGGS.length, 40 + GIANT_EGGS.length + ATLAS_EGGS.length);
+  assert.equal(PETS.length, 684 + GIANT_PETS.length + ATLAS_PETS.length + FLAGSHIP_PETS.length);
+  assert.equal(EGGS.length, 43 + GIANT_EGGS.length + ATLAS_EGGS.length);
   assert.equal(PETS.filter(pet => pet.bestiary).length, 460 + ATLAS_PETS.length);
   assert.equal(EGGS.filter(egg => egg.bestiary).length, 20 + ATLAS_EGGS.length);
   assert.equal(VARIANTS.length, 15);

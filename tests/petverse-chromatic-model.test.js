@@ -133,7 +133,12 @@ test('Giant Crystal rewards are secure, durable and claimable once, even with fu
   const speciesId = GIANT_PETS[0].id;
   const reward = { crystalId: site.id, areaId: site.areaId, petId: 'pet-1', gold: 100, crystals: 2, specialTier: 3,
     giantDiscovery: { id, speciesId } };
-  assert.equal(awardCrystalBreak(progress, { ...reward, giantDiscovery: { id, speciesId: 'twigpup' } }, { now }).event.type, 'error');
+  const rejected = awardCrystalBreak(progress, reward, { now });
+  assert.equal(rejected.event.code, 'unknown-crystal');
+  assert.strictEqual(rejected.progress, progress);
+  progress.discovered.push(speciesId);
+  progress.variantDiscoveries.push(speciesId + ':titanium');
+  assert.equal(awardCrystalBreak(progress, { ...reward, giantDiscovery: { id, speciesId: 'twigpup' } }, { now }).event.code, 'unknown-crystal');
   const receipt = awardCrystalBreak(progress, reward, { now });
   assert.equal(receipt.event.giantDiscovery.pending, true);
   assert.equal(receipt.progress.inventory.length, reserve);

@@ -4,18 +4,18 @@ const research = (id, name, description, costs, level, rebirths, perRank, units)
 });
 
 export const CRYSTAL_RESEARCH = Object.freeze([
-  research('crystalDamage', 'Crystal damage', 'Deal more damage per hit against every crystal.', [12, 28, 60, 105], 2, 0, 10, '% damage'),
-  research('crystalGold', 'Crystal Gold rewards', 'Earn more Gold when crystals break.', [15, 32, 68, 115], 2, 0, 12, '% Gold'),
-  research('exoticCrystalLuck', 'Exotic crystal luck', 'Find more Exotic formations after unlocking Exotic respawns.', [20, 45, 90], 3, 1, .6, ' percentage points Exotic chance'),
-  research('exoticCrystalReward', 'Exotic crystal rewards', 'Earn more Gold when an Exotic crystal breaks.', [26, 54, 104], 3, 1, 18, '% Exotic Gold'),
-  research('crystalRespawn', 'Crystal respawn speed', 'Shorten the time before a broken crystal can reform.', [18, 40, 84, 140], 3, 0, -8, '% respawn delay'),
-  research('giantCrystalDamage', 'Giant crystal damage', 'Deal more damage against Giant and Colossal formations.', [28, 58, 112], 4, 1, 15, '% Giant and Colossal damage'),
-  research('metallicCrystalLuck', 'Metallic crystal luck', 'Find more Metallic formations in advanced crystal fields.', [32, 66, 125], 5, 1, 1.2, ' percentage points Metallic chance'),
-  research('titaniumCrystalReward', 'Titanium crystal rewards', 'Earn more Gold from Titanium formations.', [42, 86, 160], 6, 1, 22, '% Titanium Gold'),
+  research('crystalDamage', 'Crystal damage', 'Deal more damage per hit against every crystal.', [12, 55, 165, 480], 2, 0, 10, '% damage'),
+  research('crystalGold', 'Crystal Gold rewards', 'Earn more Gold when crystals break.', [15, 61, 180, 530], 2, 0, 12, '% Gold'),
+  research('exoticCrystalLuck', 'Exotic crystal luck', 'Find more Exotic formations after unlocking Exotic respawns.', [20, 88, 290], 3, 1, .6, ' percentage points Exotic chance'),
+  research('exoticCrystalReward', 'Exotic crystal rewards', 'Earn more Gold when an Exotic crystal breaks.', [26, 103, 340], 3, 1, 18, '% Exotic Gold'),
+  research('crystalRespawn', 'Crystal respawn speed', 'Shorten the time before a broken crystal can reform.', [18, 75, 220, 660], 3, 0, -8, '% respawn delay'),
+  research('giantCrystalDamage', 'Giant crystal damage', 'Deal more damage against Giant and Colossal formations.', [36, 125, 430], 4, 1, 15, '% Giant and Colossal damage'),
+  research('metallicCrystalLuck', 'Metallic crystal luck', 'Find more Metallic formations in advanced crystal fields.', [65, 205, 720], 5, 1, 1.2, ' percentage points Metallic chance'),
+  research('titaniumCrystalReward', 'Titanium crystal rewards', 'Earn more Gold from Titanium formations.', [115, 425, 1480], 6, 1, 22, '% Titanium Gold'),
   research('crystalMagnetRange', 'Crystal magnet range', 'Attract nearby resource drops from farther away.', [16, 34, 69], 2, 0, .8, ' m magnet range'),
   research('crystalMagnetSpeed', 'Crystal magnet speed', 'Draw attracted resource drops to you sooner.', [18, 41, 82], 2, 0, 2, ' m/s magnet speed'),
   research('galaxyCrystalResearch', 'Galaxy crystal research', 'Deal more damage and earn more Gold against Galaxy and Infinity formations.',
-    [52, 105, 190], 7, 2, 18, '% Galaxy and Infinity damage and Gold')
+    [160, 620, 2200], 7, 2, 18, '% Galaxy and Infinity damage and Gold')
 ]);
 
 const byId = new Map(CRYSTAL_RESEARCH.map(item => [item.id, item]));

@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { petForm } from './pet-forms.js?v=20261207-1';
 
 const sides = [-1, 1];
 const tau = Math.PI * 2;
@@ -141,7 +142,9 @@ function shades(kit, { hue, accent, variant }, foxy = false) {
   };
 }
 
-function limb(kit, body, { side, front, x, y, z, width, upper, lower, feet, shell, toes }) {
+const giantPawWidth = { fox: 1.13, cat: 1.10, bear: 1.18 };
+
+function limb(kit, body, { side, front, x, y, z, width, upper, lower, feet, shell, toes, giant }) {
   y += .018;
   const hip = joint(body, x * side, y, z);
   const shin = joint(hip, 0, -upper, 0);
@@ -151,13 +154,28 @@ function limb(kit, body, { side, front, x, y, z, width, upper, lower, feet, shel
     [front ? .02 : -.32, 0, .05 * side]).castShadow = true;
   sidePart(kit, shin, feet, 0, -lower * .37, .013, width * .67, lower * .68, width * .72,
     [-.09, 0, 0]);
-  sidePart(kit, foot, feet, 0, -.008, .043, width * .91, .056, width * 1.10,
-    [0, 0, 0]).castShadow = true;
+  const pawWidth = width * (giantPawWidth[giant] || 1);
+  if (giant) {
+    const pad = loft(kit, foot, feet, 'starter-giant-paw', [[-.88, -.007, .016, .004], [-.73, -.006, .54, .035],
+      [-.17, -.004, .81, .057], [.39, -.007, .94, .053], [.96, -.015, .86, .041],
+      [1.14, -.026, .56, .027], [1.28, -.032, .014, .004]]);
+    pad.scale.set(pawWidth, 1, pawWidth);
+    const heel = sidePart(kit, foot, toes, 0, -.047, -.016, pawWidth * .43, .009, pawWidth * .43,
+      undefined, 'bead');
+    heel.name = 'Giant paw heel pad';
+  } else {
+    sidePart(kit, foot, feet, 0, -.008, .043, width * .91, .056, width * 1.10).castShadow = true;
+  }
   for (const n of [-1, 0, 1]) {
-    sidePart(kit, foot, feet, n * width * .48, -.019, .090 + .010 * (1 - Math.abs(n)),
-      width * .29, .035, width * .47, [0, -.09 * n, 0], 'bead');
-    sidePart(kit, foot, toes, n * width * .48, -.013, .090 + .010 * (1 - Math.abs(n)) + width * .42,
-      width * .103, .012, .021, [-.32, -.09 * n, 0], 'bead');
+    const toeX = n * pawWidth * .48;
+    const toeZ = .090 + .010 * (1 - Math.abs(n));
+    sidePart(kit, foot, feet, toeX, -.019, toeZ, pawWidth * .29, .035, pawWidth * .47, [0, -.09 * n, 0], 'bead');
+    sidePart(kit, foot, toes, toeX, -.013, toeZ + pawWidth * .42,
+      pawWidth * .103, .012, giant === 'bear' ? .028 : .021, [-.32, -.09 * n, 0], 'bead');
+    if (giant) {
+      sidePart(kit, foot, toes, toeX, -.044, toeZ, pawWidth * .19, .011, pawWidth * .22,
+        [0, -.09 * n, 0], 'bead').name = 'Giant paw toe pad';
+    }
   }
   return { joint: hip, shin, foot, x: x * side, y, z, upper, lower, side, front, axis: 'x',
     phase: (front === (side > 0) ? 0 : Math.PI) };
@@ -169,9 +187,11 @@ const foxTorso = [[-.67, .57, .013, .017], [-.57, .56, .211, .220], [-.41, .56, 
 function emberPup(kit, anatomy, palette) {
   const { hue, shell, eyes, variant } = palette;
   const { cream, dark, nose, toes, rosy } = shades(kit, palette, true);
-  const amber = kit.paint(variant === 'shiny' ? '#ffead5' : '#f7b659', 0, .03, 'soft');
+  const form = petForm(variant);
+  const giant = form.size === 'giant';
+  const amber = kit.paint(form.shiny ? '#ffead5' : '#f7b659', 0, .03, 'soft');
   const armored = variant === 'titanium' || variant === 'giant-titanium';
-  const tipColor = armored ? kit.steel('#8bcfdf', true) : kit.paint(variant === 'shiny' ? '#ad82dd' : '#74adca', 0, .09, 'soft');
+  const tipColor = armored ? kit.steel('#8bcfdf', true) : kit.paint(form.shiny ? '#ad82dd' : '#74adca', 0, .09, 'soft');
   const body = joint(anatomy);
   const head = joint(body, 0, .807, .279);
   const tail = joint(body, 0, .551, -.584);
@@ -199,6 +219,15 @@ function emberPup(kit, anatomy, palette) {
       blade(kit, ruff, 'twig-fur-ruff', feather ? cream : shell,
         [[-.035, 0, 0, .06, .037], [.038, .012, .001, .077, .062], [.123, -.022, -.025, .048, .04], [.208, -.034, -.052, .003, .003]]);
     }
+    if (giant) {
+      for (let lock = 0; lock < 2; lock++) {
+        const ruff = joint(body, side * (.196 + lock * .039), .685 - lock * .075, .317 - lock * .032);
+        ruff.rotation.set(-.68, -.28 * side, -(.66 + lock * .22) * side);
+        blade(kit, ruff, 'giant-twigpup-chest-lock', lock ? cream : shell,
+          [[-.051, .01, 0, .052, .044], [.020, .012, -.003, .103, .052],
+            [.117, -.025, -.024, .077, .031], [.252, -.068, -.058, .003, .004]]);
+      }
+    }
     const shoulder = joint(body, side * .21, .79, .193);
     shoulder.rotation.set(-1.16, .17 * side, -.67 * side);
     blade(kit, shoulder, 'twig-swept-shoulder', amber, [[-.042, .017, 0, .045, .027],
@@ -213,7 +242,7 @@ function emberPup(kit, anatomy, palette) {
       [.246, -.012, .056, .081, .013], [.396, -.031, .014, .025, .009], [.443, -.038, -.001, .003, .002]]);
     for (const front of [true, false]) joints.push(limb(kit, body, { side, front, x: front ? .222 : .242,
       y: front ? .521 : .473, z: front ? .274 : -.42, width: front ? .111 : .118, upper: front ? .248 : .215,
-      lower: front ? .227 : .214, shell, feet: dark, toes }));
+      lower: front ? .227 : .214, shell, feet: dark, toes, giant: giant ? 'fox' : undefined }));
   }
   loft(kit, tail, shell, 'twig-plume', [[-.67, .204, .113, .093], [-.56, .185, .173, .157], [-.43, .135, .205, .172],
     [-.29, .080, .155, .127], [-.16, .046, .103, .094], [-.02, .004, .083, .079], [.065, -.002, .053, .052]]);
@@ -235,7 +264,9 @@ function mossWhisker(kit, anatomy, palette) {
   const { shell, hue, eyes, variant } = palette;
   const { dark, cream, nose, toes } = shades(kit, palette);
   const leaf = ['titanium', 'giant-titanium'].includes(variant) ? kit.steel('#80bab2', true) : kit.paint('#42875c', 0, .04, 'soft');
-  const lime = variant === 'shiny' ? kit.paint('#f3dd73', 0, .04, 'soft') : kit.paint('#9fc86e', 0, .04, 'soft');
+  const form = petForm(variant);
+  const giant = form.size === 'giant';
+  const lime = form.shiny ? kit.paint('#f3dd73', 0, .04, 'soft') : kit.paint('#9fc86e', 0, .04, 'soft');
   const pink = kit.paint('#f2a6bd', 0, .03, 'soft');
   const amber = kit.paint('#e8b170', 0, .08, 'polished');
   const whisker = kit.paint('#fff1cb', 0, .08, 'soft');
@@ -269,9 +300,15 @@ function mossWhisker(kit, anatomy, palette) {
       sidePart(kit, head, whisker, side * .269, -.080 - stripe * .024, .319 + stripe * .005,
         .141 - stripe * .016, .006, .008, [.1, side * .19, side * (.14 - stripe * .17)], 'bead');
     }
+    if (giant) {
+      const cheek = joint(head, side * .214, -.045, .272);
+      cheek.rotation.set(-.12, .41 * side, -1.17 * side);
+      blade(kit, cheek, 'giant-mosswhisker-cheek-ruff', cream, [[-.062, .008, 0, .028, .038],
+        [.031, .018, .008, .074, .043], [.111, -.010, -.015, .066, .026], [.196, -.034, -.032, .003, .003]]);
+    }
     for (const front of [true, false]) joints.push(limb(kit, body, { side, front, x: front ? .209 : .239,
       y: front ? .458 : .444, z: front ? .259 : -.357, width: .101, upper: front ? .203 : .198, lower: front ? .210 : .201,
-      shell, feet: cream, toes }));
+      shell, feet: cream, toes, giant: giant ? 'cat' : undefined }));
     for (let sprig = 0; sprig < 3; sprig++) {
       const stem = joint(body, side * (.08 + sprig * .089), .807 - sprig * .024, -.035 - sprig * .127);
       stem.rotation.set(-.82 + sprig * .45, 0, -(.49 + sprig * .23) * side);
@@ -304,6 +341,7 @@ function sundrop(kit, anatomy, palette) {
   const { shell, hue, variant, eyes } = palette;
   const { dark, cream, toes, nose } = shades(kit, palette);
   const armored = variant === 'titanium' || variant === 'giant-titanium';
+  const giant = petForm(variant).size === 'giant';
   const glacial = armored || variant === 'diamond';
   const stone = armored ? kit.steel('#647495', true) : kit.paint('#706377', 0, .12, 'soft');
   const warm = kit.paint(glacial ? '#a4f6e0' : '#efb875', .08, .1, 'polished');
@@ -331,10 +369,19 @@ function sundrop(kit, anatomy, palette) {
       [.127, .010, -.016, .094, .088], [.254, .004, .032, .065, .059], [.339, -.010, .106, .027, .028], [.376, -.022, .138, .004, .004]]);
     sidePart(kit, brow, warm, .006, .132, .073, .069, .033, .025, [-.20, .22, -.44 * side], 'facet');
     sidePart(kit, brow, end, -.010, .318, .106, .029, .091, .026, [1.02, 0, -.19 * side], 'gem');
+    if (giant) {
+      const shield = joint(head, side * .303, .102, .098);
+      shield.rotation.set(.42, .53 * side, -1.29 * side);
+      blade(kit, shield, 'giant-sundrop-temple-scute', stone, [[-.051, 0, 0, .047, .041],
+        [.012, .002, .008, .087, .053], [.114, -.027, .024, .079, .037],
+        [.210, -.054, .035, .038, .021], [.258, -.066, .054, .003, .004]]);
+      blade(kit, shield, 'giant-sundrop-scute-seam', warm, [[.018, .002, .055, .014, .007],
+        [.066, -.012, .063, .020, .011], [.147, -.035, .059, .018, .009], [.229, -.066, .057, .004, .003]]);
+    }
     for (const front of [true, false]) {
       const leg = limb(kit, body, { side, front, x: front ? .285 : .320, y: front ? .496 : .471,
         z: front ? .283 : -.46, width: front ? .157 : .173, upper: front ? .225 : .207,
-        lower: front ? .225 : .217, shell, feet: dark, toes });
+        lower: front ? .225 : .217, shell, feet: dark, toes, giant: giant ? 'bear' : undefined });
       sidePart(kit, leg.joint, stone, .103 * side, -.072, .05, .097, .157, .103, [.08, .23 * side, .29 * side], 'facet');
       sidePart(kit, leg.joint, warm, .161 * side, -.045, .07, .039, .091, .036, [0, -.22 * side, .56 * side], 'gem');
       joints.push(leg);

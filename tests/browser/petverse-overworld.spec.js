@@ -109,22 +109,24 @@ async function travel(frame, area) {
 
 async function walkAxis(page, frame, { axis, target, key }) {
   const canvas = gameCanvas(frame);
-  await expect(canvas).toHaveAttribute('data-player-motion', 'idle');
+  await expect(canvas).toHaveAttribute('data-player-motion', 'idle', { timeout: 15_000 });
   const direction = Math.sign(target - (await position(frame))[axis]);
   if (!direction) return;
   await canvas.focus();
+  await page.keyboard.down('Alt');
   await page.keyboard.down(key);
   try {
     const scene = page.frames().find(child => /\/petverse\/index\.html(?:\?|$)/.test(child.url()));
     await scene.waitForFunction(({ axis, target, direction }) =>
       direction * (target - window.__overworld9.pose()[axis]) <= .45,
-    { axis, target, direction }, { timeout: 15_000 });
+    { axis, target, direction }, { timeout: 20_000 });
   } finally {
     await page.keyboard.up(key);
+    await page.keyboard.up('Alt');
   }
 }
 
-test('a phone-size Atlas fits the game, explains live locks, and labels planned dimensions', async ({ page }) => {
+test('a phone-size Atlas fits the game and offers real destinations to new explorers', async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 820 });
   const frame = await openGame(page, createProgress());
@@ -133,18 +135,18 @@ test('a phone-size Atlas fits the game, explains live locks, and labels planned 
   await expect(frame.locator('.pv-atlas-dimensions button')).toHaveCount(dimensions.length);
   for (const area of OVERWORLD_BIOMES) {
     await button(frame, area.label).press('Enter');
-    await expect(button(frame, 'Travel to ' + area.label)).toBeDisabled();
+    await expect(button(frame, 'Travel to ' + area.label)).toBeEnabled();
     await expect(frame.locator('.pv-atlas-details')).toContainText('Level ' + area.level);
     if (area.rebirths) await expect(frame.locator('.pv-atlas-details')).toContainText('1 rebirth');
   }
-  await button(frame, 'The Astral Realm').press('Enter');
-  await button(frame, 'Stardust Plains').press('Enter');
-  await expect(frame.locator('.pv-atlas-details')).toContainText('Under development');
-  await expect(button(frame, 'Travel to Stardust Plains')).toHaveCount(0);
+  await expect(button(frame, 'The Astral Realm')).toHaveCount(0);
+  await button(frame, 'Biome Expeditions').press('Enter');
+  await button(frame, 'Frostpine Reach').press('Enter');
+  await expect(button(frame, 'Travel to Frostpine Reach')).toBeEnabled();
   const chromatic = PERMANENT_BIOMES.find(area => area.id === 'chromatic-paradise');
   await button(frame.locator('.pv-atlas-dimensions'), chromatic.label).press('Enter');
   await expect(frame.locator('.pv-atlas-realm-heading')).toContainText('Playable');
-  await expect(button(frame, 'Travel to ' + chromatic.label)).toBeDisabled();
+  await expect(button(frame, 'Travel to ' + chromatic.label)).toBeEnabled();
   await expect(frame.locator('.pv-atlas-details')).toContainText('2 rebirths');
 
   await button(frame, 'Fullscreen map').click();

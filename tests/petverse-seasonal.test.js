@@ -84,7 +84,7 @@ test('winter restoration requires the four in-world stops and grants its wallet 
   assert.equal(after.progress, progress);
 });
 
-test('named giant and titanium rewards require progression and grant their form on discovery only', () => {
+test('a named festival Giant needs matching Titanium, then grants Giant once', () => {
   const giant = PETS.find(pet => pet.seasonMonth === 12 && pet.preferredVariant === 'giant');
   const titanium = PETS.find(pet => pet.seasonMonth === 12 && pet.preferredVariant === 'titanium');
   const grant = (progress, speciesId) => applyAction(progress, { type: 'seasonClaim', month: 12, speciesId },
@@ -99,10 +99,17 @@ test('named giant and titanium rewards require progression and grant their form 
   assert.equal(grant(accepted, giant.id).event.code, 'season-companion-locked');
   const titaniumReward = grant(accepted, titanium.id);
   assert.equal(titaniumReward.event.pet.variant, 'titanium');
-  accepted.xp = 504;
-  const giantReward = grant(accepted, giant.id);
+  titaniumReward.progress.xp = 504;
+  const revisit = progress => {
+    const next = applyAction(progress, { type: 'seasonAccept', month: 12 }, { now: dec31 }).progress;
+    next.stats.crystalsDestroyed++;
+    return next;
+  };
+  const base = grant(revisit(titaniumReward.progress), giant.id);
+  assert.equal(base.event.pet.variant, 'normal');
+  assert.ok(base.progress.variantDiscoveries.includes(titanium.id + ':titanium'));
+  base.progress.variantDiscoveries.push(giant.id + ':titanium');
+  const giantReward = grant(revisit(base.progress), giant.id);
   assert.equal(giantReward.event.pet.variant, 'giant');
-  const repeat = applyAction(giantReward.progress, { type: 'seasonAccept', month: 12 }, { now: dec31 }).progress;
-  repeat.stats.crystalsDestroyed++;
-  assert.equal(grant(repeat, giant.id).event.pet.variant, 'normal');
+  assert.equal(grant(revisit(giantReward.progress), giant.id).event.pet.variant, 'normal');
 });
