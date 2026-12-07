@@ -71,7 +71,7 @@ test('the nursery preserves prior eggs while disclosing exact weights for Giant 
   assert.equal(EGGS.length, 40 + GIANT_EGGS.length + ATLAS_EGGS.length);
   assert.equal(PETS.filter(pet => pet.bestiary).length, 460 + ATLAS_PETS.length);
   assert.equal(EGGS.filter(egg => egg.bestiary).length, 20 + ATLAS_EGGS.length);
-  assert.equal(VARIANTS.length, 13);
+  assert.equal(VARIANTS.length, 15);
   assert.deepEqual(new Set(EGGS.flatMap(egg => egg.pool.map(entry => entry.speciesId))),
     new Set(PETS.filter(pet => !pet.seasonMonth).map(pet => pet.id)));
   for (const egg of EGGS) {
@@ -79,7 +79,7 @@ test('the nursery preserves prior eggs while disclosing exact weights for Giant 
     if (!egg.special) assert.equal(egg.pool.length, egg.id === 'caldera-relic' ? 2 : standardSize);
     assert.equal(egg.pool.reduce((sum, pet) => sum + pet.weight, 0), 10_000);
   }
-  assert.equal(VARIANTS.reduce((sum, variant) => sum + variant.weight, 0), 2_000_000_000);
+  assert.equal(VARIANTS.reduce((sum, variant) => sum + variant.weight, 0), 2_000_000_000_000);
   const standard = { speciesId: 'sundrop', variant: 'normal' };
   assert.ok(petPower({ ...standard, variant: 'shiny' }) > petPower(standard));
   assert.equal(createProgress().discovered.length, 1);

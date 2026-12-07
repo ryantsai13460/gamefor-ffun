@@ -1,12 +1,13 @@
-import { petForm, VARIANTS } from './pet-forms.js?v=20261203-5';
+import { HATCH_TICKETS, METALLIC_HATCH_TIERS, petForm, VARIANTS } from './pet-forms.js?v=20261207-1';
 import { RARITY_SHOP_SITE } from './research-sites.js?v=20261203-5';
-import { isChromaticMaterial, metallicAndChromatic } from './appearance-labels.js?v=20261203-6';
+import { isChromaticMaterial } from './appearance-labels.js?v=20261207-1';
 
-const isRareMaterial = material => material === 'metallic' || isChromaticMaterial(material);
+const isMetalTier = form => Object.hasOwn(METALLIC_HATCH_TIERS, form.id);
 
 export const HATCH_VARIANT_GROUPS = Object.freeze([
   { id: 'shiny', label: 'Shiny forms' },
-  { id: 'metallic', label: metallicAndChromatic + ' forms' },
+  { id: 'metallic', label: 'Standard Metallic forms' },
+  { id: 'chromatic', label: 'Chromatic forms' },
   { id: 'giant', label: 'Giant forms' }
 ].map(Object.freeze));
 
@@ -17,11 +18,11 @@ const upgrade = (id, name, amount, effect, level, currency, costs, description) 
 });
 export const RARITY_SHOP_UPGRADES = Object.freeze([
   upgrade('shinyLuck', 'Shiny Luck', .15, 'luck', 2, 'sunbeams', [160, 430, 950, 1800],
-    'Adds 15% of the original weight per rank to every Shiny form, including Shiny Chrome and Shiny Giant.'),
-  upgrade('metallicLuck', metallicAndChromatic + ' Luck', .30, 'luck', 4, 'crystals', [12, 28, 60, 115],
-    'Adds 30% of the original weight per rank to Metallic and all Chromatic forms, including Shiny Chrome and Giant Titanium.'),
+    'Adds 15% of the original Shiny hatch weight per rank.'),
+  upgrade('metallicLuck', 'Metallic Luck', .30, 'luck', 4, 'crystals', [12, 28, 60, 115],
+    'Adds 30% of the original weight per rank to Chrome, Gold, Diamond, Obsidian, and Titanium.'),
   upgrade('giantLuck', 'Giant Luck', .20, 'luck', 5, 'crystals', [14, 36, 72, 130],
-    'Adds 20% of the original weight per rank to Giant forms on mixed rolls. The Giant Resonance Egg stays guaranteed Giant.'),
+    'Adds 20% of the original discovery chance per rank to eligible Giant Crystal spawns.'),
   upgrade('hatchPace', 'Hatch Speed', .10, 'pace', 2, 'sunbeams', [120, 360, 810, 1550],
     'Increases hatching rate by 10% per rank, which shortens the wait between egg hatches.'),
   upgrade('companionPace', 'Pet Movement Speed', .10, 'speed', 2, 'sunbeams', [135, 380, 840, 1620],
@@ -31,8 +32,9 @@ export const RARITY_SHOP_UPGRADES = Object.freeze([
 ]);
 
 const upgradeById = new Map(RARITY_SHOP_UPGRADES.map(item => [item.id, item]));
-const baseTickets = VARIANTS.reduce((total, form) => total + form.weight, 0);
-const giantOnly = Object.freeze([petForm('giant')]);
+const standardForms = Object.freeze(VARIANTS.filter(form => form.weight > 0));
+const giantOnly = Object.freeze([Object.freeze({ ...petForm('giant'), weight: 1 })]);
+export const GIANT_CRYSTAL_TICKETS = 25_000_000;
 const money = { sunbeams: 'Gold', crystals: 'Crystals' };
 const integerFormat = new Intl.NumberFormat('en-US');
 const percentFormat = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 3 });
@@ -54,21 +56,25 @@ export function hatchInterval(upgrades) {
 }
 
 function groupsFor(form) {
-  return [...(isRareMaterial(form.material) ? ['metallic'] : []),
+  return [...(isMetalTier(form) ? ['metallic'] : []), ...(isChromaticMaterial(form.material) ? ['chromatic'] : []),
     ...(form.shiny ? ['shiny'] : []), ...(form.size === 'giant' ? ['giant'] : [])];
+}
+
+export function giantCrystalChance(upgrades) {
+  const weight = 5 + rankOf(upgrades, 'giantLuck', upgradeById.get('giantLuck').costs.length);
+  return { weight, total: GIANT_CRYSTAL_TICKETS, probability: weight / GIANT_CRYSTAL_TICKETS };
 }
 
 export function hatchVariantWeights(upgrades, { seasonal = false, giantExclusive = false } = {}) {
   if (giantExclusive) return giantOnly;
-  const oldLuck = 1 + rankOf(upgrades, 'variantLuck', 3) * .20 + (seasonal ? rankOf(upgrades, 'seasonalInsight', 3) * .15 : 0);
-  const shiny = rarityShopMultiplier(upgrades, 'shinyLuck');
-  const giant = rarityShopMultiplier(upgrades, 'giantLuck');
-  const metallic = rarityShopMultiplier(upgrades, 'metallicLuck');
-  if (oldLuck === 1 && shiny === 1 && giant === 1 && metallic === 1) return VARIANTS;
-  const boosted = VARIANTS.slice(1).map(form => ({ ...form, weight: Math.round(form.weight * oldLuck *
-    (form.shiny ? shiny : 1) * (form.size === 'giant' ? giant : 1) * (isRareMaterial(form.material) ? metallic : 1)) }));
+  const bonus = 100 + rankOf(upgrades, 'variantLuck', 3) * 20 + (seasonal ? rankOf(upgrades, 'seasonalInsight', 3) * 15 : 0);
+  const shiny = Math.round(rarityShopMultiplier(upgrades, 'shinyLuck') * 100);
+  const metallic = Math.round(rarityShopMultiplier(upgrades, 'metallicLuck') * 100);
+  if (bonus === 100 && shiny === 100 && metallic === 100) return standardForms;
+  const boosted = standardForms.slice(1).map(form => ({ ...form, weight: form.weight * bonus *
+    (form.shiny ? shiny : isMetalTier(form) ? metallic : 100) / 10_000 }));
   // Upgrades spend tickets from Normal, so every boosted chance is measured against the same total.
-  const remaining = baseTickets - boosted.reduce((total, form) => total + form.weight, 0);
+  const remaining = HATCH_TICKETS - boosted.reduce((total, form) => total + form.weight, 0);
   return [{ ...VARIANTS[0], weight: remaining }, ...boosted];
 }
 
@@ -107,6 +113,10 @@ export function nearRarityShop(position) {
 
 function previewEffect(progress, item, rank) {
   if (item.effect === 'luck') {
+    if (item.id === 'giantLuck') {
+      const { weight, total } = giantCrystalChance({ ...progress.upgrades, giantLuck: rank });
+      return formatHatchChance(weight, total) + ' per eligible crystal';
+    }
     const odds = hatchVariantWeights({ ...progress.upgrades, [item.id]: rank });
     const group = item.id.slice(0, -'Luck'.length);
     const { weight, total } = hatchGroupChance(odds, group);

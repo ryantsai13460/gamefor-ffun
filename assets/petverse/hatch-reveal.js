@@ -1,15 +1,18 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { isChromaticMaterial } from './appearance-labels.js?v=20261203-6';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-6';
-import { petForm } from './pet-forms.js?v=20261203-6';
-import { rareGlowStrength } from './preferences.js?v=20261203-6';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-1';
+import { petForm } from './pet-forms.js?v=20261207-1';
+import { rareGlowStrength } from './preferences.js?v=20261207-1';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
+import { hatchRevealCue } from './sound.js?v=20261207-1';
 
 const TAU = Math.PI * 2;
 const smooth = THREE.MathUtils.smoothstep;
 const standardTiming = { crackAt: .70, splitAt: 1.55, emergeAt: 1.80, openedAt: 2.40, endAt: 4.85 };
+const shinyTiming = { crackAt: .59, splitAt: 1.30, emergeAt: 1.59, openedAt: 2.21, endAt: 5.55 };
 const metalTiming = { crackAt: .82, splitAt: 1.78, emergeAt: 2.18, openedAt: 3.02, endAt: 6.00 };
 const giantTiming = { crackAt: .80, splitAt: 1.90, emergeAt: 2.32, openedAt: 3.14, endAt: 6.10 };
+const breakthroughTiming = { crackAt: .25, splitAt: 1.02, emergeAt: 1.48, openedAt: 2.31, endAt: 5.50 };
+const giantCrystal = { id: 'giant-crystal', name: 'Giant Crystal breakthrough', color: '#756cb3' };
 
 const styles = {
   forest: { room: '#12332f', shadow: '#254839', spark: '#caf0a4', segments: 6, effect: 'leaf' },
@@ -22,8 +25,8 @@ const styles = {
 
 const variantLights = {
   shiny: '#fff0ad', metallic: '#adc8ff', chrome: '#d8f1ff', 'shiny-chrome': '#ecddff', gold: '#ffbb54',
-  diamond: '#b4fbff', obsidian: '#b591ed', titanium: '#7fffe5', mythic: '#fbacd7', giant: '#ffd692',
-  'giant-titanium': '#caffee'
+  diamond: '#b4fbff', obsidian: '#b591ed', titanium: '#b6d9ff', mythic: '#fbacd7', giant: '#ffd692',
+  chromatic: '#f1c5ff', 'giant-chromatic': '#f1c5ff', 'giant-titanium': '#cce6ff', 'shiny-giant': '#fff0ad'
 };
 
 const metalThemes = {
@@ -32,17 +35,32 @@ const metalThemes = {
   gold: { room: '#392a20', shadow: '#665034', spark: '#ffd67e', metal: '#ce9038', mark: 'sun', rank: 3 },
   diamond: { room: '#18323b', shadow: '#2b5562', spark: '#a0f5ff', metal: '#53bed2', mark: 'kite', rank: 4 },
   obsidian: { room: '#251f39', shadow: '#44365d', spark: '#d6b4fa', metal: '#78569e', mark: 'facet', rank: 5 },
-  titanium: { room: '#142d38', shadow: '#315560', spark: '#caffef', metal: '#7fa6ad', mark: 'shield', rank: 6 }
+  titanium: { room: '#131f35', shadow: '#374c72', spark: '#d1e9ff', metal: '#a3c1ed', mark: 'shield', rank: 33 }
 };
+const shinyRoom = { room: '#2b2744', shadow: '#474165', spark: '#ffdf99' };
+const prismRoom = { room: '#282548', shadow: '#53436c', spark: '#efc8ff' };
+const prismTones = ['#f6b0e4', '#e2c6ff', '#8ce8ed', '#a3baff', '#f5d697'];
+const starTones = ['#fff5d6', '#ffe2a2', '#d2c4ff'];
+const prismRim = [new THREE.Color(prismTones[1]), new THREE.Color(prismTones[2])];
 
 const isTitanium = variant => petForm(variant).material === 'titanium';
 
 function revealType(variant) {
   const form = petForm(variant);
-  if (form.size === 'giant') return { kind: 'giant', priority: form.material === 'titanium' ? 102 : 101 };
+  if (form.size === 'giant') return { kind: 'giant', priority: form.material === 'titanium' ? 103 : form.material === 'chromatic' ? 102 : 101 };
+  if (form.material === 'chromatic') return { kind: 'chromatic', priority: 34 };
+  if (form.material === 'titanium') return { kind: 'titanium', priority: metalThemes.titanium.rank, metal: metalThemes.titanium };
   if (form.shiny) return { kind: 'shiny', priority: form.material === 'chrome' ? 22 : 21 };
   if (Object.hasOwn(metalThemes, variant)) return { kind: 'metallic', priority: metalThemes[variant].rank, metal: metalThemes[variant] };
   return { kind: 'standard', priority: 0 };
+}
+
+function revealColors(variant, style) {
+  const view = revealType(variant);
+  if (isTitanium(variant)) return metalThemes.titanium;
+  if (petForm(variant).material === 'chromatic') return prismRoom;
+  if (petForm(variant).shiny) return shinyRoom;
+  return view.metal || style;
 }
 
 export function eggRevealStyle(egg, charged = false) {
@@ -79,6 +97,12 @@ function border(t, panel, style) {
 }
 
 function shellPoint(y, theta, style) {
+  if (style.crystal) {
+    const contour = y < .2 ? THREE.MathUtils.lerp(.71, 1.28, y / .2)
+      : y < .68 ? THREE.MathUtils.lerp(1.28, 1.12, (y - .2) / .48) : 1.12 * (1 - y) / .32;
+    const elbow = (.08 * y ** 2.2 + .045 * Math.sin(theta * 3)) * (1 - y);
+    return [Math.cos(theta) * (contour + elbow) + y * y * .15, 2.48 * y, Math.sin(theta) * (contour + elbow)];
+  }
   const bell = Math.pow(Math.sin(Math.PI * y), .54 + .16 * y) * (1.12 - .38 * y);
   const facets = style.effect === 'shard' ? .93 + .08 * Math.cos(6 * theta) : 1;
   return [Math.cos(theta) * bell * facets, 2.25 * y, Math.sin(theta) * bell * facets];
@@ -89,7 +113,7 @@ function shellGeometry(panel, style, body) {
   const colors = [];
   const triangles = [];
   const rows = 21;
-  const splits = style.effect === 'shard' ? 4 : 8;
+  const splits = style.crystal ? 1 : style.effect === 'shard' ? 4 : 8;
   for (let row = 0; row < rows; row += 1) {
     const y = row / (rows - 1);
     for (let step = 0; step <= splits; step += 1) {
@@ -114,6 +138,82 @@ function shellGeometry(panel, style, body) {
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+function makeDiscoveryStars(room, tones, count) {
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3);
+  const blooms = new THREE.Float32BufferAttribute(new Float32Array(count), 1);
+  const colors = new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3);
+  positions.setUsage(THREE.DynamicDrawUsage);
+  blooms.setUsage(THREE.DynamicDrawUsage);
+  tones = tones.map(color => new THREE.Color(color));
+  for (let i = 0; i < count; i++) {
+    const color = tones[i % tones.length];
+    colors.setXYZ(i, color.r, color.g, color.b);
+  }
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('bloom', blooms);
+  geometry.setAttribute('tint', colors);
+  const material = new THREE.ShaderMaterial({
+    depthWrite: false, transparent: true, uniforms: { pixelScale: { value: 1 } },
+    vertexShader: `
+      uniform float pixelScale;
+      attribute float bloom;
+      attribute vec3 tint;
+      varying float brightness;
+      varying vec3 color;
+
+      void main() {
+        color = tint;
+        brightness = bloom;
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * view;
+        gl_PointSize = clamp(pixelScale * (8.0 + bloom * 15.0), 2.0, 39.0);
+      }`,
+    fragmentShader: `
+      varying float brightness;
+      varying vec3 color;
+
+      void main() {
+        vec2 uv = abs((gl_PointCoord - 0.5) * 2.0);
+        float distanceToTip = min(uv.x + uv.y * 4.2, uv.y + uv.x * 4.2);
+        float gem = 1.0 - smoothstep(0.39, 0.70, distanceToTip);
+        float halo = (1.0 - smoothstep(0.09, 0.95, length(uv))) * 0.16;
+        gl_FragColor = vec4(mix(color, vec3(1.0), gem * .31), (gem * .9 + halo) * brightness);
+        #include <colorspace_fragment>
+      }`
+  });
+  const mesh = new THREE.Points(geometry, material);
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  room.add(mesh);
+  return { mesh, positions, blooms, count };
+}
+
+function animateDiscoveryStars(stars, time, timing, bounds, center, aspect, giant, strength) {
+  const { mesh, positions, blooms, count } = stars;
+  const age = time - timing.emergeAt;
+  const appear = smooth(age, -.32, .51);
+  const fade = 1 - .66 * smooth(time, timing.openedAt + .88, timing.endAt);
+  mesh.visible = appear * strength > .025;
+  if (!mesh.visible) return;
+  mesh.material.uniforms.pixelScale.value = Math.min(1, aspect + .42);
+  const span = Math.max(.86, bounds.x * .66, bounds.z * .49);
+  const rise = Math.max(.48, bounds.y * .49);
+  for (let i = 0; i < count; i++) {
+    const angle = i * 2.399963 + age * (giant ? .17 : .28);
+    const distance = span * (.81 + (i % 4) * .14 + smooth(age, -.3, 2.4) * .23);
+    const flicker = .52 + .48 * (.5 + .5 * Math.cos(age * (1.03 + i % 3 * .20) + i * 1.9));
+    const hint = smooth(age, -.35 + i % 6 * .13, .44 + i % 5 * .17);
+    const bloom = (.48 + (i % 4) * .115) * flicker * hint * appear * fade * strength;
+    positions.setXYZ(i, center.x + Math.cos(angle) * distance,
+      Math.max(.12, center.y + Math.sin(angle * .77 + i * .61) * rise + age * .10),
+      center.z + Math.sin(angle) * Math.max(.56, bounds.z * .51));
+    blooms.setX(i, bloom);
+  }
+  positions.needsUpdate = true;
+  blooms.needsUpdate = true;
 }
 
 function crackGeometry(panel, style) {
@@ -293,16 +393,16 @@ function makeFinishLight(kit, room, variant) {
         varying vec2 localPoint;
         void main() {
           float radius = length(localPoint);
-          float veil = (1.0 - smoothstep(0.19, 0.97, radius)) * 0.49;
-          float core = (1.0 - smoothstep(0.05, 0.49, radius)) * 0.31;
-          gl_FragColor = vec4(0.53, 0.98, 1.0, (veil + core) * strength);
+          float veil = (1.0 - smoothstep(0.19, 0.97, radius)) * 0.64;
+          float core = (1.0 - smoothstep(0.05, 0.49, radius)) * 0.34;
+          gl_FragColor = vec4(0.59, 0.85, 1.0, (veil + core) * strength);
         }`
     });
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     halo.name = 'Titanium aura';
     halo.visible = false;
     room.add(halo);
-    const spill = new THREE.PointLight('#9cffee', 0, 9, 1.75);
+    const spill = new THREE.PointLight('#94bfff', 0, 9, 1.75);
     room.add(spill);
     return { halo, spill };
   }
@@ -320,12 +420,13 @@ function makeFinishLight(kit, room, variant) {
   return { points, material };
 }
 
-function makeSlot(kit, egg, entry, style, effects, glowStrength) {
+function makeSlot(kit, egg, entry, style, effects, glowStrength, graphics) {
   const { pet, species } = entry;
   const { kind, metal } = revealType(pet.variant);
   const giant = kind === 'giant';
-  const titanium = isTitanium(pet.variant);
-  const colors = metal || (titanium ? metalThemes.titanium : style);
+  const { material, shiny } = petForm(pet.variant);
+  const chromatic = material === 'chromatic';
+  const colors = revealColors(pet.variant, style);
   const room = new THREE.Scene();
   room.background = new THREE.Color(colors.room);
   room.fog = new THREE.FogExp2(colors.room, giant ? .022 : .036);
@@ -340,6 +441,16 @@ function makeSlot(kit, egg, entry, style, effects, glowStrength) {
   const chamber = giant ? makeGiantStage(kit, room, glow, effects) : null;
   const foundry = metal ? makeMetalStage(kit, room, metal, effects) : null;
   const finishLight = effects && glowStrength > 0 ? makeFinishLight(kit, room, pet.variant) : null;
+  const starsEnabled = effects && glowStrength > 0 && (
+    chromatic && graphics.chromeSparkles !== false || shiny && graphics.shinyEffects !== false);
+  const starCount = graphics.particles === 'low' ? 8 : giant ? 19 : 14;
+  const stars = starsEnabled ? makeDiscoveryStars(room, chromatic ? prismTones : starTones, starCount) : null;
+  const appearanceEffects = {
+    particles: effects ? 'low' : 'off',
+    shine: effects && graphics.shinyEffects !== false,
+    metalGlints: effects && graphics.chromeSparkles !== false,
+    intensity: glowStrength, petGlow: graphics.petGlow !== false, reducedEffects: graphics.reducedEffects
+  };
   kit.mesh(room, 'beam', basePaint, 0, -.17, 0, 1.52, .31, 1.52);
   kit.mesh(room, 'beam', basePaint, 0, -.34, 0, 1.82, .10, 1.82);
   kit.mesh(room, 'ring', trace, 0, -.027, 0, 1.54, 1.54, .31, [Math.PI / 2, 0, 0]);
@@ -377,15 +488,16 @@ function makeSlot(kit, egg, entry, style, effects, glowStrength) {
   const center = box.getCenter(new THREE.Vector3());
   creature.visible = false;
   const rare = Object.hasOwn(variantLights, pet.variant);
-  const motes = effects && !metal ? makeMotes(kit, room, kind === 'shiny' ? styles.celestial : style, glow, rare) : [];
+  const motes = effects && !metal && (style.crystal || !stars && !shiny && !chromatic)
+    ? makeMotes(kit, room, style, glow, rare) : [];
   const camera = new THREE.PerspectiveCamera(35, 1, .05, 90);
   return { room, shell, camera, pieces, seams, seamMaterial, panelMaterial, light, creature, base, bounds, center,
-    motes, rare, giant, kind, chamber, foundry, rim, species, effects, finishLight, glowStrength };
+    motes, rare, giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny, appearanceEffects };
 }
 
 function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const { shell, creature, camera, pieces, seams, seamMaterial, base, bounds, center, light, motes, rare,
-    giant, kind, chamber, foundry, rim, species, effects, finishLight, glowStrength } = slot;
+    giant, chamber, foundry, rim, species, effects, finishLight, glowStrength, stars, chromatic, shiny, appearanceEffects } = slot;
   const { crackAt, splitAt, emergeAt, openedAt, endAt } = timing;
   const opening = smooth(time, splitAt, openedAt);
   const cracks = reduced ? 0 : smooth(time, crackAt, splitAt);
@@ -401,10 +513,12 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   for (let i = 0; i < pieces.length; i += 1) {
     const theta = (i + .5) / pieces.length * TAU;
     const piece = pieces[i];
-    const flare = style.effect === 'shard' ? 1.66 : style.effect === 'bubble' ? 1.29 : 1.39;
-    piece.position.set(Math.cos(theta) * opening * flare, opening * (style.effect === 'bubble' ? .69 : .24) - opening ** 3 * 1.10,
+    const flare = style.crystal ? 2.76 : style.effect === 'shard' ? 1.66 : style.effect === 'bubble' ? 1.29 : 1.39;
+    const arc = style.crystal ? Math.sin(Math.PI * opening) * (.25 + i % 3 * .15) : opening * (style.effect === 'bubble' ? .69 : .24);
+    piece.position.set(Math.cos(theta) * opening * flare, arc - opening ** 3 * 1.10,
       Math.sin(theta) * opening * flare);
-    piece.rotation.set(Math.sin(theta) * opening * 1.03, angle * (i % 2 ? 1 : -1), -Math.cos(theta) * opening * 1.03);
+    const lean = opening * (style.crystal ? 1.52 : 1.03);
+    piece.rotation.set(Math.sin(theta) * lean, (style.crystal ? .31 * opening : angle) * (i % 2 ? 1 : -1), -Math.cos(theta) * lean);
     seams[i].geometry.setDrawRange(i % 2 ? 9 - count : 0, count);
     seams[i].visible = cracks > .03 && opening < .22;
   }
@@ -415,12 +529,16 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const reaction = reduced ? 0 : Math.sin(Math.PI * smooth(time, emergeAt, openedAt + .69));
   const landing = giant && !reduced ? smooth(time, emergeAt, openedAt + .18) : 1;
   const settle = (1 - landing) * reaction;
+  const rotatingShowcase = shiny || chromatic;
+  const turning = rotatingShowcase ? smooth(time, emergeAt, endAt) * (giant ? .71 : .96) : 0;
+  const yaw = reduced ? .20 : (giant ? .72 - .94 * landing : .48 - .33 * rise) +
+    reaction * .18 + .055 * Math.sin(time * 1.4 + index) + turning;
   if (reveal) {
     creature.scale.copy(base).multiplyScalar(reduced ? 1 : (giant ? .57 + .43 * rise : .32 + .68 * rise));
     creature.position.y = reduced ? 0 : giant ? settle * (flying ? .63 : .21) : (-.25 + .25 * rise) + reaction * .30;
-    creature.rotation.y = reduced ? .20 : (giant ? .72 - .94 * landing : .48 - .33 * rise) + reaction * .18 + .055 * Math.sin(time * 1.4 + index);
+    creature.rotation.y = yaw;
     animateCompanion(creature, time, { reducedMotion: reduced, celebration: reaction, state: reaction > .15 ? 'celebrating' : 'idle',
-      greeting: giant ? reaction * .37 : 0, activity: giant && flying ? settle * .44 : 0 });
+      greeting: giant ? reaction * .37 : 0, activity: giant && flying ? settle * .44 : 0, appearanceEffects });
   }
   if (chamber) {
     const { halo, crest, wave, waveMaterial } = chamber;
@@ -461,20 +579,21 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
     const mote = motes[i];
     mote.visible = sparkle > .045;
     if (!mote.visible) continue;
-    const turn = i * 2.399963 + (time - splitAt) * (kind === 'shiny' ? .45 : style.effect === 'leaf' ? .75 : .29);
+    const turn = i * 2.399963 + (time - splitAt) * (style.effect === 'leaf' ? .75 : .29);
     const radius = ((.73 + (i % 6) * .23) * (.80 + opening * .43) + (time - splitAt) * .09) * (giant ? 1.68 : 1);
-    const height = (.26 + i % 5 * .37 + (kind === 'shiny' ? .76 : float) * (time - splitAt) + Math.sin(time * 3.2 + i) * .15) * (giant ? 1.24 : 1);
+    const height = (.26 + i % 5 * .37 + float * (time - splitAt) + Math.sin(time * 3.2 + i) * .15) * (giant ? 1.24 : 1);
     const size = (.041 + i % 3 * .023) * sparkle;
     mote.position.set(Math.cos(turn) * radius, height, Math.sin(turn) * radius);
     mote.rotation.set(time + index, turn, time * 1.2 + i);
-    const leaf = kind !== 'shiny' && style.effect === 'leaf';
+    const leaf = style.effect === 'leaf';
     mote.scale.set(size, size * (leaf ? .43 : 1.24), size * (leaf ? 2 : 1));
   }
   const targetWidth = Math.max(bounds.x, bounds.z * .66, 1.7);
   const targetHeight = Math.max(bounds.y, 1.45);
   const cameraAge = reduced ? 1 : smooth(time, splitAt + .03, openedAt + .52);
   const orbit = giant ? THREE.MathUtils.lerp(.21, -.29, cameraAge) : time * .12 * (1 - cameraAge) + (rare ? .17 : .09) - cameraAge * .1;
-  const width = giant ? Math.max(bounds.x * .85 + bounds.z * .49, targetWidth) : targetWidth;
+  const width = rotatingShowcase ? Math.max(targetWidth, bounds.x * Math.abs(Math.cos(yaw - orbit)) +
+    bounds.z * Math.abs(Math.sin(yaw - orbit))) : giant ? Math.max(bounds.x * .85 + bounds.z * .49, targetWidth) : targetWidth;
   const extent = Math.max(targetHeight * (giant ? 1.58 : 1.43), width * 1.12 / Math.max(.31, aspect), 3.18);
   const field = (Math.PI / 180) * camera.fov * .5;
   const startWidth = Math.max(giant ? 3.63 : 3.03, (giant ? 2.83 : 2.26) / Math.max(.31, aspect));
@@ -482,24 +601,30 @@ function animateSlot(slot, style, timing, time, aspect, index, reduced) {
   const depthMargin = giant ? (bounds.z * Math.abs(Math.cos(orbit)) + bounds.x * Math.abs(Math.sin(orbit))) * .37 : 0;
   const length = THREE.MathUtils.lerp(startWidth / (2 * Math.tan(field)), extent / (2 * Math.tan(field)) + depthMargin, cameraAge);
   const height = THREE.MathUtils.lerp(giant ? 1.34 : 1.09, Math.max(.64, center.y * (giant ? .91 : .92)), cameraAge);
-  const x = center.x * cameraAge, z = center.z * cameraAge * (giant ? .79 : 1);
+  const followX = rotatingShowcase ? center.x * Math.cos(yaw) + center.z * Math.sin(yaw) : center.x;
+  const followZ = rotatingShowcase ? center.z * Math.cos(yaw) - center.x * Math.sin(yaw) : center.z;
+  const x = followX * cameraAge, z = followZ * cameraAge * (giant ? .79 : 1);
   const elevation = giant ? THREE.MathUtils.lerp(.16, .095, cameraAge) : .16;
   camera.position.set(x + Math.sin(orbit) * length, height + length * elevation, z + Math.cos(orbit) * length);
   camera.lookAt(x, height, z);
   camera.aspect = aspect;
   camera.far = Math.max(90, length * 2.2);
   camera.updateProjectionMatrix();
+  if (stars && !reduced) animateDiscoveryStars(stars, time, timing, bounds, center, aspect, giant, glowStrength);
+  if (chromatic && !reduced && appearanceEffects.metalGlints) {
+    rim.color.copy(prismRim[0]).lerp(prismRim[1], .5 + .5 * Math.sin(time * .48));
+  }
   if (finishLight?.halo) {
     const { halo, spill } = finishLight;
     // A steady backlight reaches full intensity once and stays there through the result inspection.
     const strength = glowStrength * (reduced ? .42 : smooth(time, emergeAt - .19, openedAt + .42));
-    const span = Math.max(1.77, bounds.y * .82, bounds.x * .76);
+    const span = Math.max(2.25, bounds.y * .82, bounds.x * .76);
     halo.visible = strength > .004;
     halo.material.uniforms.strength.value = strength;
     halo.position.set(x, height, z - Math.max(.95, bounds.z * .51));
     halo.quaternion.copy(camera.quaternion);
     halo.scale.set(span, span * .90, 1);
-    spill.intensity = (giant ? 18 : 10.5) * strength;
+    spill.intensity = (giant ? 19 : 17) * strength;
     spill.distance = Math.max(6.8, span * 4.2);
     spill.position.set(x - span * .56, height + span * .63, z + span * .73);
     rim.intensity = Math.max(rim.intensity, 2.4 + 2.75 * strength);
@@ -538,7 +663,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   const glowStrength = rareGlowStrength(graphics);
   kit.setRareGlow(glowStrength);
   kit.setMetalReflections(graphics.environmentReflections !== false);
-  const slots = entries.map(entry => makeSlot(kit, egg, entry, style, effects, glowStrength));
+  const slots = entries.map(entry => makeSlot(kit, egg, entry, style, effects, glowStrength, graphics));
   let last = -Infinity;
   let lastFrame;
   let frame;
@@ -549,7 +674,9 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   let at = 0;
   let focus = reducedMotion && featured >= 0 ? featured : -1;
   const view = featured >= 0 ? revealType(entries[featured].pet.variant) : { kind: 'standard' };
-  const timing = view.kind === 'giant' ? giantTiming : slots.some(slot => slot.foundry) ? metalTiming : standardTiming;
+  const timing = style.crystal ? breakthroughTiming : view.kind === 'giant' ? giantTiming :
+    view.kind === 'shiny' || view.kind === 'chromatic' ? shinyTiming :
+    slots.some(slot => slot.foundry) ? metalTiming : standardTiming;
 
   function paint() {
     if (stopped) return;
@@ -596,6 +723,10 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
 
   function draw(now) {
     if (stopped || paused) return;
+    if (document.hidden) {
+      lastFrame = undefined;
+      return;
+    }
     const { endAt } = timing;
     const elapsed = lastFrame === undefined ? 0 : Math.min(.22, (now - lastFrame) / 1000);
     at = reducedMotion ? endAt : Math.min(endAt, at + elapsed);
@@ -608,7 +739,12 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   }
 
   function resetClock() { lastFrame = undefined; }
-  document.addEventListener('visibilitychange', resetClock);
+  function visibility() {
+    cancelAnimationFrame(frame);
+    resetClock();
+    if (!document.hidden && !paused && !stopped && at < timing.endAt) frame = requestAnimationFrame(draw);
+  }
+  document.addEventListener('visibilitychange', visibility);
   const observer = new ResizeObserver(repaint);
   observer.observe(canvas);
   frame = requestAnimationFrame(draw);
@@ -618,7 +754,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
     paused = !paused;
     cancelAnimationFrame(frame);
     resetClock();
-    if (!paused) frame = requestAnimationFrame(draw);
+    if (!paused && !document.hidden) frame = requestAnimationFrame(draw);
     return paused;
   }
 
@@ -636,7 +772,7 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
-    document.removeEventListener('visibilitychange', resetClock);
+    document.removeEventListener('visibilitychange', visibility);
     for (const slot of slots) {
       disposeModelInstances(slot.creature);
       for (const mesh of [...slot.pieces, ...slot.seams]) mesh.geometry.dispose();
@@ -646,6 +782,8 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
       slot.finishLight?.material?.dispose();
       slot.finishLight?.halo?.geometry.dispose();
       slot.finishLight?.halo?.material.dispose();
+      slot.stars?.mesh.geometry.dispose();
+      slot.stars?.mesh.material.dispose();
       if (slot.chamber) {
         slot.chamber.waveMaterial?.dispose();
         slot.chamber.backdrop.geometry.dispose();
@@ -659,26 +797,34 @@ function createStage(canvas, egg, entries, style, { effects, graphics, reducedMo
   return { dispose, setFocus, skip, togglePause };
 }
 
-export function openHatchReveal(root, { el, button, egg, entries, effects, graphics = {}, reducedMotion, charged, onSound, onClose }) {
-  const family = eggRevealStyle(egg, charged);
-  const style = styles[family];
+export function openHatchReveal(root, { el, button, egg, entries, effects = true, graphics = {},
+  reducedMotion, charged, source = 'egg', onSound, onClose }) {
+  const breakthrough = source === 'giant-crystal';
+  egg = breakthrough ? giantCrystal : egg;
+  const family = breakthrough ? 'crystal' : eggRevealStyle(egg, charged);
+  const style = breakthrough ? { ...styles.crystal, crystal: true } : styles[family];
+  effects = effects && !graphics.reducedEffects && graphics.particles !== 'off';
+  reducedMotion = Boolean(reducedMotion || graphics.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const featured = featuredHatchIndex(entries);
   const spotlight = entries[featured];
   const view = spotlight ? revealType(spotlight.pet.variant) : { kind: 'standard' };
-  const { kind, metal } = view;
+  const { kind } = view;
   const titanium = spotlight && isTitanium(spotlight.pet.variant);
-  const chromatic = spotlight && isChromaticMaterial(petForm(spotlight.pet.variant).material);
-  const displayRoom = titanium ? metalThemes.titanium.room : metal?.room || style.room;
+  const chromatic = spotlight && petForm(spotlight.pet.variant).material === 'chromatic';
+  const colors = spotlight ? revealColors(spotlight.pet.variant, style) : style;
+  const cue = hatchRevealCue(spotlight?.pet.variant);
   const dialog = el('dialog', 'pv-hatch-cinematic');
   dialog.setAttribute('aria-labelledby', 'pv-hatch-cinematic-title');
   dialog.dataset.eggFamily = family;
   dialog.dataset.hatchKind = kind;
+  dialog.dataset.hatchSource = source;
   if (kind === 'giant') dialog.dataset.hatchSize = 'giant';
-  if (metal) dialog.dataset.hatchMaterial = spotlight.pet.variant;
+  if (view.metal || chromatic || titanium) dialog.dataset.hatchMaterial = petForm(spotlight.pet.variant).material;
   if (titanium) dialog.dataset.hatchLight = 'titanium';
-  if (spotlight) dialog.style.setProperty('--pv-hatch-spotlight', metal?.spark || variantLights[spotlight.pet.variant] || style.spark);
-  dialog.style.setProperty('--pv-hatch-accent', metal?.spark || style.spark);
-  dialog.style.setProperty('--pv-hatch-room', displayRoom);
+  if (chromatic) dialog.dataset.hatchLight = 'chromatic';
+  if (spotlight) dialog.style.setProperty('--pv-hatch-spotlight', variantLights[spotlight.pet.variant] || colors.spark);
+  dialog.style.setProperty('--pv-hatch-accent', colors.spark);
+  dialog.style.setProperty('--pv-hatch-room', colors.room);
   const title = el('h2', '', egg.name);
   title.id = 'pv-hatch-cinematic-title';
   const announcement = el('p', 'pv-hatch-spotlight');
@@ -687,23 +833,23 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   const canvas = el('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   stage.append(canvas);
-  const status = el('p', 'pv-hatch-cinematic-status', 'The shell is stirring…');
+  const status = el('p', 'pv-hatch-cinematic-status', breakthrough ? 'A seam of light crosses the Giant Crystal…' : 'The shell is stirring…');
   status.setAttribute('role', 'status');
   const results = el('ul', 'pv-hatch-cinematic-results');
   results.style.setProperty('--pv-hatch-count', entries.length);
   results.hidden = true;
   let renderStage;
   const selectors = [];
-  for (const [index, { pet, species, variant, rarity, discovered }] of entries.entries()) {
+  for (const [index, { pet, species, variant, rarity, discovered, appearanceDiscovered }] of entries.entries()) {
     const item = el('li');
     item.dataset.speciesId = species.id;
     item.dataset.variant = pet.variant;
     const itemView = revealType(pet.variant);
     item.dataset.kind = itemView.kind;
     item.style.setProperty('--pv-hatch-variant', itemView.metal?.spark || variantLights[pet.variant] || style.spark);
-    const classification = isChromaticMaterial(petForm(pet.variant).material) ? ' · Chromatic' : '';
-    item.append(el('h3', '', species.name), el('p', '', `${rarity} · ${variant}${classification}`));
-    if (discovered) item.append(el('span', 'pv-hatch-new', 'New discovery'));
+    item.append(el('h3', '', species.name), el('p', '', `${rarity} · ${variant}`));
+    if (appearanceDiscovered) item.append(el('span', 'pv-hatch-new', 'New form discovered'));
+    else if (discovered) item.append(el('span', 'pv-hatch-new', 'New discovery'));
     if (featured >= 0 && entries.length > 1) {
       const select = button('Show in 3D', () => renderStage?.setFocus(index));
       select.setAttribute('aria-label', `Show ${species.name} (${variant}), result ${index + 1}`);
@@ -719,10 +865,10 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     const paused = renderStage?.togglePause();
     pause.textContent = paused ? 'Resume animation' : 'Pause animation';
     dialog.dataset.paused = String(Boolean(paused));
-    status.textContent = paused ? 'Hatch animation paused.' : phaseDescription;
+    status.textContent = paused ? 'Reveal paused.' : phaseDescription;
     closeWhenFinished = false;
   });
-  const dismiss = button(reducedMotion ? 'Return to Petverse' : 'Skip hatch animation', () => {
+  const dismiss = button(reducedMotion ? 'Return to Petverse' : breakthrough ? 'Skip discovery animation' : 'Skip hatch animation', () => {
     if (dialog.dataset.phase === 'revealed' || !renderStage) exit();
     else {
       closeWhenFinished = false;
@@ -746,22 +892,23 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
   });
   function setPhase(phase) {
     dialog.dataset.phase = phase;
-    if (phase === 'cracking') phaseDescription = 'Hairline cracks spread across the shell…';
-    if (phase === 'opening') phaseDescription = 'The shell is opening…';
+    if (phase === 'cracking') phaseDescription = breakthrough ? 'Cracks spread across the crystal…' : 'Hairline cracks spread across the shell…';
+    if (phase === 'opening') phaseDescription = breakthrough ? 'The crystal is breaking apart…' : 'The shell is opening…';
     if (phase === 'emerging') phaseDescription = kind === 'giant' ? 'A Giant companion is emerging…'
       : kind === 'shiny' ? 'A Shiny companion is emerging…'
       : chromatic ? 'A Chromatic finish catches the light…' : 'A Metallic companion starts to sparkle…';
     if (phase === 'revealed') {
       if (spotlight) {
-        announcement.textContent = metal && chromatic ? `Chromatic discovery · ${spotlight.variant}` : `${spotlight.variant} discovery`;
+        announcement.textContent = `${spotlight.variant} discovery`;
         announcement.hidden = false;
       }
-      phaseDescription = spotlight && entries.length === 1 ? `${spotlight.species.name} hatched in its ${spotlight.variant} form.`
+      phaseDescription = breakthrough ? `${spotlight?.species.name || 'A Giant companion'} emerged from the Giant Crystal.`
+        : spotlight && entries.length === 1 ? `${spotlight.species.name} hatched in its ${spotlight.variant} form.`
         : entries.length === 1 ? 'One companion hatched.' : `${entries.length} companions hatched.`;
       dismiss.textContent = 'Return to Petverse';
       results.hidden = false;
       if (renderStage) for (const select of selectors) select.hidden = false;
-      if (!played) { played = true; onSound?.(); }
+      if (!played) { played = true; onSound?.(cue); }
     }
     status.textContent = phaseDescription;
   }
@@ -790,7 +937,7 @@ export function openHatchReveal(root, { el, button, egg, entries, effects, graph
     window.removeEventListener('pagehide', exit);
     canvas.removeEventListener('webglcontextlost', fallback);
     renderStage?.dispose();
-    if (!played) onSound?.();
+    if (!played) onSound?.(cue);
     dialog.remove();
     onClose?.();
   }, { once: true });

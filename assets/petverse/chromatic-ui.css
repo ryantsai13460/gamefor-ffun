@@ -1,0 +1,248 @@
+.pv-icon-library { position: absolute; width: 0; height: 0; overflow: hidden; }
+.pv-document { background: #0d1729; }
+
+.petverse {
+  --pv-dock-height: 51px;
+  --pv-dock-bottom: max(7px, env(safe-area-inset-bottom, 0px));
+  --pv-dock-clear: calc(var(--pv-dock-height) + var(--pv-dock-bottom));
+  --pv-night: #111d33;
+  --pv-night-glass: #101b30f2;
+  --pv-night-line: #415470;
+  --pv-night-ink: #f4f7ff;
+  --pv-night-muted: #b8c7e0;
+  --pv-night-accent: #c4c9ff;
+  --pv-hud: var(--pv-night-glass);
+  --pv-hud-ink: var(--pv-night-ink);
+}
+
+.pv-top-hud { inset: 7px 8px auto; gap: 4px; }
+.pv-header {
+  position: relative; min-height: 43px; padding: 4px 7px; border-color: #697d9c80;
+  border-radius: 9px; box-shadow: 0 2px 9px #07122065;
+}
+.pv-mark {
+  width: 28px; height: 28px; border-color: #7288b344; border-radius: 7px;
+  background: #253655; color: #eee6ff; font-size: 1.05rem;
+}
+.pv-title { letter-spacing: -.045em; }
+.pv-level { color: var(--pv-night-muted); }
+.pv-status {
+  min-height: 24px; padding: 2px 6px; background: #24314a;
+  border-color: #536585; color: #e1eaff; font-size: .7rem;
+}
+.pv-status[data-state="online"] { color: #c5f1ed; background: #183942; border-color: #4b7d88; }
+.pv-wallet { gap: 4px; }
+.pv-wallet-item { min-height: 27px; padding: 3px 7px; border-radius: 6px; }
+.pv-wallet-item strong { font-size: .83rem; }
+.pv-wallet-item[data-currency="sunbeams"] { background: #3a3040; border-color: #746245; color: #ffe3a5; }
+.pv-wallet-item[data-currency="crystals"] { background: #20384c; border-color: #487694; color: #c0edff; }
+.pv-wallet-item[data-currency="ascension"] { background: #302c4f; border-color: #635b94; color: #e4d5ff; }
+.petverse .pv-top-hud .pv-button {
+  min-height: 30px; padding: 4px 7px; border-color: #52678b;
+  border-radius: 6px; color: #edf2ff; background: #1e2b44; font-size: .74rem;
+}
+.petverse .pv-top-hud .pv-button:hover:not(:disabled),
+.petverse .pv-top-hud .pv-button[aria-pressed="true"] { background: #2a3a5a; border-color: #9faad3; }
+.petverse .pv-top-hud :is(button, a, summary):focus-visible { outline-color: #b8c4ff; outline-offset: 1px; }
+
+.pv-hud-details {
+  justify-self: start; max-width: min(100%, 38rem); padding: 5px 8px;
+  border: 1px solid var(--pv-night-line); border-radius: 7px; color: var(--pv-night-ink);
+  background: var(--pv-night); font-size: .77rem; pointer-events: auto;
+}
+.pv-hud-details > summary { cursor: pointer; font-weight: 720; }
+.pv-hud-activity {
+  position: absolute; z-index: 1; inset: calc(100% + 4px) 0 auto auto; width: min(100%, 360px);
+  display: grid; gap: 4px; padding: 8px 10px; border: 1px solid #667999;
+  border-radius: 8px; background: var(--pv-night); color: var(--pv-night-muted);
+  box-shadow: 0 4px 12px #08122280;
+}
+.petverse[data-hud-minimal="true"] :is(.pv-hud-details, .pv-level, .pv-play-modes) { display: none; }
+.pv-world-label {
+  inset-block-start: calc(var(--pv-head-clear) + 5px); inset-inline-start: 8px;
+  padding: 4px 7px; color: var(--pv-night-ink); background: var(--pv-night-glass);
+  border-color: #7a90b382; font-size: .78rem;
+}
+
+.pv-console {
+  inset: auto 8px var(--pv-dock-bottom);
+  max-height: calc(100% - var(--pv-head-clear) - var(--pv-dock-bottom) - 7px);
+  gap: 4px;
+}
+.pv-nav:has([data-dock]) {
+  align-self: center; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px; width: min(100%, 450px); padding: 3px; border-color: #667999ac;
+  border-radius: 10px; background: var(--pv-night-glass); box-shadow: 0 4px 12px #08122288;
+  overscroll-behavior: contain;
+}
+.petverse .pv-nav button[data-dock] {
+  display: grid; place-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 43px;
+  padding: 2px 4px; border-radius: 6px; color: var(--pv-night-muted);
+  font-size: .68rem; font-weight: 750; line-height: 1.15; white-space: nowrap;
+  transition: color .12s, background-color .12s, border-color .12s, transform .12s;
+}
+.petverse .pv-nav button[data-dock]:hover:not(:disabled) {
+  color: var(--pv-night-ink); background: #293c5a;
+}
+.petverse .pv-nav button[data-dock]:is([aria-pressed="true"], [aria-current="true"], [aria-selected="true"], .is-active) {
+  border-color: #8298e2; color: #f5f1ff; background: #334678; box-shadow: inset 0 -2px #abb6f7;
+}
+.petverse .pv-nav button[data-dock]:active { transform: scale(.96); }
+.petverse .pv-nav button[data-dock]:focus-visible { outline-color: #d5d8ff; outline-offset: -2px; }
+.pv-dock-icon {
+  width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+.pv-dock-label { line-height: 1; }
+
+.petverse:not([data-screen="atlas"]) .pv-console,
+.petverse .pv-dialog:not(.pv-giant-awakening) {
+  --pv-ink: var(--pv-night-ink);
+  --pv-muted: var(--pv-night-muted);
+  --pv-paper: #111a2c;
+  --pv-card: #1c2a45;
+  --pv-surface: #24344f;
+  --pv-line: #465772;
+  --pv-control-line: #65799a;
+  --pv-pine: #566ca8;
+  --pv-pine-hover: #c5d0ff;
+  --pv-mint: #2c4167;
+  color: var(--pv-ink); color-scheme: dark;
+}
+.petverse .pv-dialog:not(.pv-giant-awakening)::backdrop { background: #0b1429af; }
+.petverse .pv-dialog:not(.pv-giant-awakening) :is(button, input, select, summary, a):focus-visible {
+  outline-color: #bcc9ff;
+}
+.petverse:not([data-screen="atlas"]) .pv-panel {
+  width: min(100%, 405px); max-height: 68dvh; padding: 11px;
+  border-color: #637898; background: var(--pv-night-glass); box-shadow: 0 7px 24px #0b122650;
+}
+.petverse[data-screen="pets"] .pv-panel { width: min(100%, 650px); }
+.petverse[data-screen="journal"][data-journal-view="quests"] .pv-panel { width: min(100%, 690px); }
+.petverse[data-journal-view="giant index"] .pv-panel { width: min(100%, 76rem); max-height: 76dvh; }
+.petverse:not([data-screen="atlas"]) .pv-panel :is(.pv-card:not([data-rarity]), .pv-giant-card) {
+  background: var(--pv-card); color: var(--pv-ink);
+}
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-egg-card[data-current="true"] {
+  background: #293e62; border-color: #9dabd8;
+}
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-giant-card:hover { background: var(--pv-mint); }
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-giant-card-copy small { color: var(--pv-muted); }
+.petverse[data-farming-movement="true"]:not([data-screen="atlas"]) .pv-panel { max-height: 51dvh; }
+.petverse:not([data-screen="atlas"]) .pv-panel :is(.pv-button, input, select, summary, a):focus-visible {
+  outline-color: #bcc9ff; outline-offset: 2px;
+}
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-card.pv-expedition-card {
+  border-inline-start-color: var(--pv-biome-accent);
+}
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-primary:not(:disabled):hover {
+  background: #465c96; border-color: #aebeed;
+}
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-connect [role="alert"] { color: #ffc2b5; }
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-quest-objectives > [data-complete="true"] > strong { color: #a3e4d5; }
+.petverse:not([data-screen="atlas"]) .pv-panel .pv-quest-reward { color: #ffd998; }
+.pv-more-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+}
+.petverse .pv-more-grid .pv-button { min-height: 43px; text-align: start; justify-content: start; }
+.petverse .pv-console :is(.pv-close-menu, .pv-menu-back) {
+  position: relative; min-height: 40px; min-width: 40px; border-color: #8293b8;
+  background: #192941; color: #f5f7ff; pointer-events: auto;
+}
+.petverse .pv-console :is(.pv-close-menu, .pv-menu-back):hover:not(:disabled) { background: #36476b; }
+.petverse .pv-console :is(.pv-close-menu, .pv-menu-back):focus-visible { outline-color: #bcc9ff; }
+.petverse .pv-console .pv-close-menu {
+  width: 40px; padding: 0; font-size: 0; margin-inline-end: 0; border-radius: 8px;
+}
+.petverse .pv-console .pv-menu-back { position: absolute; inset: 0 44px auto auto; padding: 0; }
+.petverse[data-screen="atlas"] .pv-menu-back { display: none; }
+.pv-close-menu:not(:has(svg))::before, .pv-close-menu:not(:has(svg))::after {
+  position: absolute; inset: 50% auto auto 50%; width: 15px; height: 2px;
+  border-radius: 2px; background: currentColor; content: "";
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.pv-close-menu:not(:has(svg))::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.pv-close-menu .pv-dock-icon { width: 18px; height: 18px; }
+.pv-menu-back { flex-shrink: 0; }
+
+.pv-field-bar { inset-block-end: calc(var(--pv-dock-clear) + 6px); }
+.pv-world > .pv-interact { inset-block-end: calc(var(--pv-dock-clear) + 6px); }
+.pv-touch { inset-block-end: calc(var(--pv-dock-clear) + 43px); }
+.pv-crank-hud { inset-block-end: calc(var(--pv-dock-clear) + 5px); }
+.pv-touch:has(.pv-touch-stick) {
+  inset-inline: 8px; grid-template: "stick . jump sprint" auto "stick . shoulder shoulder" auto / auto minmax(0, 1fr) auto auto;
+  justify-items: stretch; gap: 4px; align-items: end;
+}
+.pv-touch:has(.pv-touch-stick) .pv-touch-direction { display: none; }
+.pv-touch-stick {
+  grid-area: stick; place-self: end start; display: grid; place-items: center;
+  width: calc(86px * var(--pv-touch-scale, 1)); height: calc(86px * var(--pv-touch-scale, 1));
+  padding: 0; border: 1px solid #8c9fc7; border-radius: 50%; background: #17243bd9;
+  box-shadow: inset 0 0 0 5px #c1c9ff22, 0 2px 6px #09192c88;
+  touch-action: none; pointer-events: auto; user-select: none;
+}
+.pv-touch-knob {
+  width: 43%; height: 43%; border: 1px solid #b2c4fb; border-radius: 50%;
+  background: #6379b1; box-shadow: 0 2px 5px #10193199;
+  transform: translate(var(--pv-stick-x, 0px), var(--pv-stick-y, 0px)); pointer-events: none;
+}
+.pv-touch-stick:focus-visible { outline: 2px solid #cdd5ff; outline-offset: 2px; }
+.petverse .pv-touch:has(.pv-touch-stick) :is(.pv-jump, .pv-touch-sprint, .pv-touch-shoulder) {
+  width: auto; min-width: 44px; min-height: max(44px, calc(44px * var(--pv-touch-scale, 1)));
+  padding-inline: 8px; border-color: #9aaccf; background: #17243be8; color: #f5f7ff;
+}
+.petverse .pv-touch:has(.pv-touch-stick) :is(.pv-jump, .pv-touch-sprint, .pv-touch-shoulder):is(:active, [aria-pressed="true"]) {
+  background: #3a527f;
+}
+.petverse[data-menu-open="true"]:not([data-farming-movement="true"]) :is(.pv-touch, .pv-world > .pv-interact, .pv-field-bar) {
+  visibility: hidden; pointer-events: none;
+}
+
+.petverse :where(.pv-panel, .pv-dialog)[hidden] { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .petverse:not([data-reduced-motion="true"], [data-screen="atlas"]) .pv-panel:not([hidden]) {
+    animation: pv-panel-arrive .16s ease-out both;
+  }
+  @keyframes pv-panel-arrive {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+.petverse[data-reduced-motion="true"] .pv-nav button[data-dock] { transition: none; }
+
+@container petverse (max-width: 570px) {
+  .pv-header { min-height: 43px; }
+  .pv-brand { gap: 4px 6px; }
+  .pv-header-actions { flex-wrap: wrap; gap: 3px; }
+  .petverse .pv-top-hud .pv-button { min-height: 35px; }
+  .pv-wallet { flex-basis: auto; }
+  .pv-nav:has([data-dock]) { width: 100%; }
+  .petverse .pv-nav button[data-dock] { padding-inline: 1px; min-height: 44px; font-size: .64rem; }
+  .pv-dock-icon { width: 16px; height: 16px; }
+  .petverse:not([data-screen="atlas"]) .pv-panel { width: 100%; padding: 9px; }
+  .petverse .pv-console .pv-close-menu { width: 44px; min-height: 44px; }
+  .petverse .pv-console .pv-menu-back { inset-inline-end: 48px; min-height: 44px; min-width: 44px; }
+  .pv-touch { inset-block-end: calc(var(--pv-dock-clear) + 53px); }
+  .pv-world > .pv-interact { inset-block-end: calc(var(--pv-dock-clear) + 7px); }
+  .pv-crank-hud { inset-block-end: calc(var(--pv-dock-clear) + 53px); }
+}
+@container petverse (max-width: 350px) {
+  .pv-top-hud { inset-inline: 5px; }
+  .pv-console { inset-inline: 5px; }
+  .pv-wallet-item { padding-inline: 5px; }
+  .pv-title { font-size: .94rem; }
+}
+@media (max-height: 475px) {
+  .petverse:not([data-screen="atlas"]) .pv-panel { max-height: 58dvh; }
+  .pv-play-modes { max-height: 35px; overflow: auto; }
+}
+.petverse .pv-panel:fullscreen {
+  width: 100%; height: 100%; max-height: none; margin: 0;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+.petverse .pv-toast > .pv-button { pointer-events: auto; min-height: 38px; }
+.petverse .pv-toast:has(> button) {
+  z-index: 5; flex-wrap: wrap;
+  color: var(--pv-night-ink); background: var(--pv-night); border-color: #a396bd;
+}

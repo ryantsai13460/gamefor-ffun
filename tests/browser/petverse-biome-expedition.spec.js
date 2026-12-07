@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { biomeAt, EXPEDITION_BIOMES, expeditionDestination } from '../../assets/petverse/biomes.js';
 import { applyAction, collectionMetrics, createProgress, EGGS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
@@ -7,7 +8,6 @@ const gameRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const surface = frame => frame.locator('.pv-world canvas');
 const control = (scope, name) => scope.getByRole('button', { name, exact: true });
-const menu = (frame, name) => control(frame.getByRole('navigation', { name: 'Petverse menus' }), name);
 const coast = EXPEDITION_BIOMES.find(biome => biome.id === 'glasswater');
 const peak = EXPEDITION_BIOMES.find(biome => biome.id === 'frostpine');
 const basin = EXPEDITION_BIOMES.find(biome => biome.id === 'cinderbloom');
@@ -84,7 +84,7 @@ function readPosition(frame) {
 }
 
 async function openExplore(frame) {
-  await menu(frame, 'Explore').click();
+  await openMoreMenu(frame, 'Explore');
   await expect(frame.getByRole('heading', { name: 'Biome expeditions', exact: true })).toBeVisible();
 }
 
@@ -144,7 +144,7 @@ test('coastal mining and a paid regional hatch contribute to the restored save',
   await travelTo(frame, coast, before);
   await expect(frame.locator('.pv-farming-hud')).toContainText(coast.label);
   await expect.poll(async () => biomeAt(await readPosition(frame))?.id).toBe(coast.id);
-  await menu(frame, 'Farming').click();
+  await openMoreMenu(frame, 'Farming');
   await control(frame, 'Follow Player').click();
   await control(frame, 'Close menu').click();
   await expect.poll(() => surface(frame).evaluate((_, id) => {
@@ -156,7 +156,7 @@ test('coastal mining and a paid regional hatch contribute to the restored save',
     .toBeGreaterThan(before.stats.goldEarned);
 
   const egg = EGGS.find(egg => egg.id === coast.eggId);
-  await menu(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   const hatch = control(frame, 'Hatch ' + egg.name);
   await expect(hatch).toHaveCount(0);
   await expect(frame.getByText('Hatch at the egg station in ' + coast.label + '.', { exact: true })).toBeVisible();
@@ -166,7 +166,7 @@ test('coastal mining and a paid regional hatch contribute to the restored save',
   await walkAxis(page, frame, 'KeyW', 'x', 42);
   await walkAxis(page, frame, 'KeyA', 'z', 7);
   await walkAxis(page, frame, 'KeyW', 'x', 43.5);
-  await menu(frame, 'Hatch').click();
+  await openMoreMenu(frame, 'Hatch');
   await expect(hatch).toBeEnabled();
   const beforeHatch = await readSave(frame);
   await hatch.click();

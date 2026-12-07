@@ -150,6 +150,8 @@ const gaits = {
   fox: { walking: [.0, .50, .76, .26], running: [.0, .16, .59, .75], stance: .61, sprintStance: .43, reach: 1.22, swing: .34 },
   wolf: { walking: [.0, .50, .69, .19], running: [.0, .50, .52, .02], stance: .64, sprintStance: .48, reach: 1.27, swing: .28 },
   feline: { walking: [.0, .50, .80, .30], running: [.0, .17, .58, .72], stance: .66, sprintStance: .45, reach: 1.21, swing: .32 },
+  hoofed: { walking: [.0, .50, .72, .22], running: [.0, .12, .53, .66], stance: .66, sprintStance: .46, reach: 1.31, swing: .37 },
+  low: { walking: [.0, .48, .22, .73], running: [.0, .48, .28, .76], stance: .74, sprintStance: .59, reach: 1.07, swing: .20 },
   reptile: { walking: [.0, .51, .22, .72], running: [.0, .48, .29, .76], stance: .72, sprintStance: .56, reach: 1.12, swing: .23 },
   mechanical: { walking: [.0, .50, .61, .11], running: [.0, .50, .52, .02], stance: .62, sprintStance: .50, reach: 1.16, swing: .25 },
   bounding: { walking: [.0, .13, .51, .61], running: [.0, .08, .44, .52], stance: .51, sprintStance: .42, reach: 1.23, swing: .42 }
@@ -159,9 +161,26 @@ export function gaitForSpecies(spec) {
   if (spec.family === 'mechanical') return gaits.mechanical;
   if (/wolf/.test(spec.shape)) return gaits.wolf;
   if (/cat|lynx|lion|tiger/.test(spec.shape)) return gaits.feline;
+  if (/deer|stag|fawn|ram|ibex|gazelle|muskox|tapir/.test(spec.shape)) return gaits.hoofed;
+  if (/marmot|turtle|armadillo|corgi/.test(spec.shape)) return gaits.low;
   if (/dragon|wyvern|drake|hydra|gecko|salamander|skink/.test(spec.shape)) return gaits.reptile;
   if (/hare|rabbit|frog/.test(spec.shape)) return gaits.bounding;
   return /fox|pup/.test(spec.shape) ? gaits.fox : gaits.balanced;
+}
+
+export function companionBodyMotion(rig, activity, turn, dt, reducedMotion) {
+  const motion = rig.bodyMotion ||= { activity: 0, turn: 0 };
+  const targetActivity = reducedMotion ? 0 : clamp(activity, 0, 1);
+  const targetTurn = reducedMotion ? 0 : clamp(turn, -3, 3);
+  if (reducedMotion || !Number.isFinite(dt)) {
+    motion.activity = targetActivity;
+    motion.turn = targetTurn;
+  } else {
+    const elapsed = Math.max(0, dt);
+    motion.activity = damp(motion.activity, targetActivity, targetActivity > motion.activity ? 13 : 9, elapsed);
+    motion.turn = damp(motion.turn, targetTurn, 10, elapsed);
+  }
+  return motion;
 }
 
 export function gaitFrame(rig, { time, activity, travel, turn = 0, pace, dt, state, scale = 1, reducedMotion }) {
@@ -241,22 +260,24 @@ export function animateRemasterRig(rig, time, phase = 0, { activity = 0, strikeA
   travel, turn = 0, state, celebration = 0, greeting = 0, scale = 1, ground, dt, pace } = {}) {
   const airborne = floating.has(rig.kind);
   const attack = rig.attack;
-  const active = reducedMotion ? 0 : clamp(activity, 0, 1);
+  const motion = companionBodyMotion(rig, activity, turn, dt, reducedMotion);
+  const active = motion.activity;
   const weight = rig.heavy ? .72 : 1;
   const strike = reducedMotion ? 0 : strikeMotion(strikeAge, attack.duration + (rig.heavy ? .10 : 0));
-  const lean = reducedMotion ? 0 : clamp(turn, -3, 3);
+  const lean = motion.turn;
   const rest = restStates.has(state) && !airborne;
   const step = gaitFrame(rig, { time, activity: active, travel, turn: lean, pace, dt, state, scale, reducedMotion });
   const cycle = step.clock;
   const breath = reducedMotion ? 0 : Math.sin(time * 2.1 + phase);
   const look = reducedMotion ? 0 : Math.sin(time * .55 + phase * 2) * (1 - active) ** 2;
   const stretch = reducedMotion || rest ? 0 : Math.max(0, Math.sin(time * .61 + phase)) ** 13 * (1 - active) ** 2;
-  const hop = rig.kind === 'hop' ? Math.max(0, Math.sin(cycle * tau)) * .085 * active : 0;
+  const bound = rig.kind === 'hop' ? .085 : rig.gait === gaits.hoofed ? .045 * step.run : 0;
+  const hop = Math.max(0, Math.sin(cycle * tau)) * bound * active;
   const loft = airborne ? .025 * breath + strike * attack.lift * weight : hop + (attack.kind === 'leap' ? strike * .14 * weight : 0);
   const crouch = airborne || rig.kind !== 'walk' ? 0 : active * lerp(.025, .07, step.run);
   const peak = reducedMotion ? 0 : celebration;
   const greet = reducedMotion ? 0 : greeting;
-  const lightCreature = rig.gait === gaits.fox || rig.gait === gaits.bounding;
+  const lightCreature = rig.gait === gaits.fox || rig.gait === gaits.bounding || rig.gait === gaits.hoofed;
   const jump = peak * (airborne ? .08 : lightCreature ? .14 : rig.heavy ? .024 : .057);
   const poseTarget = rest ? -.065 : -crouch;
   const bodyHeight = Number.isFinite(dt) && !reducedMotion ?

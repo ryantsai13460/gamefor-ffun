@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { specialPalette } from './special-family-surfaces.js?v=20261203-3';
+import { specialPalette } from './special-family-surfaces.js?v=20261207-1';
 import { companionAttackStyle, strikeMotion } from './companion-strikes.js?v=20261203-5';
-import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261203-5';
+import { gaitForSpecies, gaitFrame, jointedPaw, posePaw } from './remaster-rig.js?v=20261207-1';
 
 const sides = [-1, 1];
 const tau = 2 * Math.PI;

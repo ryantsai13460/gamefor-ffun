@@ -135,7 +135,7 @@ test('all ten new crystals render distinct formations with the correct reflected
     const pixels = new Uint8Array(192 * 160 * 4);
     const gl = renderer.getContext();
     const rendered = [];
-    for (const item of CRYSTAL_FAMILIES.filter(item => item.id.endsWith('-crystal'))) {
+    for (const item of CRYSTAL_FAMILIES.filter(item => item.id.endsWith('-crystal') && item.material !== 'giant-relic')) {
       const state = { id: 'test', familyId: item.id, specialTier: item.material === 'colossal' ? 2 : 0,
         health: item.maxHealth, maxHealth: item.maxHealth, targeted: 1, x: 0, z: 0 };
       mine.sync({ crystals: [state] }, 'solo');
@@ -159,4 +159,67 @@ test('all ten new crystals render distinct formations with the correct reflected
   expect(outcomes.rendered.find(item => item.id === 'chrome-crystal').mirror).toBe(true);
   expect(outcomes.rendered.find(item => item.id === 'rainbow-crystal').spectrum).toBeGreaterThan(.5);
   expect(outcomes.error).toBe(0);
+});
+
+test('Giant Crystal stages remain readable with nearby discovery and reduced effects', async ({ page }) => {
+  await page.goto('/assets/petverse/mine-art.js');
+  const result = await page.evaluate(async () => {
+    const THREE = await import('/assets/petverse/vendor/three/three.module.min.js');
+    const { createMineView } = await import('/assets/petverse/mine-art.js');
+    const { createModelKit } = await import('/assets/petverse/models.js');
+    const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
+    renderer.setSize(240, 220);
+    const camera = new THREE.PerspectiveCamera(38, 240 / 220, .1, 30);
+    camera.position.set(6, 3.5, 8.5);
+    camera.lookAt(0, 3.25, 0);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#181c30');
+    scene.add(new THREE.HemisphereLight('#fef0dd', '#4c5177', 2.6));
+    const lamp = new THREE.DirectionalLight('#fff0dc', 2.2);
+    lamp.position.set(-2, 4, 2);
+    scene.add(lamp);
+    const kit = createModelKit();
+    const host = document.createElement('section');
+    document.body.append(host);
+    const mine = createMineView(scene, kit, host, {
+      groundHeight: () => 0,
+      projectLabel: (_, label, __, shown) => { label.hidden = !shown; }
+    });
+    const crystal = { id: 'giant-view', x: 0, z: 0, familyId: 'giant-discovery-crystal', specialTier: 3,
+      maxHealth: 3300, targeted: 0, giantCrystal: true };
+    const standard = { quality: 'high', particles: 'high', collectionNumbers: true };
+    const traveler = { x: 3, z: 3 };
+    const hashes = [];
+    const gl = renderer.getContext();
+    const pixels = new Uint8Array(240 * 220 * 4);
+    const states = [3300, 2475, 1650, 825, 0].map((health, index) => {
+      mine.sync({ crystals: [{ ...crystal, health, giantStage: index + 1 }] }, 'solo');
+      mine.animate(.016, 3, traveler, standard);
+      renderer.render(scene, camera);
+      gl.readPixels(0, 0, 240, 220, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      hashes.push(pixels.reduce((value, channel) => Math.imul(value ^ channel, 16777619), 2166136261));
+      const label = host.querySelector('[data-giant-crystal]');
+      const fragments = scene.getObjectByName('Drifting Giant Crystal fragments');
+      const core = scene.getObjectByName('Exposed Giant Crystal core');
+      const recorded = { title: label.firstChild.textContent, stage: label.querySelector('small').textContent,
+        health: label.querySelector('meter').value, shown: !label.hidden, fragments: fragments.visible, core: core.visible };
+      mine.animate(.016, 5, traveler, { ...standard, reducedEffects: true, reducedMotion: true });
+      recorded.quiet = !fragments.visible;
+      return recorded;
+    });
+    const error = gl.getError();
+    mine.destroy();
+    kit.dispose();
+    renderer.dispose();
+    return { states, hashes, error };
+  });
+  expect(result.states.map(row => row.title)).toEqual(Array(5).fill('Giant Crystal'));
+  expect(result.states.map(row => row.stage)).toEqual(['Discovered', 'Fracturing', 'Core exposed', 'Final fracture', 'Shattered']);
+  expect(result.states.map(row => row.health)).toEqual([3300, 2475, 1650, 825, 0]);
+  expect(result.states.map(row => row.core)).toEqual([false, false, true, true, false]);
+  expect(result.states.map(row => row.shown)).toEqual([true, true, true, true, false]);
+  expect(result.states.map(row => row.fragments)).toEqual([true, true, true, true, false]);
+  expect(result.states.every(row => row.quiet)).toBe(true);
+  expect(new Set(result.hashes).size).toBe(5);
+  expect(result.error).toBe(0);
 });

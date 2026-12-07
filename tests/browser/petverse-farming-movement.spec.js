@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -28,13 +29,12 @@ test('Farming stays open while walking and its movement toggle and focused field
       }` });
   });
 
-  const button = name => page.getByRole('button', { name, exact: true });
   const canvas = page.locator('.pv-world canvas');
   const position = () => canvas.evaluate(() => window.farmTestPosition());
   const traveled = (first, last) => Math.hypot(first.x - last.x, first.z - last.z);
   await page.goto('/assets/petverse/index.html');
   await expect(canvas).toBeVisible({ timeout: 30_000 });
-  await button('Farming').click();
+  await openMoreMenu(page, 'Farming');
   const menu = page.getByRole('heading', { name: 'Crystal farming', exact: true });
   const allow = page.getByRole('checkbox', { name: 'Move while Farming is open', exact: true });
   await expect(allow).toBeChecked();
@@ -65,7 +65,7 @@ test('Farming stays open while walking and its movement toggle and focused field
   await page.keyboard.up('KeyD');
   expect(traveled(blocked, await position())).toBeLessThan(.15);
   await page.reload();
-  await button('Farming').click();
+  await openMoreMenu(page, 'Farming');
   await expect(allow).not.toBeChecked();
   await expect(menu).toBeVisible();
 });

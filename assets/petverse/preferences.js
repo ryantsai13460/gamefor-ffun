@@ -1,11 +1,11 @@
-import { audioDefaults } from './sound.js?v=20261202-7';
+import { audioDefaults } from './sound.js?v=20261207-1';
 import { defaultBindings, restoreBindings } from './control-bindings.js?v=20261203-2';
 
 export const soloKey = 'ffun-petverse-solo-v1';
 export const preferencesKey = 'ffun-petverse-preferences-v1';
 
 export const controlDefaults = Object.freeze({ ...defaultBindings, shiftLockEnabled: true, shiftLockMode: 'toggle',
-  sprintEnabled: true, sprintMode: 'hold', controllerEnabled: true, crosshairEnabled: true });
+  sprintEnabled: true, sprintMode: 'hold', controllerEnabled: true, crosshairEnabled: true, touchSize: .5 });
 
 export function cameraFovDegrees(setting) {
   return 34 + Math.max(0, Math.min(1, setting)) * 26;
@@ -18,16 +18,16 @@ export function rareGlowStrength({ petGlow = true, reducedEffects = false } = {}
 
 export function defaultPreferences() {
   return {
-    reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true },
+    reveal: { animations: true, skipCommon: false, results: true, titaniumAnimation: true, specialAnimations: true },
     notifications: { shiny: true, metallic: true, chrome: true, 'shiny-chrome': true, 'giant-titanium': true,
       gold: true, diamond: true, obsidian: true, titanium: true, mythic: true,
-      giant: true, 'shiny-giant': true, newPet: true },
+      giant: true, 'shiny-giant': true, chromatic: true, 'giant-chromatic': true, newPet: true },
     audio: { ...audioDefaults },
     graphics: {
       quality: 'medium', particles: 'medium', shadows: true, petGlow: true, shinyEffects: true, rareAnimations: true,
       showPeerPets: true, showPeerTitanium: true, showPeerGiants: true, giantEffects: true, compactGiants: false,
       showPetNames: true, chromeSparkles: true, collectionNumbers: true, shake: false, cameraSensitivity: .5, cameraDistance: .5,
-      cameraFov: .5, cameraShoulder: .75, firstPerson: false, hudSize: .5, showHudDetails: true,
+      cameraFov: .5, cameraShoulder: .75, firstPerson: false, hudSize: .5, showHudDetails: true, minimalHud: false,
       resolution: .5, drawDistance: .5, shadowQuality: 'medium', textureQuality: 'medium', antiAliasing: true, bloom: false,
       ambientOcclusion: true, environmentReflections: true, sparkleIntensity: .65, reducedEffects: false,
       reducedMotion: Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)

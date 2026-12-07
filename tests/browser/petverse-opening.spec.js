@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { preferencesKey } from '../../assets/petverse/preferences.js';
 
 const action = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -65,7 +66,7 @@ test('the opening plays real 3D scenes and returns focus without changing the ad
   await expect(welcome).toBeFocused();
   await expect(game.getByText('Welcome to Sunstep', { exact: true })).toBeVisible();
 
-  await game.getByRole('navigation', { name: 'Petverse menus' }).getByRole('button', { name: 'Settings', exact: true }).press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await action(game, 'Graphics').press('Enter');
   await game.getByRole('checkbox', { name: 'Reduced motion', exact: true }).uncheck();
   await action(game, 'General').press('Enter');

@@ -121,9 +121,32 @@ const cueNotes = {
   upgrade: { channel: "effects", gap: .068, notes: [60, 67, 72], length: .19, gain: .085 },
   hatch: { channel: "hatch", gap: .095, notes: [62, 69, 74, 78], length: .38, gain: .14 },
   crank: { channel: "effects", gap: .09, notes: [33, 31], length: .13, gain: .065, oscillator: "triangle" },
-  rare: { channel: "rare", gap: .085, notes: [66, 73, 78, 81, 86], length: .49, gain: .16 },
-  titanium: { channel: "rare", gap: .10, notes: [43, 55, 62, 74, 79], length: .76, gain: .16 }
+  rare: { channel: "rare", gap: .085, notes: [66, 73, 78, 81, 86], length: .49, gain: .16, octave: .028 },
+  shiny: { channel: "rare", gap: .098, notes: [79, 83, 88, 95, 91], length: .39, gain: .094,
+    octave: .016, interval: .55 },
+  chromatic: { channel: "rare", gap: .087, notes: [69, 76, 81, 84, 88, 93], length: .53, gain: .11,
+    octave: .017, interval: .62 },
+  titanium: { channel: "rare", setting: "enableTitanium", gap: .115, notes: [43, 55, 62, 78, 86], length: .72,
+    gain: .135, octave: .031, interval: .63 },
+  giantDiscovery: { channel: "rare", gap: .12, notes: [46, 53, 65], length: .65, gain: .077,
+    oscillator: "triangle", interval: 1.3 },
+  giantAmbient: { channel: "ambient", gap: .30, notes: [42, 54, 61], length: 1.05, gain: .037,
+    oscillator: "sine", interval: 4 },
+  giantCritical: { channel: "effects", setting: "enableCrystalHits", gap: .18, notes: [43, 50], length: .52,
+    gain: .068, oscillator: "triangle", interval: 1.20 },
+  giantReveal: { channel: "rare", gap: .115, notes: [43, 50, 62, 67, 79, 83], length: .66, gain: .12,
+    octave: .020, interval: .67 }
 };
+
+export function hatchRevealCue(variant) {
+  if (variant === "titanium" || variant === "giant-titanium") return "titanium";
+  if (variant === "chromatic" || variant === "giant-chromatic") return "chromatic";
+  if (variant === "giant") return "giantReveal";
+  if (variant === "shiny" || variant === "shiny-chrome" || variant === "shiny-giant") return "shiny";
+  return !variant || variant === "normal" ? "hatch" : "rare";
+}
+
+export const isSpecialHatch = variant => hatchRevealCue(variant) !== "hatch";
 
 const midiFrequency = pitch => 440 * 2 ** ((pitch - 69) / 12);
 
@@ -333,7 +356,7 @@ export function createSound() {
 
   function play(cue) {
     const effect = Object.hasOwn(cueNotes, cue) && cueNotes[cue];
-    if (!effect || (effect.setting && !settings[effect.setting]) || (cue === "titanium" && !settings.enableTitanium) ||
+    if (!effect || (effect.setting && !settings[effect.setting]) ||
         disposed || context?.state !== "running" || mutedInBackground() ||
         settings.master === 0 || !channelEnabled(effect.channel)) return;
     const now = context.currentTime;
@@ -342,7 +365,7 @@ export function createSound() {
     effect.notes.forEach((pitch, index) => {
       const time = now + .008 + index * effect.gap;
       tone(buses[effect.channel], pitch, time, effect.length, effect.gain, effect.oscillator);
-      if (cue === "rare" || cue === "titanium") tone(buses.rare, pitch + 12, time, .24, .028);
+      if (effect.octave) tone(buses.rare, pitch + 12, time + .018, .24, effect.octave);
     });
   }
 

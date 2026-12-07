@@ -1,4 +1,4 @@
-import { isChromaticMaterial } from './appearance-labels.js?v=20261203-6';
+import { isChromaticMaterial } from './appearance-labels.js?v=20261207-1';
 
 const month = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
 const shortMonth = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' });
@@ -21,7 +21,7 @@ function includesAppearance(page, item) {
 }
 
 export function collectionGalleries(variants, families) {
-  const showcaseOrder = ['normal', 'shiny', 'metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium', 'giant'];
+  const showcaseOrder = ['normal', 'shiny', 'metallic', 'chrome', 'gold', 'diamond', 'obsidian', 'titanium', 'chromatic', 'giant'];
   const byId = new Map(variants.map(variant => [variant.id, variant]));
   const ordered = [...showcaseOrder.map(id => byId.get(id)).filter(Boolean), ...variants.filter(variant => !showcaseOrder.includes(variant.id))];
   const appearance = variant => ({

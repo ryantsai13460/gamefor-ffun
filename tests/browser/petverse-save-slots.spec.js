@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { readFile } from 'node:fs/promises';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
@@ -7,7 +8,7 @@ import { saveSlotsKey } from '../../assets/petverse/save-slots.js';
 const action = (game, name) => game.getByRole('button', { name, exact: true });
 
 async function openSaves(game) {
-  await game.locator('.pv-nav').getByRole('button', { name: 'Settings', exact: true }).press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await action(game, 'Save Management').press('Enter');
 }
 

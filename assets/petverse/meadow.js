@@ -3,9 +3,9 @@ import { createLeaderboardPavilion, createRebirthCave } from './cave.js?v=202611
 import { EXPEDITION_BIOMES, EXPEDITION_STATION_RADIUS, OVERWORLD_BIOMES, REGION_SURVEYS,
   TRAVEL_BIOMES } from './biomes.js?v=20261203-5';
 import { createExpeditionTerrain } from './expedition-art.js?v=20261203-5';
-import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261203-5';
+import { CRYSTAL_SITES, FARM_AREAS } from './farming.js?v=20261207-1';
 import { GENERATOR_SITE } from './generator.js?v=20261202-7';
-import { REBIRTH_ALTAR } from './model.js?v=20261204-1';
+import { REBIRTH_ALTAR } from './model.js?v=20261207-1';
 import { createOverworldTerrain, overworldHeight } from './overworld-art.js?v=20261202-3';
 import { createSpecialRealms, specialRealmHeight } from './special-realm-art.js?v=20261203-5';
 import { createWinterScenery } from './winter-art.js?v=20261202-7';

@@ -3,26 +3,26 @@ import { biomeAt, canEnterBiome, mayEnterExpeditionBiome } from './biomes.js?v=2
 import { BIOME_LIGHT } from './expedition-art.js?v=20261203-5';
 import { OVERWORLD_LIGHT } from './overworld-art.js?v=20261202-3';
 import { SPECIAL_REALM_LIGHT } from './special-realm-art.js?v=20261203-5';
-import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261204-1';
-import { createMeadow } from './meadow.js?v=20261204-1';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261203-6';
+import { EGGS, GATHER_DISTANCE, magnetStats, NODES, PETS, REBIRTH_ALTAR, SPAWN, WORLD_LIMIT } from './model.js?v=20261207-1';
+import { createMeadow } from './meadow.js?v=20261207-1';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, createTraveler, disposeModelInstances, petScale, setPetGear } from './models.js?v=20261207-1';
 import { STORY_POSTS } from './story.js?v=20261203-5';
 import { createStoryCharacters } from './story-characters.js?v=20261202-2';
-import { createMineView } from './mine-art.js?v=20261203-5';
+import { createMineView } from './mine-art.js?v=20261207-1';
 import { createRewardView } from './reward-art.js?v=20261202-2';
 import { createGeneratorWorkshop } from './generator-art.js?v=20261202-7';
-import { canFarmArea } from './farming.js?v=20261203-5';
+import { canFarmArea } from './farming.js?v=20261207-1';
 import { cameraClearance } from './camera-obstacles.js?v=20261125-1';
 import { mountPointerLock } from './pointer-lock.js?v=20261203-2';
 import { PLAYER_SLOW_SPEED, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED } from './movement-rules.js?v=20261203-2';
 import { createWorldLighting, createRenderQuality } from './render-quality.js?v=20261202-2';
 import { animateExplorer } from './explorer-model.js?v=20261202-5';
-import { cameraFovDegrees, controlDefaults, rareGlowStrength } from './preferences.js?v=20261203-6';
-import { petForm } from './pet-forms.js?v=20261203-5';
+import { cameraFovDegrees, controlDefaults, rareGlowStrength } from './preferences.js?v=20261207-1';
+import { petForm } from './pet-forms.js?v=20261207-1';
 import { controlAction } from './control-bindings.js?v=20261203-2';
 import { readController } from './controller-input.js?v=20261203-2';
-import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261203-5';
-import { followStep } from './companion-path.js?v=20261203-3';
+import { ARMORY_ITEMS, gearForPet } from './armory.js?v=20261207-1';
+import { approachCompanion, companionFormationSlot, companionSpace, companionTarget } from './companion-path.js?v=20261207-1';
 
 const petById = new Map(PETS.map(spec => [spec.id, spec]));
 const armorById = new Map(ARMORY_ITEMS.map(item => [item.id, item]));
@@ -41,7 +41,8 @@ const renderQualities = new Set(['low', 'medium', 'high', 'ultra']);
 const particleCount = { off: 0, low: 9, medium: 21, high: 36 };
 const clamp = (number, min, max) => Math.max(min, Math.min(max, number));
 const angleDelta = (next, current) => Math.atan2(Math.sin(next - current), Math.cos(next - current));
-const oversized = form => form.material === 'titanium' || form.size === 'giant';
+const oversizedAlloy = material => material === 'titanium' || material === 'chromatic';
+const oversized = form => oversizedAlloy(form.material) || form.size === 'giant';
 const meadowLight = { sky: '#78adcf', horizon: '#dceecb', fog: '#c4dfc4', ambient: '#fff2cb', sunlight: '#ffedb9' };
 
 function nameTag(host, text) {
@@ -647,7 +648,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
 
   function peerVariantEnabled(variant) {
     const { material, size } = petForm(variant);
-    return graphics.showPeerPets && (material !== 'titanium' || graphics.showPeerTitanium) && (size !== 'giant' || graphics.showPeerGiants);
+    return graphics.showPeerPets && (!oversizedAlloy(material) || graphics.showPeerTitanium) && (size !== 'giant' || graphics.showPeerGiants);
   }
 
   function nearbyPetModel(position, instantiated) {
@@ -997,22 +998,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
   }
 
   function findPetSlot(entry, anchor, facing, side, distance, occupied) {
-    const sin = Math.sin(facing);
-    const cos = Math.cos(facing);
-    const margin = Math.min(entry.scale * .35, WORLD_LIMIT / 10);
-    let fallback;
-    for (const [lateral, back] of [[side, distance], [side, distance + 1.45], [side, distance * .57],
-      [-side, distance + 1], [side * .68, -distance * .72], [0, distance + 2.65]]) {
-      const x = clamp(anchor.x - sin * back + cos * lateral, -WORLD_LIMIT + margin, WORLD_LIMIT - margin);
-      const z = clamp(anchor.z - cos * back - sin * lateral, -WORLD_LIMIT + margin, WORLD_LIMIT - margin);
-      if (Math.hypot(x - anchor.x, z - anchor.z) < Math.min(2.4, entry.scale * .93) || !walkable(x, z, margin)) continue;
-      if (!occupied?.some(other => Math.hypot(other.target.x - x, other.target.z - z) < .58 * (entry.scale + other.scale))) {
-        entry.target.set(x, 0, z);
-        return;
-      }
-      fallback ||= { x, z };
-    }
-    if (fallback) entry.target.set(fallback.x, 0, fallback.z);
+    const target = companionTarget(anchor, facing, side, distance, {
+      scale: entry.scale, limit: WORLD_LIMIT, open: walkable, occupied
+    });
+    if (target) entry.target.set(target.x, 0, target.z);
     else entry.target.copy(entry.group.position);
   }
 
@@ -1044,21 +1033,19 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
       intersects(bodyX - wingX, wingY, bodyZ - wingZ, .64 * scale);
   }
 
-  function placeCompanion(entry, leader, facing, index, giantIndex, dt, time, snap = false, task, occupied) {
+  function placeCompanion(entry, leader, facing, index, giantIndex, dt, time, snap = false, task, occupied, regularTeam = 1) {
     const huge = oversized(entry.form);
     const slot = huge ? giantIndex : index;
-    const row = Math.floor(slot / 2);
-    const pair = slot % 2 ? -1 : 1;
     const tighterSpace = huge && meadow.rebirthCave?.contains(leader);
     const waiting = tighterSpace && meadow.rebirthCave.waitingArea;
     const sizeOffset = Math.max(0, entry.scale - 3);
-    const side = pair * (huge ? (waiting ? 2.06 : 4.65) + sizeOffset + row * .62 : 1.25 * entry.scale + row * .66);
-    const distance = huge ? (waiting ? 1.44 : 3.25) + sizeOffset + row * 3.35 : 1.68 * entry.scale + row * 1.35;
+    const { side, back: distance } = companionFormationSlot(slot, regularTeam, entry.scale, { giant: huge, waiting: Boolean(waiting) });
     const anchor = task || waiting || leader;
-    const targetSide = task ? pair * (huge ? 1.8 + sizeOffset : .65) : side;
+    const targetSide = task ? (slot % 2 ? -1 : 1) * (huge ? 1.8 + sizeOffset : .65) : side;
     const targetDistance = task ? (huge ? 1.3 + sizeOffset : .55) : distance;
     findPetSlot(entry, anchor, waiting && !task ? 0 : huge ? view.yaw : facing, targetSide, targetDistance, occupied);
-    animatePet(entry, leader, facing, dt, time, snap || entry.entering, Boolean(task));
+    entry.avoidSide = side > 0 ? -1 : 1;
+    animatePet(entry, leader, facing, dt, time, snap || entry.entering, Boolean(task), undefined, occupied);
     entry.entering = false;
   }
 
@@ -1066,6 +1053,8 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     let regular = 0;
     let giant = 0;
     const occupied = [];
+    let regularTeam = 0;
+    for (const entry of party.values()) if (!oversized(entry.form)) regularTeam++;
     for (const [id, entry] of party) {
       const pose = mine.poses.get(farmOwnerId)?.get(id);
       if (pose) {
@@ -1080,7 +1069,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
         if (!nearbyPetModel(entry.group.position, false)) entry.entering = true;
       }
       const task = harvestTask?.id === id && harvestTask.ends > now ? harvestTask.node : undefined;
-      placeCompanion(entry, traveler.position, heading, regular, giant, dt, time, snap, task, occupied);
+      placeCompanion(entry, traveler.position, heading, regular, giant, dt, time, snap, task, occupied, regularTeam);
       occupied.push(entry);
       if (oversized(entry.form)) giant++;
       else regular++;
@@ -1107,7 +1096,7 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     return true;
   }
 
-  function animatePet(entry, leader, heading, dt, time, snap, working, pose) {
+  function animatePet(entry, leader, heading, dt, time, snap, working, pose, occupied) {
     const { group, label, variant, form, shadow } = entry;
     const huge = oversized(form);
     const displayed = huge && graphics.compactGiants ? 1.55 : entry.scale;
@@ -1120,19 +1109,21 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     const previousX = group.position.x;
     const previousZ = group.position.z;
     const previousHeading = group.rotation.y;
-    const response = pose ? 9.5 : working ? 5.1 : huge && distance < 7 ? 2.9 : 4.4;
-    const step = snap ? 1 : Math.min(1 - Math.exp(-dt * response), (huge ? 10 : 12) * dt / Math.max(.01, distance));
-    const atX = group.position.x + dx * step;
-    const atZ = group.position.z + dz * step;
     const margin = entry.scale * .30;
     if (snap || pose) {
-      group.position.x = atX;
-      group.position.z = atZ;
-    } else if (distance > .02 && step > 0) {
-      const detour = followStep(group.position, entry.target, distance * step, entry.detour || 0, (x, z) => walkable(x, z, margin));
-      group.position.x = detour.x;
-      group.position.z = detour.z;
-      entry.detour = detour.side;
+      const step = snap ? 1 : Math.min(1 - Math.exp(-dt * 9.5), (huge ? 10 : 12) * dt / Math.max(.01, distance));
+      group.position.x += dx * step;
+      group.position.z += dz * step;
+      entry.follow = undefined;
+    } else if (dt > 0) {
+      const open = (x, z) => walkable(x, z, margin);
+      const next = approachCompanion(group.position, entry.target, entry.follow, {
+        dt, huge, working, preferredSide: entry.avoidSide, open
+      });
+      const spaced = companionSpace(next, entry.scale, occupied, dt, open);
+      group.position.x = spaced.x;
+      group.position.z = spaced.z;
+      entry.follow = next;
     }
     const gapX = group.position.x - leader.x;
     const gapZ = group.position.z - leader.z;
@@ -1174,8 +1165,10 @@ export function mountWorld(host, { onGather, onCollect, onInteract, onMove, onRe
     shadow.visible = group.visible && (entry.opacity ?? 1) > .65 && !renderer.shadowMap.enabled;
     if (snap) group.rotation.y = heading;
     else {
-      const facing = strike.strength && strikeHeading !== undefined ? strikeHeading
-        : !working && distance > .35 ? Math.atan2(dx, dz) : heading;
+      const moving = displacement > .001 && (!pose || !working);
+      const facing = strike.strength && strikeHeading !== undefined ? strikeHeading :
+        moving ? Math.atan2(group.position.x - previousX, group.position.z - previousZ) :
+          !working && distance > .35 ? Math.atan2(dx, dz) : heading;
       group.rotation.y += angleDelta(facing, group.rotation.y) * (1 - Math.exp(-dt * (huge ? 3 : 6.5)));
     }
     const turn = dt > 0 && !snap ? clamp(angleDelta(group.rotation.y, previousHeading) / dt, -5, 5) : 0;

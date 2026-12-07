@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { dressMetalCoat } from './metallic-finish.js?v=20261203-3';
+import { dressMetalCoat } from './metallic-finish.js?v=20261207-1';
 
 const profiles = Object.freeze({
   twigpup: ['fur', .031],

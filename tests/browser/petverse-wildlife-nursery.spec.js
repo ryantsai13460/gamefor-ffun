@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress, EGGS, PETS, VARIANTS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -29,8 +30,8 @@ test('Wildlife Atlas shows its nursery odds and hatches a saved Titanium compani
   await page.goto('/#play/petverse-online');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const control = name => game.getByRole('button', { name, exact: true });
-  await control('Hatch').click();
-  await expect(game.getByText('Your Metallic & Chromatic odds · 1 in 2,000,000 per random-form egg')).toBeVisible();
+  await openMoreMenu(game, 'Hatch');
+  await expect(game.getByText('Metallic · 1 in 2,000,000 per eligible egg')).toBeVisible();
   await control('Wildlife Atlas eggs').click();
   await expect(game.getByLabel('Egg habitat').locator('option')).toHaveCount(6);
   await control('Hatch ' + egg.name).click();

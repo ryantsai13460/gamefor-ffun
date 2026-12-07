@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { biomeAt, expeditionEggAt, OVERWORLD_BIOMES, PERMANENT_BIOMES } from '../../assets/petverse/biomes.js';
 import { dimensions } from '../../assets/petverse/dimension-atlas.js';
 import { applyAction, createProgress, EGGS } from '../../assets/petverse/model.js';
@@ -10,7 +11,6 @@ const playRoute = '/#play/petverse-online?start=1&view=embedded';
 const gameFrame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const gameCanvas = frame => frame.locator('.pv-world canvas');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const menu = (frame, name) => button(frame.getByRole('navigation', { name: 'Petverse menus' }), name);
 const blossom = OVERWORLD_BIOMES.find(biome => biome.id === 'blossom-gardens');
 
 test.use({
@@ -260,7 +260,7 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   const egg = EGGS.find(egg => egg.id === blossom.eggId);
   await travel(frame, blossom);
   const hatch = button(frame, 'Hatch ' + egg.name);
-  await menu(frame, 'Hatch').press('Enter');
+  await openMoreMenu(frame, 'Hatch', true);
   await button(frame, 'Overworld eggs').press('Enter');
   await expect(frame.getByText('Hatch at the egg station in ' + blossom.label + '.', { exact: true })).toBeVisible();
   await expect(hatch).toHaveCount(0);
@@ -294,7 +294,7 @@ test('a paid Blossom hatch, landmark survey and remotely farmed crystals persist
   await expect(frame.locator('.pv-atlas-details')).toContainText('Survey recorded');
   await button(frame, 'Close atlas').press('Enter');
 
-  await menu(frame, 'Farming').press('Enter');
+  await openMoreMenu(frame, 'Farming', true);
   await button(frame, 'Assign Pets Here').press('Enter');
   await expect.poll(async () => (await save(frame)).farming.area).toBe(blossom.id);
   await button(frame, 'Close menu').press('Enter');

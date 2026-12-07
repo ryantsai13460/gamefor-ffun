@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress, PETS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { RESEARCH_NPCS } from '../../assets/petverse/research-sites.js';
@@ -45,18 +46,17 @@ test('the research directory, an in-world quest, and an in-world purchase work a
   });
   await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
-  const menus = game.getByRole('navigation', { name: 'Petverse menus' });
   await expect(worldCanvas(game)).toBeVisible({ timeout: 35_000 });
   await button(game, 'Play Solo').click();
-  await button(menus, 'Explore').click();
+  await openMoreMenu(game, 'Explore');
   await button(game, 'Researchers and merchants').click();
   await expect(button(game, 'View Endgame Merchant')).toBeVisible();
   await button(game, 'View Metallic Specialist').click();
   await expect(button(game, 'Accept Metals of the meadow')).toBeDisabled();
-  await button(game, 'Chromatic Index').click();
-  await expect(game.getByRole('heading', { name: 'Chromatic Index', exact: true })).toBeVisible();
+  await button(game, 'Metallic Index').click();
+  await expect(game.getByRole('heading', { name: 'Metallic Index', exact: true })).toBeVisible();
   await expect(game.getByText('Original Metallic form', { exact: true })).toBeVisible();
-  await expect(game.getByText('Chromatic tier', { exact: true })).toHaveCount(5);
+  await expect(game.getByText('Metallic tier', { exact: true })).toHaveCount(5);
   await button(game, 'View registered Chrome').click();
   await expect(button(game, 'Inspect Twigpup')).toBeVisible();
   await button(game, 'Close menu').click();
@@ -84,7 +84,7 @@ test('the research directory, an in-world quest, and an in-world purchase work a
   await page.reload();
   await expect(worldCanvas(game)).toBeVisible({ timeout: 35_000 });
   await button(game, 'Play Solo').click();
-  await button(menus, 'Explore').click();
+  await openMoreMenu(game, 'Explore');
   await button(game, 'Researchers and merchants').click();
   await button(game, 'View Upgrade Merchant').click();
   await expect(game.getByText('Already purchased.', { exact: true })).toBeVisible();

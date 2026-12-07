@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
+import { petForm } from './pet-forms.js?v=20261207-1';
 
 const tau = Math.PI * 2;
 const clamp = THREE.MathUtils.clamp;
@@ -6,32 +7,36 @@ const sine = cycles => Math.sin(tau * cycles);
 const fraction = value => value - Math.floor(value);
 const line = (cycles, width) => Math.max(0, 1 - Math.abs(sine(cycles)) / width);
 
-export const metalFinish = variant => variant === 'shiny-chrome' ? 'chrome' :
-  variant === 'giant-titanium' ? 'titanium' : variant;
+export const metalFinish = variant => petForm(variant).material;
 
 const cobalt = new THREE.Color('#324155');
 const metallicColors = {
   metallic: ['#839bab', .69],
-  chrome: ['#f3f8ff', .965],
-  gold: ['#ffb047', .91],
-  diamond: ['#a0e5f5', .85],
-  obsidian: ['#211a37', .95],
-  titanium: ['#64758e', .85]
+  chrome: ['#eef6ff', .96],
+  gold: ['#da963f', .90],
+  diamond: ['#a9ecff', .85],
+  obsidian: ['#29243f', .92],
+  titanium: ['#a5c9f3', .80],
+  chromatic: ['#d1bbeb', .83]
 };
 const properties = {
   metallic: { metalness: .89, roughness: .48, bumpScale: .020, envMapIntensity: 1.32 },
-  chrome: { metalness: .995, roughness: .104, bumpScale: .0032, envMapIntensity: 1.40,
-    clearcoat: .39, clearcoatRoughness: .05 },
-  gold: { metalness: .95, roughness: .38, bumpScale: .022, envMapIntensity: 1.63,
-    clearcoat: .26, clearcoatRoughness: .23, anisotropy: .22 },
-  diamond: { metalness: .36, roughness: .27, bumpScale: .030, envMapIntensity: 1.62,
-    clearcoat: .96, clearcoatRoughness: .075, iridescence: .70, iridescenceIOR: 1.56,
-    iridescenceThicknessRange: [125, 415], transparent: true, opacity: .96, forceSinglePass: true },
-  obsidian: { metalness: .62, roughness: .29, bumpScale: .012, envMapIntensity: 1.24,
-    clearcoat: .85, clearcoatRoughness: .104, iridescence: .18, iridescenceIOR: 1.40,
+  chrome: { metalness: .995, roughness: .095, bumpScale: .0032, envMapIntensity: 1.54,
+    clearcoat: .53, clearcoatRoughness: .052 },
+  gold: { metalness: .95, roughness: .29, bumpScale: .018, envMapIntensity: 1.72,
+    clearcoat: .44, clearcoatRoughness: .15, anisotropy: .22 },
+  diamond: { metalness: .40, roughness: .21, bumpScale: .033, envMapIntensity: 1.68,
+    clearcoat: .96, clearcoatRoughness: .075, iridescence: .76, iridescenceIOR: 1.56,
+    iridescenceThicknessRange: [125, 440], transparent: true, opacity: .988, forceSinglePass: true },
+  obsidian: { metalness: .66, roughness: .24, bumpScale: .011, envMapIntensity: 1.41,
+    clearcoat: .88, clearcoatRoughness: .083, iridescence: .26, iridescenceIOR: 1.40,
     iridescenceThicknessRange: [160, 340] },
-  titanium: { metalness: .86, roughness: .42, bumpScale: .028, envMapIntensity: 1.41,
-    clearcoat: .34, clearcoatRoughness: .19, anisotropy: .46 }
+  titanium: { metalness: .83, roughness: .23, bumpScale: .016, envMapIntensity: 1.91,
+    clearcoat: .85, clearcoatRoughness: .08, anisotropy: .46,
+    iridescence: .16, iridescenceIOR: 1.34, iridescenceThicknessRange: [160, 280] },
+  chromatic: { metalness: .68, roughness: .22, bumpScale: .020, envMapIntensity: 1.76,
+    clearcoat: .82, clearcoatRoughness: .10, iridescence: .93, iridescenceIOR: 1.43,
+    iridescenceThicknessRange: [125, 470] }
 };
 
 export function metallicCoatColor(color, variant) {
@@ -82,11 +87,17 @@ function finishSample(finish, u, v, longitudinal, crosswise, curvature) {
     const seam = Math.max(fissure, crossing * .51);
     return [.63 - .33 * seam + .025 * grain, .43 + .45 * seam + .06 * grain, .86 - .54 * seam, seam ** 2 * .68];
   }
+  if (finish === 'chromatic') {
+    const braid = sine(u * longitudinal * .37 + v * crosswise * .67 + .26 * sine(u * 3 - v * 2));
+    const facet = Math.max(0, 1 - Math.abs(braid) * 9);
+    return [.56 + .11 * braid - .22 * facet, .58 + .18 * grain + .16 * facet,
+      .73 + .21 * (1 - facet), facet ** 3 * .19];
+  }
   const rail = line(v * crosswise * .62 + .39 * sine(u * longitudinal * .44) * curvature, .13);
   const slot = line(u * longitudinal * .55 + .08 * sine(v * 3), .16);
   const joint = Math.max(rail, slot * .61);
   const indicator = rail * clamp((sine(u * longitudinal * .58 + .12 * sine(v * 4)) - .36) * 2.5, 0, 1);
-  return [.64 + .14 * grain - .37 * joint, .62 + .12 * grain + .24 * joint, .67 + .31 * (1 - joint), indicator];
+  return [.64 + .14 * grain - .32 * joint, .54 + .11 * grain + .23 * joint, .74 + .23 * (1 - joint), indicator ** 2 * .78];
 }
 
 function finishTextures(kit, finish, anatomy) {
@@ -95,7 +106,7 @@ function finishTextures(kit, finish, anatomy) {
     const width = 128, height = 96;
     const parameters = anatomyRates[anatomy] || anatomyRates.skin;
     const packed = new Uint8Array(width * height * 4);
-    const glare = ['gold', 'diamond', 'obsidian', 'titanium'].includes(finish) ? new Uint8Array(packed.length) : null;
+    const glare = Object.hasOwn(illuminated, finish) ? new Uint8Array(packed.length) : null;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const [relief, roughness, metalness, light] = finishSample(finish, x / width, y / height, ...parameters);
       const index = (y * width + x) * 4;
@@ -127,7 +138,8 @@ const illuminated = {
   gold: ['#ff9a27', .44],
   diamond: ['#96efff', .76],
   obsidian: ['#d358ed', .77],
-  titanium: ['#67ead1', 1.12]
+  titanium: ['#94c8ff', 1.18],
+  chromatic: ['#e3b7fc', .63]
 };
 
 /** Called once on a newly constructed material. Packed UV channels stay immutable and shared
@@ -141,7 +153,7 @@ export function dressMetalCoat(kit, material, variant, anatomy) {
   material.bumpMap = pattern;
   material.roughnessMap = pattern;
   if (finish !== 'chrome') material.metalnessMap = pattern;
-  if (finish === 'diamond') material.iridescenceThicknessMap = pattern;
+  if (finish === 'diamond' || finish === 'chromatic') material.iridescenceThicknessMap = pattern;
   if (glow && !material.emissiveMap) {
     const [color, intensity] = illuminated[finish];
     material.emissive.set(color);
@@ -157,8 +169,10 @@ const seals = {
   gold: { parts: 6, sweep: .71, inner: .915, outer: .972, peak: .075, speed: .46 },
   diamond: { parts: 7, sweep: .62, inner: .914, outer: .975, peak: .080, speed: .62 },
   obsidian: { parts: 5, sweep: .56, inner: .893, outer: .949, peak: .052, speed: -.37 },
-  titanium: { parts: 4, sweep: .66, inner: .887, outer: .969, peak: .034, speed: .84 }
+  titanium: { parts: 4, sweep: .68, inner: .892, outer: .978, peak: .035, speed: .48 },
+  chromatic: { parts: 6, sweep: .68, inner: .907, outer: .982, peak: .066, speed: -.35 }
 };
+const spectrum = ['#f1a2e7', '#b3abff', '#74cbff', '#8fead7', '#ffe7a3', '#f7aecc'].map(value => new THREE.Color(value));
 
 export function makeMetalSeal(kit, parent, variant, color) {
   const finish = metalFinish(variant);
@@ -179,7 +193,8 @@ export function makeMetalSeal(kit, parent, variant, color) {
       for (const [index, radius] of radii.entries()) {
         positions.push(Math.cos(turn) * radius, Math.sin(turn) * radius, index ? .017 * point : 0);
         const shade = .34 + .52 * bulge + index * .13;
-        tints.push(shade, shade, shade);
+        const tint = finish === 'chromatic' ? spectrum[part] : null;
+        tints.push(shade * (tint?.r ?? 1), shade * (tint?.g ?? 1), shade * (tint?.b ?? 1));
       }
       const end = (part * (sections + 1) + step) * 2 + 1;
       if (step) indices.push(end - 3, end - 2, end, end - 3, end, end - 1);
@@ -194,7 +209,8 @@ export function makeMetalSeal(kit, parent, variant, color) {
   const materialKey = `finish-seal:${finish}:${color}`;
   if (!kit.materials.has(materialKey)) {
     kit.materials.set(materialKey, new THREE.MeshBasicMaterial({
-      color, vertexColors: true, transparent: true, opacity: .70, depthWrite: false, side: THREE.DoubleSide
+      color: finish === 'chromatic' ? '#ffffff' : color, vertexColors: true, transparent: true, opacity: .70,
+      depthWrite: false, side: THREE.DoubleSide
     }));
   }
   const seal = kit.mesh(parent, key, kit.materials.get(materialKey), 0, .105, 0, .97, .97, 1, [-Math.PI / 2, 0, 0]);

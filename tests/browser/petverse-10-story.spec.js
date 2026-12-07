@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { STORY_POSTS, STORY_QUESTS } from '../../assets/petverse/story.js';
 
@@ -6,7 +7,6 @@ const route = '/#play/petverse-online?start=1&view=embedded';
 const frame = page => page.frameLocator('iframe[title="Petverse Online"]');
 const canvas = game => game.locator('.pv-world canvas');
 const control = (game, name) => game.getByRole('button', { name, exact: true });
-const menu = (game, name) => control(game.getByRole('navigation', { name: 'Petverse menus' }), name);
 const dialogue = game => game.getByRole('dialog', { name: 'Professor Pebble' });
 const questId = 'signal-under-sunstep';
 const quest = STORY_QUESTS.find(entry => entry.id === questId);
@@ -116,11 +116,11 @@ test('Guided Mode observes native movement and camera controls and restores its 
   await control(game, 'Skip step').click();
   await objective(game, 'Hatch a companion');
 
-  await menu(game, 'Settings').press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await control(game, 'Guided Mode').press('Enter');
   await control(game, 'Restart tutorial').press('Enter');
   await objective(game, 'Take your first steps');
-  await menu(game, 'Settings').press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await control(game, 'Free Exploration').press('Enter');
   await control(game, 'Close menu').press('Enter');
   await expect(game.locator('.pv-story-hud')).toBeHidden();
@@ -154,7 +154,7 @@ test('a fresh explorer meets Pebble, branches the dialogue, and claims a quest e
   await control(dialogue(game), 'Done').press('Enter');
   await expect(dialogue(game)).toBeHidden();
   await expect(game.locator('.pv-story-hud strong')).toHaveText(quest.title);
-  await menu(game, 'Hatch').press('Enter');
+  await openMoreMenu(game, 'Hatch', true);
   await control(game, 'Hatch Sunmeadow Egg').press('Enter');
   await expect.poll(async () => (await save(game)).stats.eggsHatched).toBe(1);
   await control(game, 'Close menu').press('Enter');

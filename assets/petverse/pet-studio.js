@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261203-6';
+import { animateCompanion, companionStrikePose, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-1';
 
 const defaultView = { yaw: .58, pitch: .19, zoom: 1 };
 const viewYaw = { front: 0, side: Math.PI / 2, rear: Math.PI };

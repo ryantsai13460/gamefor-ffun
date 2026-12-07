@@ -997,6 +997,31 @@ test('keeps command receipts across passive progress checkpoints', context => {
   assert.equal(store.restore(player.token).progress.xp, 159);
 });
 
+test('a saved Giant Crystal rescue can be collected once by its owner over WebSocket', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'petverse-giant-rescue-'));
+  const dbPath = join(directory, 'profiles.sqlite');
+  const seed = openStore(dbPath, 10);
+  const profile = seed.create();
+  const reward = { id: '8016c7b4-8099-4d98-bde7-4ac69b75c70f', speciesId: 'skybridge-bront', earnedAt: Date.now() };
+  seed.record(profile, { ...profile.progress, minedGiants: { pending: [reward], receipts: [reward.id] } },
+    'seed-giant-rescue', { type: 'test-fixture' });
+  seed.close();
+
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
+  context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
+  const player = await connect(await server.listen(), { token: profile.token });
+  context.after(() => player.close());
+  const initial = await player.receive(type('welcome'));
+  const claimed = await player.action('claim-giant-once', { type: 'claim-mined-giant', id: reward.id });
+  assert.equal(claimed.event.type, 'giant-claimed', claimed.event.message);
+  assert.equal(claimed.event.pet.variant, 'giant');
+  assert.equal(claimed.event.pet.speciesId, reward.speciesId);
+  assert.equal(claimed.progress.inventory.length, initial.progress.inventory.length + 1);
+  const repeated = await player.action('claim-giant-twice', { type: 'claim-mined-giant', id: reward.id });
+  assert.equal(repeated.event.code, 'giant-reward-unavailable');
+  assert.deepEqual(repeated.progress.inventory, claimed.progress.inventory);
+});
+
 test('private rooms commit a survey at the actual landmark and reject duplicate credit', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-survey-'));
   const dbPath = join(directory, 'profiles.sqlite');

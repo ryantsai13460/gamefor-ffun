@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 
 const gameRoute = '/#play/petverse-online?start=1&view=embedded';
@@ -76,12 +77,12 @@ test('Stop When Shiny is independent of notification preferences and auto-hatch 
   await frame.getByRole('button', { name: 'Upgrades', exact: true }).click();
   await frame.getByRole('button', { name: 'Buy Auto Hatch', exact: true }).click();
   await expect(frame.locator('[data-currency="sunbeams"] strong')).toHaveText('180');
-  await frame.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openMoreMenu(frame, 'Settings');
   await frame.getByRole('button', { name: 'Stop rules', exact: true }).click();
   await frame.getByRole('checkbox', { name: /Stop When Shiny/ }).uncheck();
   await frame.getByRole('button', { name: 'Notifications', exact: true }).click();
   await frame.getByRole('checkbox', { name: 'Shiny notifications' }).uncheck();
-  await frame.getByRole('button', { name: 'Hatch', exact: true }).click();
+  await openMoreMenu(frame, 'Hatch');
   await frame.getByRole('button', { name: 'Auto hatch Sunmeadow Egg', exact: true }).click();
   const session = frame.locator('.pv-auto-status');
   await expect.poll(() => canvas(frame).evaluate(element =>
@@ -92,7 +93,7 @@ test('Stop When Shiny is independent of notification preferences and auto-hatch 
   await frame.getByRole('button', { name: 'Edit stop rules' }).click();
   await frame.getByRole('checkbox', { name: /Stop When Shiny/ }).check();
   await frame.getByRole('button', { name: 'Resume auto hatch' }).click();
-  await frame.getByRole('button', { name: 'Hatch', exact: true }).click();
+  await openMoreMenu(frame, 'Hatch');
   await expect(session).toContainText('Stopped · Shiny hatched', { timeout: 12_000 });
   const balance = await frame.locator('[data-currency="sunbeams"] strong').textContent();
   await page.reload();
@@ -107,7 +108,7 @@ test('Petverse graphics and audio preferences persist, and the 3D player fits a 
   const frame = gameFrame(page);
   await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'medium', { timeout: 15_000 });
   const initialPixels = Number(await canvas(frame).getAttribute('width'));
-  await frame.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openMoreMenu(frame, 'Settings');
   await frame.getByRole('button', { name: 'Graphics', exact: true }).click();
   await frame.getByLabel('Graphics quality').selectOption('low');
   await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'low');
@@ -116,7 +117,7 @@ test('Petverse graphics and audio preferences persist, and the 3D player fits a 
   await frame.getByRole('checkbox', { name: 'Music', exact: true }).uncheck();
   await page.reload();
   await expect(canvas(frame)).toHaveAttribute('data-render-quality', 'low');
-  await frame.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openMoreMenu(frame, 'Settings');
   await frame.getByRole('button', { name: 'Audio', exact: true }).click();
   await expect(frame.getByRole('checkbox', { name: 'Music', exact: true })).not.toBeChecked();
   expect(await canvas(frame).evaluate(element => element.ownerDocument.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

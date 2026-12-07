@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { beam, createRemasterRig, eye, gaitForSpecies, joint, jointedPaw, leaf, loft } from './remaster-rig.js?v=20261203-5';
+import { beam, createRemasterRig, eye, gaitForSpecies, joint, jointedPaw, leaf, loft } from './remaster-rig.js?v=20261207-1';
 
 const sides = [-1, 1];
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress, petCombatStats } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -176,7 +177,7 @@ test('compact Titanium applies to the actual Hydra model and keeps its saved com
   const scale = () => canvas(game).evaluate(() => window.farmingModels.get('basalt-hydra')?.scale.x);
   await expect.poll(scale).toBe(3);
   const before = petCombatStats(hydra, await readSave(game));
-  await button(game, 'Settings').press('Enter');
+  await openMoreMenu(game, 'Settings', true);
   await button(game, 'Graphics').press('Enter');
   const compact = game.getByRole('checkbox', { name: /^Compact Giant and Titanium pets/ });
   await compact.check();

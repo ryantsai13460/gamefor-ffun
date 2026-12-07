@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMoreMenu } from './petverse-menu.js';
 import { createProgress } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
@@ -24,10 +25,8 @@ test('the festival museum rolls into a new UTC month and rewards a saved archive
   await page.goto('/#play/petverse-online?start=1&view=embedded');
   const game = page.frameLocator('iframe[title="Petverse Online"]');
   const button = (name, scope = game) => scope.getByRole('button', { name, exact: true });
-  const nav = game.getByRole('navigation', { name: 'Petverse menus' });
   const openFestivals = async () => {
-    await button('Journal', nav).press('Enter');
-    await button('Seasonal Museum').press('Enter');
+    await openMoreMenu(game, 'Seasonal Museum', true);
   };
   await expect(game.locator('.pv-world-message')).toBeHidden({ timeout: 30_000 });
   await openFestivals();
@@ -44,7 +43,7 @@ test('the festival museum rolls into a new UTC month and rewards a saved archive
   await expect(museum.getByText('December · Festival archive')).toBeVisible();
   await expect(button('Claim Gingerbread Fox')).toHaveCount(0);
 
-  await button('Hatch', nav).press('Enter');
+  await openMoreMenu(game, 'Hatch', true);
   await button('Hatch Sunmeadow Egg').press('Enter');
   await openFestivals();
   await expect(museum.getByText('Reward ready. Choose a companion from this collection.')).toBeVisible();

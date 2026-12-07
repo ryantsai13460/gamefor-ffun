@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Petverse Online</title>
   <link rel="stylesheet" href="./petverse.css?v=20261203-5">
@@ -13,11 +13,47 @@
   <link rel="stylesheet" href="./story-ui.css?v=20261202-2">
   <link rel="stylesheet" href="./seasonal.css?v=20261202-7">
   <link rel="stylesheet" href="./opening-cinematic.css?v=20261202-5">
-  <link rel="stylesheet" href="./hatch-reveal.css?v=20261203-6">
-  <script type="module" src="./game.js?v=20261204-1"></script>
+  <link rel="stylesheet" href="./hatch-reveal.css?v=20261207-1">
+  <link rel="stylesheet" href="./chromatic-ui.css?v=20261207-1">
+  <script type="module" src="./game.js?v=20261207-1"></script>
   <script type="module" src="./standalone.js?v=20261203-4"></script>
 </head>
 <body class="pv-document">
+  <svg class="pv-icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <symbol id="pv-icon-pets" viewBox="0 0 24 24">
+      <ellipse cx="6" cy="8" rx="2" ry="2.7" transform="rotate(-24 6 8)"/>
+      <ellipse cx="10" cy="5.8" rx="1.8" ry="2.6" transform="rotate(-12 10 5.8)"/>
+      <ellipse cx="14.4" cy="5.8" rx="1.8" ry="2.6" transform="rotate(12 14.4 5.8)"/>
+      <ellipse cx="18.5" cy="8.2" rx="2" ry="2.7" transform="rotate(24 18.5 8.2)"/>
+      <path d="M5.2 17.4c0-2.5 3.9-6.1 6.8-6.1s6.8 3.6 6.8 6.1c0 1.8-1.5 3-3.1 3-1.2 0-2.4-.8-3.7-.8s-2.5.8-3.7.8c-1.6 0-3.1-1.2-3.1-3Z"/>
+    </symbol>
+    <symbol id="pv-icon-collection" viewBox="0 0 24 24">
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/>
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/>
+      <path d="M17 13.1 18.4 16l2.9 1.4-2.9 1.4-1.4 2.9-1.4-2.9-2.9-1.4 2.9-1.4Z"/>
+    </symbol>
+    <symbol id="pv-icon-upgrades" viewBox="0 0 24 24">
+      <path d="M12 20V4m-5 5 5-5 5 5M4 20h3m10 0h3M4 16l2-2m14 2-2-2"/>
+    </symbol>
+    <symbol id="pv-icon-quests" viewBox="0 0 24 24">
+      <path d="M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15"/>
+      <rect x="9" y="3" width="6" height="4" rx="1.4"/>
+      <path d="m8.5 13 2 2 4.5-4.5M9 18h6"/>
+    </symbol>
+    <symbol id="pv-icon-map" viewBox="0 0 24 24">
+      <path d="M3.5 5.5 9 3l6 2.5L20.5 3v15L15 20.5 9 18l-5.5 2.5Zm5.5-2.5v15m6-12.5v15"/>
+    </symbol>
+    <symbol id="pv-icon-more" viewBox="0 0 24 24">
+      <circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>
+    </symbol>
+    <symbol id="pv-icon-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="pv-icon-back" viewBox="0 0 24 24">
+      <path d="M20 12H4m6-6-6 6 6 6"/>
+    </symbol>
+  </svg>
   <main class="petverse" id="petverse">
     <p class="pv-intro" role="status">Opening Sunstep Meadow…</p>
   </main>
