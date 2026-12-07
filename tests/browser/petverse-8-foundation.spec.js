@@ -394,7 +394,7 @@ test('equipped pets have real rendered portraits and can be unequipped without l
   await page.reload();
   await expect(surface(frame)).toBeVisible({ timeout: 25_000 });
   await menu(frame, 'Pets').click();
-  await expect(frame.getByText(/0\s*\/\s*3 equipped/)).toBeVisible();
+  await expect(frame.getByText('0 / 3 equipped · 0 team damage/s', { exact: true })).toBeVisible();
   expect((await readSave(frame)).equipped).toEqual([]);
 });
 
