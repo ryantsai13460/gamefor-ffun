@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-1';
+import { animateCompanion, createModelKit, createPet, disposeModelInstances, petModelBounds } from './models.js?v=20261207-2';
 import { petForm } from './pet-forms.js?v=20261207-1';
 import { rareGlowStrength } from './preferences.js?v=20261207-1';
 import { qualityPresets } from './render-quality.js?v=20261202-2';
