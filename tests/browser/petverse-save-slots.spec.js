@@ -17,8 +17,10 @@ test('transfers a downloaded adventure across origins without changing the desti
   const oldSave = createProgress();
   oldSave.wallet.sunbeams = 1724;
   oldSave.rebirths = 4;
+  oldSave.farming.enabled = false;
   const newSave = createProgress();
   newSave.wallet.sunbeams = 90;
+  newSave.farming.enabled = false;
   const destination = new URL(baseURL);
   destination.hostname = 'localhost';
   await page.route('https://**/*', request => request.abort());
