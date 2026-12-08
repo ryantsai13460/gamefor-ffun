@@ -1,0 +1,31 @@
+.plus-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--accent-border);
+  border-radius: 7px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nav-group .plus-nav { color: var(--accent); }
+
+.plus-launcher {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 700px;
+  padding: clamp(24px, 7vw, 72px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: radial-gradient(ellipse at top left, var(--accent-wash), transparent 70%), var(--panel);
+}
+
+.plus-launcher > .plus-mark { width: 54px; height: 54px; border-radius: 14px; font-size: 2rem; }
+.plus-launcher .page-heading { margin: 0; }
+.plus-launcher .page-heading p { color: var(--accent); }
+.plus-launcher-description { max-width: 44ch; margin: 0; color: var(--muted); line-height: 1.6; }
+.plus-launcher-actions { display: flex; flex-wrap: wrap; gap: 10px; }
