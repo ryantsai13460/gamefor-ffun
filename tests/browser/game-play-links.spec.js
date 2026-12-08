@@ -98,6 +98,39 @@ test('an external game listing is available explicitly without navigating on Pla
   expect(page.context().pages()).toHaveLength(1);
 });
 
+test('Explore shows three game directories as direct links and keeps the arcade open', async ({ page, context }) => {
+  const sites = [
+    ['Unblocked Games G+', 'https://unblockgamegplus.github.io/'],
+    ['Classroom 6x', 'https://sites.google.com/view/classroom6x/?pli=1&authuser=0'],
+    ['Classroom Games Online', 'https://classroomgame.github.io/']
+  ];
+  const navigations = [];
+  await context.route('https://**/*', route => {
+    if (route.request().isNavigationRequest()) navigations.push(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Game directory</h1>' });
+  });
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/#explore');
+  const directory = page.getByRole('region', { name: 'More game sites' });
+  await expect(directory.getByRole('link')).toHaveCount(3);
+  expect(navigations).toEqual([]);
+  for (const [name, url] of sites) {
+    const link = directory.getByRole('link', { name: `${name} ${new URL(url).hostname}`, exact: true });
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const opened = page.waitForEvent('popup');
+    await link.press('Enter');
+    const tab = await opened;
+    await expect(tab).toHaveURL(url);
+    await expect(tab.getByRole('heading', { name: 'Game directory' })).toBeVisible();
+    await tab.close();
+  }
+  expect(navigations).toEqual(sites.map(([, url]) => url));
+  await expect(page).toHaveURL(/#explore$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test('Territorial.io shares a direct game link, keeps the player in-page, and offers recovery', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
     writeText: async () => { throw new Error('Clipboard unavailable'); }
