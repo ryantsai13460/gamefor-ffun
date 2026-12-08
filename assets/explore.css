@@ -120,6 +120,7 @@
 
 .explore-tile-text strong { overflow-wrap: anywhere; }
 .explore-tile-text > span { color: var(--muted); font-size: .82rem; line-height: 1.35; }
+.explore-tile[target="_blank"] .explore-tile-text > span { overflow-wrap: anywhere; }
 .explore-arrow {
   flex: 0 0 .5rem;
   align-self: center;
@@ -129,6 +130,7 @@
   border-right: 2px solid var(--accent);
   transform: rotate(45deg);
 }
+.explore-tile[target="_blank"] .explore-arrow { transform: none; }
 .explore-hero-cover .explore-tile-text strong { font-size: clamp(1.15rem, 2.2vw, 1.65rem); }
 
 @media (max-width: 1140px) {

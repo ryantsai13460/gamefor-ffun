@@ -6,6 +6,11 @@ const [{ featuredFilm, filmCatalog }, { getVideoCollections }] = await Promise.a
 ]);
 
 const number = new Intl.NumberFormat();
+const gameSites = [
+  { name: 'Unblocked Games G+', href: 'https://unblockgamegplus.github.io/' },
+  { name: 'Classroom 6x', href: 'https://sites.google.com/view/classroom6x/?pli=1&authuser=0' },
+  { name: 'Classroom Games Online', href: 'https://classroomgame.github.io/' }
+];
 
 function create(tag, className, text) {
   const item = document.createElement(tag);
@@ -70,6 +75,18 @@ export function renderExplore(target, { gamesSection, localCount, arcadeFeature 
   cover.classList.add('explore-hero-cover');
   hero.append(copy, cover);
 
+  const sites = section('More game sites');
+  sites.firstElementChild.id = 'explore-game-sites';
+  sites.setAttribute('aria-labelledby', 'explore-game-sites');
+  const siteLinks = create('div', 'explore-feature-grid');
+  for (const site of gameSites) {
+    const link = tile({ ...site, description: new URL(site.href).hostname, color: 'games' });
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    siteLinks.append(link);
+  }
+  sites.append(create('p', '', 'Each site opens in a new tab.'), siteLinks);
+
   const watch = section('Watch');
   const watchList = create('div', 'explore-feature-grid explore-watch-grid');
   for (const entry of [
@@ -116,5 +133,5 @@ export function renderExplore(target, { gamesSection, localCount, arcadeFeature 
     color: 'games'
   }));
   if (gamesSection) play.append(gamesSection);
-  target.replaceChildren(hero, watch, collections, play, tools);
+  target.replaceChildren(hero, sites, watch, collections, play, tools);
 }
