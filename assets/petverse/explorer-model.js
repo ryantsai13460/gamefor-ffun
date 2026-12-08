@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { buildWardrobeGeometry, updateWardrobeGeometry } from './explorer-wardrobe.js?v=20261207-3';
+import { buildWardrobeGeometry, updateWardrobeGeometry } from './explorer-wardrobe.js?v=20261207-4';
 
 const sides = [-1, 1];
 const turn = Math.PI * 2;
@@ -16,13 +16,15 @@ const damp = THREE.MathUtils.damp;
 
 // Rings carry their own front/back contours so a boot can have a raised toe and a
 // jacket can narrow at the waist and shoulder without stretching a primitive.
-function contour(rings, sides = 18) {
+function contour(rings, sides = 18, shape) {
   const positions = [], uv = [], indices = [];
   for (const [row, [y, width, front, back, offset = 0]] of rings.entries()) {
     for (let col = 0; col <= sides; col++) {
       const angle = col / sides * turn;
       const cosine = Math.cos(angle);
-      positions.push(Math.sin(angle) * width, y, offset + cosine * (cosine > 0 ? front : back));
+      const x = Math.sin(angle) * width;
+      const depth = offset + cosine * (cosine > 0 ? front : back);
+      positions.push(x, y, shape && cosine > 0 ? shape(x, y, depth) : depth);
       uv.push(col / sides, row / (rings.length - 1));
       if (row === rings.length - 1 || col === sides) continue;
       const point = row * (sides + 1) + col;
@@ -34,22 +36,48 @@ function contour(rings, sides = 18) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const normal = new THREE.Vector3();
+  for (let row = 0; row < rings.length; row++) {
+    const first = row * (sides + 1);
+    const last = first + sides;
+    normal.set(normals.getX(first) + normals.getX(last), normals.getY(first) + normals.getY(last),
+      normals.getZ(first) + normals.getZ(last)).normalize();
+    normals.setXYZ(first, normal.x, normal.y, normal.z);
+    normals.setXYZ(last, normal.x, normal.y, normal.z);
+  }
   return geometry;
 }
 
-function sculpt(kit, parent, name, rings, material, columns) {
+function sculpt(kit, parent, name, rings, material, columns, shape) {
   const id = `explorer-${name}`;
-  kit.geometries[id] ||= contour(rings, columns);
+  kit.geometries[id] ||= contour(rings, columns, shape);
   const part = kit.mesh(parent, id, material, 0, 0, 0, 1, 1, 1);
   part.name = id;
   part.castShadow = true;
   return part;
 }
 
-function ribbon(kit, parent, name, material, points, thickness, segments = 10) {
+function ribbon(kit, parent, name, material, points, thickness, segments = 10, taper = 1) {
   const id = `explorer-${name}`;
-  kit.geometries[id] ||= new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(point =>
-    new THREE.Vector3(...point))), segments, thickness, 5);
+  if (!kit.geometries[id]) {
+    const path = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)));
+    const tube = new THREE.TubeGeometry(path, segments, thickness, 5);
+    if (taper < 1) {
+      const { position, uv } = tube.attributes;
+      const center = new THREE.Vector3();
+      const point = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        const amount = uv.getX(i);
+        const body = Math.sin(Math.PI * amount) ** .46;
+        path.getPointAt(amount, center);
+        point.fromBufferAttribute(position, i).lerp(center, (1 - taper) * (1 - body));
+        position.setXYZ(i, point.x, point.y, point.z);
+      }
+      tube.computeVertexNormals();
+    }
+    kit.geometries[id] = tube;
+  }
   return kit.mesh(parent, id, material, 0, 0, 0, 1, 1, 1);
 }
 
@@ -85,8 +113,14 @@ function threadNormal(kit) {
 function cloth(kit, color) {
   const key = `explorer-cloth:${color}`;
   if (!kit.materials.has(key)) kit.materials.set(key, new THREE.MeshStandardMaterial({
-    color, roughness: .89, normalMap: threadNormal(kit), normalScale: new THREE.Vector2(.34, .34)
+    color, roughness: .91, normalMap: threadNormal(kit), normalScale: new THREE.Vector2(.23, .23)
   }));
+  return kit.materials.get(key);
+}
+
+function softSurface(kit, color, roughness) {
+  const key = `explorer-finish:${color}:${roughness}`;
+  if (!kit.materials.has(key)) kit.materials.set(key, new THREE.MeshStandardMaterial({ color, roughness }));
   return kit.materials.get(key);
 }
 
@@ -99,16 +133,21 @@ function pelvisAndPack(kit, body, palette) {
     [.15, .222, .150, .152], [.27, .231, .177, .145], [.41, .277, .193, .169],
     [.54, .296, .179, .165], [.618, .253, .142, .138], [.664, .132, .101, .105], [.68, .002, .002, .002]
   ], coat);
-  sculpt(kit, body, 'field-belt', [
+  const belt = pivot(body, 0, 0, 0);
+  sculpt(kit, belt, 'field-belt', [
     [.077, .222, .159, .153], [.090, .243, .165, .166], [.145, .243, .166, .168], [.153, .224, .159, .154]
   ], darkLeather);
-  mesh(body, 'box', copper, 0, .12, .170, .115, .073, .029);
-  mesh(body, 'box', darkLeather, 0, .12, .187, .065, .036, .018);
-  ribbon(kit, shell, 'coat-zip', seam, [[0, .156, .170], [0, .31, .189], [0, .448, .203], [0, .609, .162]], .010);
+  mesh(belt, 'box', copper, 0, .12, .171, .093, .056, .019, [0, 0, .04]);
+  mesh(belt, 'box', darkLeather, 0, .12, .182, .058, .028, .014, [0, 0, .04]);
+  ribbon(kit, shell, 'coat-zip', seam, [[-.016, .157, .170], [-.016, .31, .189],
+    [-.016, .448, .202], [-.016, .610, .162]], .0055);
+  mesh(shell, 'box', copper, -.015, .505, .188, .013, .037, .009, [0, 0, -.08]);
   const straps = pivot(body, 0, 0, 0);
   for (const side of sides) {
-    mesh(shell, 'box', seam, side * .116, .31, .175, .119, .094, .024, [0, side * .28, side * .09]);
-    mesh(shell, 'box', leather, side * .116, .358, .187, .126, .027, .024, [0, side * .24, side * .09]);
+    ribbon(kit, shell, `coat-pocket-welt-${side}`, seam, [[side * .169, .246, .135],
+      [side * .151, .275, .160], [side * .129, .297, .170], [side * .101, .308, .179]], .008);
+    ribbon(kit, shell, `coat-front-dart-${side}`, seam, [[side * .185, .169, .093],
+      [side * .187, .258, .114], [side * .199, .370, .132], [side * .221, .497, .128]], .0032);
     const strap = ribbon(kit, straps, `shoulder-strap-${side}`, leather,
       [[side * .164, .286, .166], [side * .217, .566, .151], [side * .194, .604, -.07], [side * .171, .362, -.236]], .032);
     strap.castShadow = true;
@@ -125,7 +164,12 @@ function pelvisAndPack(kit, body, palette) {
     [.248, .150, .078, .08, -.191], [.292, .122, .055, .056, -.174], [.306, .001, .001, .001, -.17]
   ], darkLeather);
   ribbon(kit, pack, 'rucksack-pocket-seam', copper,
-    [[-.132, .24, -.218], [-.065, .267, -.262], [0, .271, -.275], [.065, .267, -.262], [.132, .24, -.218]], .009, 12);
+    [[-.132, .24, -.218], [-.065, .267, -.262], [0, .271, -.275], [.065, .267, -.262], [.132, .24, -.218]], .0055, 12);
+  const patch = pivot(pack, -.044, .191, -.270);
+  patch.rotation.set(.04, -.17, -.05);
+  mesh(patch, 'box', leather, 0, 0, 0, .115, .067, .014);
+  ribbon(kit, patch, 'pack-mountain-stitch', copper, [[-.042, -.017, -.007], [-.022, .019, -.008],
+    [-.011, -.002, -.009], [.010, .016, -.009], [.042, -.018, -.007]], .0036, 9);
   mesh(pack, 'beam', scarf, 0, .527, -.135, .079, .491, .086, [0, 0, Math.PI / 2]);
   for (const side of sides) mesh(pack, 'beam', darkLeather, side * .167, .527, -.135,
     .082, .037, .089, [0, 0, Math.PI / 2]);
@@ -139,7 +183,40 @@ function pelvisAndPack(kit, body, palette) {
   const scarfTail = pivot(body, -.105, .645, -.14);
   mesh(scarfTail, 'box', scarf, -.047, -.072, -.075, .127, .223, .037, [.24, .57, -.28]);
   mesh(scarfTail, 'box', accent, -.064, -.162, -.104, .116, .023, .032, [.24, .57, -.28]);
-  return { shell, straps, scarfCollar, pack, scarfTail, tag };
+  return { shell, belt, straps, scarfCollar, pack, scarfTail, tag };
+}
+
+function faceProfile(x, y, z) {
+  const cheek = .012 * Math.exp(-(((Math.abs(x) - .112) / .052) ** 2 + ((y - .222) / .048) ** 2));
+  const bridge = .022 * Math.exp(-((x / .030) ** 2 + ((y - .237) / .051) ** 2));
+  const tip = .030 * Math.exp(-((x / .038) ** 2 + ((y - .204) / .021) ** 2));
+  return z + cheek + bridge + tip;
+}
+
+function eyeLens(kit) {
+  const key = 'explorer-almond-eye';
+  if (kit.geometries[key]) return key;
+  const positions = [], indices = [];
+  const segments = 20;
+  for (let row = 0; row <= 3; row++) {
+    const radius = Math.max(.002, row / 3);
+    for (let n = 0; n <= segments; n++) {
+      const angle = n / segments * turn;
+      const base = Math.cos(angle);
+      const lid = Math.sin(angle);
+      positions.push(radius * base * .043, radius * lid * (.018 + Math.max(0, lid) * .005) * (1 - Math.abs(base) * .22),
+        .010 * (1 - radius ** 2));
+      if (row === 3 || n === segments) continue;
+      const i = row * (segments + 1) + n;
+      indices.push(i, i + segments + 1, i + 1, i + 1, i + segments + 1, i + segments + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  kit.geometries[key] = geo;
+  return key;
 }
 
 function makeHead(kit, body, palette, remote) {
@@ -147,16 +224,22 @@ function makeHead(kit, body, palette, remote) {
   const { skin, shadowSkin, hair, hairLight, copper, leather, darkLeather, lens } = palette;
   const head = pivot(body, 0, .682, .021);
   head.name = 'explorer-head';
-  mesh(head, 'round', shadowSkin, 0, .042, 0, .092, .083, .084);
+  head.scale.set(.88, .91, .92);
+  sculpt(kit, head, 'neck', [[-.025, .086, .071, .075], [.029, .081, .069, .075],
+    [.091, .077, .071, .080], [.127, .072, .064, .072]], skin);
   sculpt(kit, head, 'face', [
-    [.063, .002, .003, .002, .055], [.091, .087, .092, .071, .054], [.142, .154, .210, .130, .02],
-    [.215, .191, .218, .171], [.293, .196, .189, .187], [.397, .177, .156, .165, -.016],
+    [.063, .002, .003, .002, .055], [.091, .087, .092, .071, .054], [.136, .153, .185, .130, .026],
+    [.157, .167, .207, .144, .012], [.177, .177, .216, .151, .006],
+    [.196, .185, .218, .159], [.213, .191, .217, .171], [.230, .195, .209, .179],
+    [.251, .197, .201, .185], [.279, .196, .192, .188], [.311, .194, .184, .185],
+    [.397, .177, .156, .165, -.016],
     [.464, .116, .109, .126, -.035], [.491, .002, .002, .002, -.038]
-  ], skin, 24);
-  mesh(head, 'soft', skin, 0, .213, .207, .044, .040, .045, [-.22, 0, 0]);
+  ], skin, 40, faceProfile);
+  for (const side of sides) mesh(head, 'bead', shadowSkin, side * .026, .188, .236,
+    .0075, .0037, .0026, [-.48, side * .48, side * -.20]);
   const smile = pivot(head, 0, 0, 0);
-  ribbon(kit, smile, 'smile', palette.line, [[-.063, .160, .190], [-.027, .149, .220],
-    [.020, .147, .224], [.059, .158, .195]], .007, 9);
+  ribbon(kit, smile, 'smile', palette.line, [[-.050, .159, .209], [-.025, .151, .221],
+    [.018, .151, .222], [.052, .164, .211]], .0043, 9);
   const swept = pivot(head, 0, 0, 0);
   sculpt(kit, swept, 'hair-cap', [
     [.231, .111, .051, .128, -.109], [.298, .198, .134, .177, -.047], [.386, .202, .175, .207, -.031],
@@ -169,29 +252,33 @@ function makeHead(kit, body, palette, remote) {
     [[-.194, .310, -.08], [-.091, .475, -.066], [.087, .485, -.079], [.177, .340, -.075]]
   ];
   locks.forEach((lock, index) => ribbon(kit, swept, `hair-lock-${index}`, index % 2 ? hairLight : hair,
-    lock, index === 1 ? .040 : .034, 14));
+    lock, index === 1 ? .039 : .033, 15, .12));
   const brow = kit.paint('#503448', 0, 0, 'soft');
-  const sclera = kit.paint('#fff2e1', .025, 0, 'soft');
-  const iris = palette.iris ?? kit.paint(remote ? '#926340' : '#33727b', 0, .07, 'polished');
-  const pupil = kit.paint('#272735', 0, 0, 'polished');
-  const glint = kit.paint('#fff5db', .13, 0, 'polished');
+  const sclera = kit.paint('#e8e0d7', 0, 0, 'soft');
+  const iris = palette.iris ?? kit.paint(remote ? '#926340' : '#33727b', 0, .015, 'soft');
+  const pupil = kit.paint('#272931', 0, 0, 'soft');
+  const glint = kit.paint('#f5eee3', .025, 0, 'soft');
+  const lensMesh = eyeLens(kit);
   const eyebrows = [];
   const eyes = sides.map(side => {
-    mesh(head, 'soft', skin, side * .184, .220, -.004, .054, .074, .043, [0, 0, -side * .15]);
-    mesh(head, 'bead', shadowSkin, side * .215, .222, .021, .021, .047, .017, [0, 0, -side * .17]);
-    mesh(head, 'bead', copper, side * .211, .175, .033, .019, .024, .014);
+    mesh(head, 'soft', skin, side * .182, .219, -.004, .045, .067, .043, [0, 0, -side * .15]);
+    mesh(head, 'bead', shadowSkin, side * .208, .223, .021, .014, .040, .010, [0, 0, -side * .17]);
+    mesh(head, 'bead', skin, side * .202, .205, .025, .012, .021, .009, [0, 0, side * .19]);
+    mesh(head, 'bead', copper, side * .207, .170, .028, .010, .011, .008);
     mesh(swept, 'soft', hair, side * .169, .326, .084, .040, .078, .044, [-.15, 0, side * .16]);
-    const eyebrow = pivot(head, side * .097, .302, .170);
-    eyebrow.rotation.set(0, side * .43, -side * .12);
-    mesh(eyebrow, 'soft', palette.brow ?? brow, 0, 0, 0, .046, .011, .014);
+    const eyebrow = pivot(head, side * .093, .291, .181);
+    eyebrow.rotation.set(0, side * .40, -side * .08);
+    ribbon(kit, eyebrow, `brow-${side}`, palette.brow ?? brow, [[-side * .041, -.004, 0],
+      [-side * .015, .004, .007], [side * .013, .004, .005], [side * .039, -.005, -.004]], .0068, 10);
     eyebrows.push(eyebrow);
-    const eye = pivot(head, side * .092, .252, .188);
-    eye.rotation.y = side * .32;
-    mesh(eye, 'bead', brow, 0, 0, -.001, .049, .036, .021);
-    mesh(eye, 'bead', sclera, 0, -.001, .007, .043, .030, .025);
-    mesh(eye, 'bead', iris, 0, -.001, .027, .024, .024, .010);
-    mesh(eye, 'bead', pupil, 0, -.001, .034, .015, .017, .006);
-    mesh(eye, 'bead', glint, -.007, .011, .039, .007, .007, .003);
+    const eye = pivot(head, side * .089, .248, .185);
+    eye.rotation.set(-.02, side * .40, side * .041);
+    mesh(eye, lensMesh, shadowSkin, 0, -.001, -.001, 1.18, 1.20, 1);
+    mesh(eye, lensMesh, palette.brow ?? brow, 0, 0, .003, 1.045, 1.02, 1);
+    mesh(eye, lensMesh, sclera, 0, -.001, .005, .88, .81, 1);
+    mesh(eye, 'bead', iris, 0, .001, .015, .016, .015, .0055);
+    mesh(eye, 'bead', pupil, 0, .001, .020, .0075, .009, .0035);
+    mesh(eye, 'bead', glint, -.004, .008, .022, .0032, .0036, .0018);
     return eye;
   });
   const gogglesKit = pivot(head, 0, 0, 0);
@@ -232,7 +319,7 @@ function settleLimb(leg, target, preferredBend) {
 
 function makeArms(kit, traveler, body, palette) {
   const { mesh } = kit;
-  const { coat, seam, copper, leather, darkLeather, skin, accent } = palette;
+  const { coat, seam, copper, leather, darkLeather, accent } = palette;
   return sides.map(side => {
     const arm = limb(body, side * .289, .55, .016, highArm, lowArm);
     arm.first.name = 'explorer-shoulder';
@@ -241,22 +328,28 @@ function makeArms(kit, traveler, body, palette) {
     const fore = pivot(arm.second, 0, 0, 0);
     const glove = pivot(arm.end, 0, 0, 0);
     sculpt(kit, upper, 'upper-sleeve', [
-      [-.35, .036, .047, .045], [-.316, .071, .065, .069], [-.19, .086, .097, .093],
-      [-.077, .098, .109, .104], [.018, .093, .086, .085], [.056, .002, .002, .002]
+      [-.346, .034, .045, .044], [-.312, .062, .064, .064], [-.181, .077, .087, .079],
+      [-.076, .087, .090, .089], [.013, .088, .080, .083], [.056, .002, .002, .002]
     ], coat);
-    mesh(upper, 'soft', seam, side * .049, -.05, .016, .070, .078, .095, [0, 0, -side * .20]);
-    mesh(upper, 'gem', accent, side * .105, -.075, .028, .026, .039, .036, [0, -.25, side * .4]);
+    ribbon(kit, upper, `sleeve-cap-seam-${side}`, seam, [[side * .008, -.068, .090],
+      [side * .051, -.052, .077], [side * .087, -.061, .030],
+      [side * .081, -.095, -.048], [side * .043, -.129, -.073]], .0039);
+    mesh(upper, 'box', seam, side * .073, -.172, .039, .018, .056, .039, [0, side * .52, side * .14]);
+    mesh(upper, 'box', accent, side * .081, -.163, .044, .013, .042, .012, [0, side * .52, side * .14]);
     sculpt(kit, fore, 'forearm', [
       [-.287, .046, .048, .043], [-.265, .058, .063, .052], [-.145, .065, .065, .063],
       [-.042, .070, .065, .068], [.030, .045, .048, .046]
     ], coat);
-    mesh(fore, 'beam', leather, 0, -.237, 0, .059, .078, .064);
-    mesh(fore, 'box', copper, side * .040, -.238, .044, .035, .045, .024);
+    sculpt(kit, fore, 'sleeve-cuff', [[-.282, .048, .051, .047], [-.269, .052, .056, .051],
+      [-.230, .058, .064, .060], [-.218, .054, .060, .057]], seam);
+    mesh(fore, 'bead', copper, side * .035, -.250, .050, .010, .011, .006);
     sculpt(kit, glove, 'glove', [
       [-.084, .002, .002, .002, .012], [-.073, .036, .033, .028, .013], [-.036, .048, .045, .038, .008],
       [.017, .042, .032, .035], [.031, .018, .017, .016]
     ], darkLeather);
-    mesh(glove, 'bead', skin, -side * .034, -.042, .028, .021, .041, .021, [.16, 0, -side * .31]);
+    mesh(glove, 'bead', leather, -side * .034, -.039, .027, .021, .037, .019, [.16, 0, -side * .31]);
+    for (let finger = -1; finger <= 1; finger++) mesh(glove, 'box', leather, finger * .017, -.047,
+      .047 - Math.abs(finger) * .004, .0039, .024, .0025, [0, finger * .14, finger * -.08]);
     const sleeve = pivot(traveler, side * .39, .99, .035);
     sleeve.scale.set(.1, .34, .1);
     const hand = pivot(traveler, side * .380, .762, .073);
@@ -267,7 +360,7 @@ function makeArms(kit, traveler, body, palette) {
 
 function makeLegs(kit, traveler, palette) {
   const { mesh } = kit;
-  const { trousers, seam, copper, leather, darkLeather } = palette;
+  const { trousers, copper, leather, darkLeather } = palette;
   return sides.map(side => {
     const leg = limb(traveler, side * .145, .757, 0, thigh, shin);
     leg.first.name = 'explorer-hip';
@@ -280,12 +373,14 @@ function makeLegs(kit, traveler, palette) {
       [-.376, .036, .043, .047], [-.322, .080, .084, .080], [-.251, .095, .110, .090],
       [-.118, .113, .115, .115, -.012], [.025, .123, .119, .132, -.012], [.059, .034, .038, .041]
     ], trousers);
-    mesh(thighCloth, 'soft', seam, side * .080, -.142, .004, .043, .102, .088, [0, 0, side * -.095]);
-    mesh(shinCloth, 'soft', darkLeather, 0, -.033, .077, .084, .091, .025, [.13, 0, 0]);
+    ribbon(kit, thighCloth, `trouser-seam-${side}`, trousers, [[side * .113, -.007, .057],
+      [side * .113, -.131, .041], [side * .091, -.244, .034], [side * .072, -.320, .028]], .0052);
     sculpt(kit, shinCloth, 'trouser-shin', [
       [-.341, .044, .050, .047], [-.254, .064, .067, .061], [-.157, .081, .069, .081],
       [-.055, .075, .074, .075], [.037, .064, .075, .071]
     ], trousers);
+    ribbon(kit, shinCloth, `trouser-knee-fold-${side}`, trousers, [[-.049, -.045, .054], [-.019, -.065, .071],
+      [.025, -.064, .076], [.054, -.045, .055]], .0049, 8);
     sculpt(kit, bootShaft, 'boot-shaft', [
       [-.34, .058, .063, .061], [-.29, .062, .071, .064], [-.20, .070, .076, .070], [-.178, .077, .083, .076]
     ], leather);
@@ -297,9 +392,13 @@ function makeLegs(kit, traveler, palette) {
       [-.037, .102, .178, .073, .037], [.008, .101, .180, .072, .036], [.035, .093, .151, .071, .030],
       [.072, .073, .075, .067, .016], [.112, .047, .045, .045, .008], [.116, .002, .002, .002]
     ], leather);
-    for (let eyelet = 0; eyelet < 3; eyelet++) {
-      mesh(bootToe, 'box', copper, 0, .019 + eyelet * .017, .141 - eyelet * .021, .100, .011, .014, [-.15, 0, .08]);
+    for (let eyelet = 0; eyelet < 4; eyelet++) {
+      const y = .027 + eyelet * .013;
+      const z = .150 - eyelet * .024;
+      mesh(bootToe, 'box', copper, 0, y, z, .066 - eyelet * .005, .0048, .007, [-.15, eyelet % 2 ? .25 : -.25, .05]);
     }
+    ribbon(kit, bootToe, 'boot-toecap-seam', darkLeather, [[-.074, .014, .155], [-.047, .019, .190],
+      [0, .017, .206], [.048, .018, .190], [.074, .017, .155]], .0048);
     return { ...leg, side, thighCloth, shinCloth, bootShaft, bootToe, destination: new THREE.Vector3(), projected: new THREE.Vector3(),
       foothold: new THREE.Vector3(), planted: false, contactHeading: 0 };
   });
@@ -381,12 +480,12 @@ export function createExplorer(kit, remote = false, appearance) {
     fabric: cloth(kit, remote ? '#a88053' : '#baa477'),
     leather: paint('#805543', 0, .04, 'soft'), darkLeather: paint('#513e36', 0, .06, 'soft'),
     copper: steel('#dab27b', true), accent: paint(remote ? '#f4c979' : '#e3b77a', .035, .05, 'soft'),
-    skin: paint('#cd9876', 0, 0, 'soft'), shadowSkin: paint('#ad705e', 0, 0, 'soft'),
-    hair: paint('#4e3437', 0, .06, 'soft'), hairLight: paint('#694638', 0, .07, 'soft'),
+    skin: softSurface(kit, '#cd9876', .78), shadowSkin: softSurface(kit, '#ad705e', .78),
+    hair: softSurface(kit, '#4e3437', .83), hairLight: softSurface(kit, '#694638', .83),
     line: paint('#814a46', 0, 0, 'soft'), lens: steel(remote ? '#4c6277' : '#42655f', true)
   };
   if (!remote && appearance !== undefined) {
-    palette.iris = paint('#33727b', 0, .07, 'polished');
+    palette.iris = paint('#33727b', 0, .015, 'soft');
     palette.brow = paint('#503448', 0, 0, 'soft');
     palette = Object.fromEntries(Object.entries(palette).map(([name, material]) => {
       const copy = material.clone();

@@ -36,6 +36,7 @@ test('the Giant nursery checks location and progression, awards the displayed Gi
 test('Chromatic Index deduplicates combined forms, keeps achievement credit, and gates attunement by discovery', () => {
   const progress = createProgress();
   progress.wallet.crystals = 1000;
+  progress.upgradeStones = { mythical: 100, chromatic: 100 };
   progress.xp = 1_500;
   progress.rebirths = 3;
   const rank = { type: 'upgrade', id: 'chromeAttunement' };

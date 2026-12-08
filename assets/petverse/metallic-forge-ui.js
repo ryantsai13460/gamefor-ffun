@@ -1,5 +1,6 @@
 import { METALLIC_PROFILES, METALLIC_TIERS, METALLIC_BY_ID, METALLIC_FORGE_UPGRADES, hasMetallicDiscovery, metallicCrystalChance,
-  metallicForgePlan, metallicForgeUpgradePlan, metallicProfile, metallicProfileSummary } from './metallic-forge.js?v=20261207-3';
+  metallicForgePlan, metallicForgeUpgradePlan, metallicProfile, metallicProfileSummary } from './metallic-forge.js?v=20261207-4';
+import { CHROMATIC_STONE_REGION, STONE_NAMES, stoneBalance } from './upgrade-stones.js?v=20261207-4';
 
 export function renderMetallicForge(ui, { progress, position, speciesById, areaById, selection, nearForge, inChrome, canTravel,
   onRefresh, onCraft, onResearch, onTravel, onVisitMine, onInspect }) {
@@ -45,7 +46,7 @@ export function renderMetallicForge(ui, { progress, position, speciesById, areaB
     selection.petId = id;
     onRefresh();
   });
-  function showCosts(cost) {
+  function showCosts(cost, stoneCost) {
     const balances = progress.metallicForge?.resources || {};
     const names = new Map(METALLIC_TIERS.map(tier => [tier.resourceId, tier.resourceName]));
     names.set('sunbeams', 'Gold');
@@ -60,11 +61,18 @@ export function renderMetallicForge(ui, { progress, position, speciesById, areaB
       items.append(el('dt', '', names.get(id) || id), el('dd', '', `${format(held)} / ${format(amount)}`));
       items.lastElementChild.dataset.complete = String(held >= amount);
     }
+    if (stoneCost) {
+      const held = stoneBalance(progress, stoneCost.stone);
+      items.append(el('dt', '', STONE_NAMES[stoneCost.stone]), el('dd', '', `${format(held)} / ${format(stoneCost.amount)}`));
+      items.lastElementChild.dataset.complete = String(held >= stoneCost.amount);
+    }
     return items;
   }
   if (selection.view === 'research') {
     const richChance = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(metallicCrystalChance(progress));
     region.append(statLine(`Metallic-rich deposits · ${richChance} per eligible respawn`));
+    region.append(row(statLine('Earn Chromatic Stones from crystal breaks in Chromatic Paradise.'),
+      button('Visit Chromatic Paradise', () => onVisitMine(CHROMATIC_STONE_REGION), { disabled: !canTravel })));
     const list = el('div', 'pv-cards');
     for (const upgrade of METALLIC_FORGE_UPGRADES) {
       const plan = metallicForgeUpgradePlan(progress, upgrade.id, { position });
@@ -75,7 +83,7 @@ export function renderMetallicForge(ui, { progress, position, speciesById, areaB
       if (upgrade.description) card.append(el('p', 'pv-summary', upgrade.description));
       if (plan.current) card.append(statLine('Current · ' + plan.current));
       if (plan.next) card.append(statLine('Next · ' + plan.next));
-      if (plan.cost) card.append(showCosts(plan.cost));
+      if (plan.cost) card.append(showCosts(plan.cost, plan.stoneCost));
       if (plan.message) card.append(el('p', 'pv-summary', plan.message));
       card.append(button(rank >= max ? 'Fully researched' : 'Research rank', () => onResearch(upgrade.id),
         { label: 'Research ' + upgrade.name, disabled: !(plan.available ?? plan.eligible) }));

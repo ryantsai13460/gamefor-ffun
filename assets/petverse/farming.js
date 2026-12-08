@@ -9,9 +9,9 @@ import { RESEARCH_REALM, RESEARCH_SCENERY_COLLIDERS } from './research-sites.js?
 import { BLACKSMITH_OBSTACLES, ETERNAL_CRYSTAL_BIOME, ETERNAL_CRYSTAL_OBSTACLES, ETERNAL_CRYSTAL_SITES } from './realm16.js';
 import { crystalResearchLuck, crystalRespawnMultiplier, crystalRewardMultiplier,
   crystalStrikeMultiplier } from './crystal-research.js';
-import { eligibleGiantSpecies, GIANT_MINE_ID, giantMiningModifiers } from './giant-mining.js?v=20261207-3';
-import { giantCrystalChance } from './rarity-shop.js?v=20261207-1';
-import { metallicCrystalChance, metallicDepositTier } from './metallic-forge.js?v=20261207-3';
+import { eligibleGiantSpecies, GIANT_MINE_ID, giantMiningModifiers } from './giant-mining.js?v=20261207-4';
+import { giantCrystalChance } from './rarity-shop.js?v=20261207-4';
+import { metallicCrystalChance, metallicDepositTier } from './metallic-forge.js?v=20261207-4';
 
 const field = (id, label, x, z, radius, level, rebirths) => Object.freeze({ id, label, x, z, radius, level, rebirths });
 
@@ -34,20 +34,21 @@ export const FARM_PRIORITIES = Object.freeze([
 ]);
 
 const maximumCrystalValue = 5_000_000;
-// Advanced regions already had steep base values. Keep clear times viable for an
-// equipped team while giving their hardest formations a much larger Gold payout.
+// The hit floor keeps a powerful team from breaking a fresh deposit in its first
+// swing. Normal damage, specialties, attack rate, and teamwork still count.
 const crystalBalance = {
-  Starter: [1.5, 2], Regular: [2.6, 3.8], Large: [4.2, 5.4], Exotic: [7.5, 11.4],
-  Giant: [7.5, 8.3], Colossal: [10.8, 11.8], Titanium: [32, 11.2], Galaxy: [26, 12], Infinity: [39, 15.5]
+  Starter: [1.9, 2, 4], Regular: [3.25, 3.8, 5], Large: [5.25, 5.4, 7], Exotic: [9.4, 11.4, 9],
+  Giant: [9.4, 8.3, 9], Colossal: [13.5, 11.8, 12], Titanium: [40, 11.2, 12], Galaxy: [32.5, 12, 12], Infinity: [49, 15.5, 16]
 };
 const ordinaryTier = { Tiny: 'Starter', Small: 'Starter', Medium: 'Regular' };
+const mineStrikeFloor = { Giant: 22, Colossal: 30 };
 const crystalValue = (value, maximum = maximumCrystalValue) => Math.min(maximum, Math.round(value));
 
 const family = (id, label, color, glow, baseHealth, baseGold, crystals, respawnMs, radius, slots, size, shape,
   material = 'quartz', tier = ordinaryTier[size] || size) => {
-  const [healthScale, goldScale] = crystalBalance[tier];
+  const [healthScale, goldScale, minimumStrikes] = crystalBalance[tier];
   return Object.freeze({ id, label, color, glow, maxHealth: crystalValue(baseHealth * healthScale),
-    gold: crystalValue(baseGold * goldScale, 1_000_000), crystals, respawnMs, radius, slots, size, shape, material, tier,
+    gold: crystalValue(baseGold * goldScale, 1_000_000), crystals, respawnMs, radius, slots, size, shape, material, tier, minimumStrikes,
     baseHealth, baseGold });
 };
 
@@ -546,11 +547,26 @@ function strikeDamage(pet, crystal) {
   return Math.max(1, Math.floor(traits.damage * (1 + materialDamage) *
     crystalStrikeMultiplier(pet.context.owner.progress, crystal.spec) * (pet.context.mining?.damage || 1)));
 }
+
+function strikeLimit(crystal) {
+  const { spec, specialTier } = crystal;
+  const formationFloor = crystal.giantDiscovery ? Math.max(8, spec.minimumStrikes) : spec.minimumStrikes + specialTier;
+  const mineFloor = crystal.site.areaId === GIANT_MINE_ID ? mineStrikeFloor[spec.size] || mineStrikeFloor.Giant : 0;
+  return Math.ceil(crystal.maxHealth / Math.max(formationFloor, crystal.slots + 1, mineFloor));
+}
+
 const attackInterval = pet => 1000 / Math.max(.05, pet.combat.attackRate * (pet.context.mining?.rate || 1));
 const attackWindup = pet => Math.min(180, attackInterval(pet) / 5);
 const pulseFraction = pet => pet.isGiant && Number.isFinite(pet.combat.giantPulse)
   ? Math.min(GIANT_PULSE_LIMIT, Math.max(0, pet.combat.giantPulse)) : 0;
 const pulseDamage = (pet, baseDamage) => Math.floor(baseDamage * pulseFraction(pet));
+
+function miningDamageRate(pet, crystal, limit) {
+  const base = strikeDamage(pet, crystal);
+  const strike = Math.min(base, limit);
+  const extraPulse = Math.min(limit - strike, pulseDamage(pet, base));
+  return (strike + extraPulse / GIANT_PULSE_INTERVAL) * 1000 / attackInterval(pet);
+}
 
 function firstStrikeAt(pet, crystal, now, deadlines) {
   const aimed = pet.crystal === crystal && pet.aimedCrystal === crystal;
@@ -560,6 +576,7 @@ function firstStrikeAt(pet, crystal, now, deadlines) {
 
 function soonCovered(crystal, pet, group, now, deadlines) {
   const deadline = firstStrikeAt(pet, crystal, now, deadlines);
+  const limit = strikeLimit(crystal);
   let reserved = 0;
   for (const other of group) {
     if (other === pet) continue;
@@ -570,8 +587,9 @@ function soonCovered(crystal, pet, group, now, deadlines) {
     if (first > reserveUntil || first === reserveUntil && other.runtimeId >= pet.runtimeId) continue;
     const hits = 1 + Math.floor((reserveUntil - first) / attackInterval(other));
     const damage = strikeDamage(other, crystal);
-    reserved += hits * damage + Math.floor((hits + (other.pulseCharge || 0)) / GIANT_PULSE_INTERVAL) *
-      pulseDamage(other, damage);
+    const strike = Math.min(limit, damage);
+    const extraPulse = Math.min(limit - strike, pulseDamage(other, damage));
+    reserved += hits * strike + Math.floor((hits + (other.pulseCharge || 0)) / GIANT_PULSE_INTERVAL) * extraPulse;
     if (reserved >= crystal.health) return true;
   }
   return false;
@@ -584,8 +602,9 @@ function targetMetric(policy, pet, crystal, occupants) {
   if (policy === 'low-health') return crystal.health;
   if (policy === 'strongest') return -crystal.maxHealth;
   if (policy === 'special') return -crystal.specialTier * 100 + distance;
-  const team = occupants.reduce((dps, other) => dps + strikeDamage(other, crystal) * other.combat.attackRate,
-    strikeDamage(pet, crystal) * pet.combat.attackRate);
+  const limit = strikeLimit(crystal);
+  const team = occupants.reduce((dps, other) => dps + miningDamageRate(other, crystal, limit),
+    miningDamageRate(pet, crystal, limit));
   const clearSeconds = crystal.health / Math.max(1, team);
   return travelSeconds(pet, crystal) + occupants.length * 1.45 + Math.log1p(clearSeconds) * .85;
 }
@@ -796,10 +815,7 @@ export function createFarmingWorld({
   function damageCrystal(pet, crystal, now, scheduledAt, owners, award, events) {
     const strike = strikeDamage(pet, crystal);
     const pulse = pulseFraction(pet) && (pet.pulseCharge || 0) + 1 === GIANT_PULSE_INTERVAL ? pulseDamage(pet, strike) : 0;
-    const sustainedHits = crystal.giantDiscovery ? 4 : crystal.site.areaId === GIANT_MINE_ID ?
-      (crystal.spec.size === 'Colossal' ? 20 : 12) : 1;
-    const damageLimit = Math.floor(crystal.maxHealth / sustainedHits);
-    const damage = Math.min(crystal.health, strike + pulse, damageLimit);
+    const damage = Math.min(crystal.health, strike + pulse, strikeLimit(crystal));
     const interval = attackInterval(pet);
     attackReadyAt.set(pet.runtimeId, Math.max(scheduledAt, now - Math.min(MAX_TICK_SECONDS * 1000, interval * .4)) + interval);
     const contribution = crystal.contributions.get(pet.ownerId) || { total: 0, strikes: 0, pets: new Map() };

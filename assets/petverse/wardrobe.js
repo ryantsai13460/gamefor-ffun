@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { animateExplorer, createExplorer, setExplorerAppearance } from './explorer-model.js?v=20261207-3';
-import { createModelKit } from './models.js?v=20261207-3';
+import { animateExplorer, createExplorer, setExplorerAppearance } from './explorer-model.js?v=20261207-4';
+import { createModelKit } from './models.js?v=20261207-4';
 import { achievementOutfits, defaultAppearance, outfitFor, randomAppearance, restoreAppearance, starterOutfits,
   wardrobeChoices } from './wardrobe-data.js?v=20261207-3';
 
@@ -62,19 +62,18 @@ function mountPreview(stage, canvas, fallback, initial, reducedMotion, signal) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(37, 1, .08, 25);
   const explorer = createExplorer(kit, false, initial);
-  const sky = new THREE.HemisphereLight('#f3e9ff', '#818db7', 2.0);
-  const rim = new THREE.DirectionalLight('#a2b7ff', 1.75);
-  const key = new THREE.DirectionalLight('#ffead0', 2.4);
-  key.position.set(3.0, 4, 5.5);
-  rim.position.set(-3, 2.5, -2.0);
-  kit.mesh(scene, 'beam', kit.paint('#334467', 0, .15, 'soft'), 0, -.069, 0, .79, .14, .79);
-  kit.mesh(scene, 'disc', kit.paint('#202b49', 0, .05, 'soft'), 0, .006, 0, .61, 1, .61);
-  kit.mesh(scene, 'disc', kit.paint('#665896', 0, .12, 'soft'), 0, -.001, 0, .754, 1, .754);
+  const sky = new THREE.HemisphereLight('#f4eee2', '#9c9b8b', 1.9);
+  const rim = new THREE.DirectionalLight('#bacae2', 1.16);
+  const key = new THREE.DirectionalLight('#fff1d7', 2.05);
+  key.position.set(2.6, 3.5, 5.7);
+  rim.position.set(-3.5, 2.9, -2.3);
+  kit.mesh(scene, 'beam', kit.paint('#454a55', 0, .02, 'matte'), 0, -.039, 0, .74, .081, .74);
+  kit.mesh(scene, 'disc', kit.paint('#685f57', 0, .01, 'matte'), 0, .004, 0, .70, 1, .70);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { strength: { value: .47 } },
     vertexShader: 'varying vec2 coord; void main() { coord = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying vec2 coord; uniform float strength; void main() { vec2 p = (coord - .5) * vec2(2.5, 3.3); float a = (1.0 - smoothstep(.19, .90, length(p))) * strength; gl_FragColor = vec4(.035, .044, .085, a); }'
+    fragmentShader: 'varying vec2 coord; uniform float strength; void main() { vec2 p = (coord - .5) * vec2(2.5, 3.3); float a = (1.0 - smoothstep(.19, .90, length(p))) * strength; gl_FragColor = vec4(.055, .048, .043, a); }'
   }));
   contact.position.set(0, .013, .02);
   scene.add(explorer, sky, key, rim, contact);

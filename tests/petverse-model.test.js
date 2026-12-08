@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FARM_AREAS } from '../assets/petverse/farming.js';
+import { CRYSTAL_SITES, FARM_AREAS } from '../assets/petverse/farming.js';
 import { GIANT_EGGS, GIANT_PETS } from '../assets/petverse/giant-pets.js';
 import { FLAGSHIP_PETS } from '../assets/petverse/special-families.js';
 import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
 import {
-  ACHIEVEMENTS, achievementStatus, applyAction, collectionMetrics, createProgress, EGGS, exchangePets,
+  ACHIEVEMENTS, achievementStatus, applyAction, awardCrystalBreak, collectionMetrics, createProgress, EGGS, exchangePets,
   generationStatus, hatchPlan, magnetStats, NODES, PETS, petPower, progression, REBIRTH_ALTAR, rebirthPlan,
   restoreProgress, VARIANTS
 } from '../assets/petverse/model.js';
@@ -50,7 +50,8 @@ function configure(progress, settings) {
 function upgradedHatching(sunbeams = 450) {
   const practice = createProgress();
   practice.xp = 72;
-  practice.wallet.sunbeams = sunbeams + 106;
+  practice.wallet.sunbeams = sunbeams;
+  practice.upgradeStones.mythical = 10;
   const automatic = applyAction(practice, { type: 'upgrade', id: 'autoHatch' });
   const multi = applyAction(automatic.progress, { type: 'upgrade', id: 'multiHatch' });
   assert.equal(automatic.event.type, 'upgrade');
@@ -124,6 +125,7 @@ test('magnet upgrades extend actual collection radius, shorten pickup delay and 
   const initial = createProgress();
   initial.wallet.sunbeams = 250;
   initial.xp = 24;
+  initial.upgradeStones.mythical = 3;
   let progress = initial;
   for (const id of ['magnetRange', 'magnetSpeed', 'magnetEfficiency']) {
     const upgrade = applyAction(progress, { type: 'upgrade', id });
@@ -133,7 +135,8 @@ test('magnet upgrades extend actual collection radius, shorten pickup delay and 
   assert.equal(magnetStats(progress).radius, 4.4);
   assert.equal(magnetStats(progress).speed, 10.5);
   assert.equal(magnetStats(progress).efficiency, 1.1);
-  assert.equal(progress.wallet.sunbeams, 250 - 24 - 30 - 42);
+  assert.equal(progress.wallet.sunbeams, 250);
+  assert.equal(progress.upgradeStones.mythical, 0);
   const node = NODES[0];
   const action = { type: 'gather', nodeId: node.id };
   const options = { now: 20_000, position: node };
@@ -146,7 +149,7 @@ test('magnet upgrades extend actual collection radius, shorten pickup delay and 
   assert.equal(applyAction(faster.progress, { type: 'collect', dropId: faster.event.drop.id }, edge).event.type, 'collect');
 });
 
-test('upgrade gates and charges match the progression advertised to the player', () => {
+test('earned Mythical Stones fund early upgrades while hatch Gold and Crystals stay in the wallet', () => {
   const initial = createProgress();
   assert.equal(applyAction(initial, { type: 'upgrade', id: 'autoHatch' }).event.code, 'upgrade-locked');
   assert.equal(hatchPlan(initial, 'moonbloom').code, 'egg-locked');
@@ -158,16 +161,22 @@ test('upgrade gates and charges match the progression advertised to the player',
   assert.equal(level.level, 2);
   assert.equal(level.levelStartXp, 24);
   assert.equal(level.nextLevelXp, 72);
-  const speed = applyAction(progress, { type: 'upgrade', id: 'hatchSpeed' });
-  assert.equal(speed.event.spent, 42);
+  const speedAction = { type: 'upgrade', id: 'hatchSpeed' };
+  const refused = applyAction(progress, speedAction);
+  assert.equal(refused.event.type, 'error');
+  assert.match(refused.event.message, /Mythical Stone/);
+  assert.strictEqual(refused.progress, progress);
+  const site = CRYSTAL_SITES.find(site => site.areaId === 'sunstep');
+  const firstBreak = awardCrystalBreak(progress, { crystalId: site.id, areaId: site.areaId, gold: 15 }, { now: 6000 });
+  const speed = applyAction(firstBreak.progress, { ...speedAction, cost: 0 });
+  assert.deepEqual(speed.event.stoneCost, { stone: 'mythical', amount: 1 });
+  assert.equal(speed.progress.upgradeStones.mythical, 0);
+  assert.deepEqual(speed.progress.wallet, progress.wallet);
   assert.ok(progression(speed.progress).hatchInterval < level.hatchInterval);
-  assert.equal(applyAction(progress, { type: 'upgrade', id: 'capacity' }).event.code, 'insufficient-crystals');
-  for (const node of NODES.filter(node => node.kind === 'crystal').slice(0, 2)) {
-    progress = farmNode(progress, node, 7000);
-  }
+  progress = awardCrystalBreak(speed.progress, { crystalId: site.id, areaId: site.areaId, gold: 15 }, { now: 7000 }).progress;
   const capacity = applyAction(progress, { type: 'upgrade', id: 'capacity' });
-  assert.equal(capacity.event.currency, 'crystals');
-  assert.equal(capacity.progress.wallet.crystals, 0);
+  assert.deepEqual(capacity.event.stoneCost, { stone: 'mythical', amount: 1 });
+  assert.deepEqual(capacity.progress.wallet, progress.wallet);
   assert.equal(progression(capacity.progress).capacity, level.capacity + 12);
 });
 

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CRYSTAL_SITES, canFarmArea, createFarmingWorld, crystalAtId, farmSettings, farmingAreaAt } from '../assets/petverse/farming.js';
+import { CRYSTAL_FAMILIES, CRYSTAL_SITES, canFarmArea, createFarmingWorld, crystalAtId, farmSettings, farmingAreaAt } from '../assets/petverse/farming.js';
 import { advanceGenerator, GENERATOR_SITE, markGeneratorStart } from '../assets/petverse/generator.js';
 import { applyAction, awardCrystalBreak, collectEligibleDrops, createProgress, petCombatStats } from '../assets/petverse/model.js';
 
 const starter = 'sunstep-1';
+const starterFamily = CRYSTAL_FAMILIES.find(family => family.id === 'sun-glass');
 const start = { x: 0, z: 11 };
 const generator = { x: -14.78, z: 23.3 };
 const fastCombat = () => ({ damage: 120, attackRate: 3, moveSpeed: 7 });
@@ -54,18 +55,18 @@ test('pets travel, strike for the actual damage and interval, break once, and re
   const award = (ownerId, reward) => { rewards.push({ ownerId, ...reward }); };
   assert.deepEqual(world.advance([player], 0, award), []);
   assert.equal(world.snapshot().pets[0].state, 'travel');
-  assert.equal(crystal(world).health, 150);
+  assert.equal(crystal(world).health, starterFamily.maxHealth);
   assert.equal(crystal(world).targeted, 1);
   assert.deepEqual(advance(world, [player], 100, 550, award, 50), []);
   const firstAttack = advance(world, [player], 600, 600, award);
   assert.equal(firstAttack[0].type, 'damage');
   assert.equal(firstAttack[0].damage, 10);
-  assert.equal(crystal(world).health, 140);
+  assert.equal(crystal(world).health, starterFamily.maxHealth - 10);
   assert.equal(world.snapshot().pets[0].state, 'attack');
-  const events = [...firstAttack, ...advance(world, [player], 700, 15_000, award)];
+  const events = [...firstAttack, ...advance(world, [player], 700, 20_000, award)];
   const damage = events.filter(event => event.type === 'damage' && event.crystalId === starter);
   const breaks = events.filter(event => event.type === 'break' && event.crystalId === starter);
-  assert.equal(damage.length, 15);
+  assert.equal(damage.length, starterFamily.maxHealth / 10);
   assert.equal(breaks.length, 1);
   assert.equal(damage[1].time - damage[0].time, 1000);
   assert.equal(damage[2].time - damage[1].time, 1000);
@@ -74,9 +75,9 @@ test('pets travel, strike for the actual damage and interval, break once, and re
   assert.deepEqual(rewards.filter(reward => reward.crystalId === starter), [
     { ownerId: player.id, crystalId: starter, areaId: 'sunstep', x: 2.1, z: 12.8, gold: 30, crystals: 1, specialTier: 0, now: breaks[0].time, petId: 'pet-1' }
   ]);
-  const respawns = advance(world, [], 15_100, breaks[0].time + 5800);
+  const respawns = advance(world, [], 20_100, breaks[0].time + 5800);
   assert.equal(respawns.filter(event => event.type === 'respawn' && event.crystalId === starter).length, 1);
-  assert.equal(crystal(world).health, 150);
+  assert.equal(crystal(world).health, starterFamily.maxHealth);
   assert.equal(crystal(world).readyAt, 0);
 });
 
@@ -84,7 +85,7 @@ test('movement, damage and attack-rate increases each change simulated combat', 
   function timing({ damage = 10, attackRate = 1, moveSpeed = 4 } = {}) {
     const world = createFarmingWorld({ stats: () => ({ damage, attackRate, moveSpeed }), random: () => 1 });
     const player = explorer();
-    const events = advance(world, [player], 0, 17_000, undefined, 50).filter(event => event.crystalId === starter);
+    const events = advance(world, [player], 0, 23_000, undefined, 50).filter(event => event.crystalId === starter);
     return { first: events[0].time, last: events.find(event => event.type === 'break').time };
   }
   const defaultTiming = timing();
@@ -99,7 +100,7 @@ test('turning off targeting or briefly unequipping cannot skip the attack interv
   const player = explorer({ x: 2.1, z: 11.63 });
   assert.deepEqual(world.advance([player], 0), []);
   assert.equal(world.advance([player], 200)[0].damage, 10);
-  assert.equal(crystal(world).health, 140);
+  assert.equal(crystal(world).health, starterFamily.maxHealth - 10);
   player.progress.farming.enabled = false;
   world.advance([player], 300);
   player.progress.farming.enabled = true;
@@ -110,14 +111,14 @@ test('turning off targeting or briefly unequipping cannot skip the attack interv
   assert.deepEqual(world.advance([player], 900), []);
   assert.deepEqual(world.advance([player], 1000), []);
   assert.equal(world.advance([player], 1200)[0].damage, 10);
-  assert.equal(crystal(world).health, 130);
+  assert.equal(crystal(world).health, starterFamily.maxHealth - 20);
 });
 
 test('small attack-rate upgrades accumulate across a discrete simulation tick', () => {
   const gradual = attackRate => {
     const world = createFarmingWorld({ stats: () => ({ damage: 21, attackRate, moveSpeed: 4 }) });
     const player = explorer({ x: -.1, z: 22.1, farming: { policy: 'strongest' } });
-    return advance(world, [player], 0, 25_000, () => true, 200)
+    return advance(world, [player], 0, 31_000, () => true, 200)
       .find(event => event.type === 'break' && event.crystalId === 'sunstep-7').time;
   };
   assert.ok(gradual(1.12) < gradual(1) - 1_000);
@@ -145,7 +146,7 @@ test('a failed award cannot remove the crystal or double-pay it when persistence
   const world = createFarmingWorld({ stats: fastCombat, random: () => 1 });
   let attempts = 0;
   const player = explorer();
-  const failed = advance(world, [player], 0, 1100, (id, reward) => {
+  const failed = advance(world, [player], 0, 2300, (id, reward) => {
     if (reward.crystalId === starter) attempts++;
     throw new Error('storage unavailable');
   });
@@ -153,7 +154,7 @@ test('a failed award cannot remove the crystal or double-pay it when persistence
   assert.ok(attempts >= 1);
   assert.equal(crystal(world).health, 1);
   const rewards = [];
-  const accepted = advance(world, [player], 1200, 1800, (id, reward) => { rewards.push(reward); });
+  const accepted = advance(world, [player], 2400, 3000, (id, reward) => { rewards.push(reward); });
   assert.equal(accepted.filter(event => event.type === 'break' && event.crystalId === starter).length, 1);
   assert.equal(rewards.filter(reward => reward.crystalId === starter).length, 1);
 });
@@ -182,6 +183,7 @@ test('assigned pets earn remote Gold while an actual generator charge builds', (
   const progress = createProgress();
   progress.xp = 24;
   progress.wallet.sunbeams = 140;
+  progress.upgradeStones = { mythical: 500, chromatic: 500 };
   progress.upgrades.generatorCapacity = 3;
   const assigned = applyAction(progress, { type: 'assign-farm-here' }, { position: start });
   assert.equal(assigned.event.type, 'farm-settings');
@@ -203,7 +205,7 @@ test('assigned pets earn remote Gold while an actual generator charge builds', (
     return collection.events;
   }
 
-  for (let now = 200; now <= 15_000; now += 200) assert.deepEqual(tick(now), []);
+  for (let now = 200; now <= 21_000; now += 200) assert.deepEqual(tick(now), []);
   assert.ok(player.progress.generator.energy > 0);
   assert.ok(player.progress.drops.some(drop => drop.crystalId === starter));
   assert.equal(player.progress.wallet.sunbeams, 140);
@@ -212,7 +214,7 @@ test('assigned pets earn remote Gold while an actual generator charge builds', (
   const balance = purchased.progress.wallet.sunbeams;
   player.progress = purchased.progress;
   let gold = 0;
-  for (let now = 15_200; now <= 25_000; now += 200) {
+  for (let now = 21_200; now <= 30_000; now += 200) {
     for (const event of tick(now)) {
       assert.equal(event.remote, true);
       gold += event.sunbeams;
@@ -242,9 +244,9 @@ test('rare tiers raise difficulty and rewards and override an ordinary target wh
     const player = explorer({ xp, farming: { area: 'sunstep', policy: 'nearest', preferSpecial: true } });
     const rewards = [];
     const award = (id, reward) => { rewards.push(reward); };
-    const first = advance(world, [player], 0, 15_000, award).find(event => event.type === 'break');
+    const first = advance(world, [player], 0, 20_000, award).find(event => event.type === 'break');
     const respawnAt = first.time + 5_800;
-    advance(world, [player], 15_100, respawnAt, award);
+    advance(world, [player], 20_100, respawnAt, award);
     assert.equal(crystal(world).specialTier, expectedTier);
     assert.equal(world.snapshot().pets[0].targetId, starter);
     const events = advance(world, [player], respawnAt + 100, respawnAt + 52_000, award);
@@ -275,12 +277,12 @@ test('a room shares crystal damage, awards the highest contributor once, and for
   const a = explorer({ id: 'Ada', x: 7.4, z: 12, farming: { policy: 'strongest' }, variant: 'titanium' });
   const b = explorer({ id: 'Basil', x: 7.4, z: 12, farming: { policy: 'strongest' } });
   const rewards = [];
-  const events = advance(world, [a, b], 0, 5000, (id, reward) => { rewards.push({ id, ...reward }); }, 50);
+  const events = advance(world, [a, b], 0, 8500, (id, reward) => { rewards.push({ id, ...reward }); }, 50);
   const first = events.filter(event => event.crystalId === 'sunstep-4');
   assert.equal(new Set(first.filter(event => event.type === 'damage').map(event => event.ownerId)).size, 2);
   assert.equal(first.filter(event => event.type === 'break').length, 1);
   assert.equal(rewards.filter(reward => reward.crystalId === 'sunstep-4').length, 1);
   assert.equal(rewards.find(reward => reward.crystalId === 'sunstep-4').id, a.id);
-  world.advance([b], 5100, () => true);
+  world.advance([b], 8600, () => true);
   assert.ok(world.snapshot().pets.every(pet => pet.ownerId !== a.id));
 });

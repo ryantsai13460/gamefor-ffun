@@ -1,6 +1,7 @@
 import { HATCH_TICKETS, METALLIC_HATCH_TIERS, petForm, VARIANTS } from './pet-forms.js?v=20261207-1';
 import { RARITY_SHOP_SITE } from './research-sites.js?v=20261203-5';
 import { isChromaticMaterial } from './appearance-labels.js?v=20261207-1';
+import { formatStoneCost, stoneBalance, stoneCostForUpgrade } from './upgrade-stones.js?v=20261207-4';
 
 const isMetalTier = form => Object.hasOwn(METALLIC_HATCH_TIERS, form.id);
 
@@ -133,6 +134,7 @@ export function rarityUpgradePreview(progress, id, { position, level = 1 } = {})
   const maxRank = item.costs.length;
   const rank = rankOf(progress.upgrades, id, maxRank);
   const cost = item.costs[rank];
+  const stoneCost = cost === undefined ? null : stoneCostForUpgrade(item, rank);
   let code;
   let message = 'Ready to purchase.';
   if (cost === undefined) { code = 'upgrade-complete'; message = 'This upgrade is complete.'; }
@@ -143,7 +145,10 @@ export function rarityUpgradePreview(progress, id, { position, level = 1 } = {})
   } else if (!nearRarityShop(position)) {
     code = 'rarity-shop-distance';
     message = 'Visit ' + RARITY_SHOP_SITE.name + ' to purchase this upgrade.';
+  } else if (stoneCost && stoneBalance(progress, stoneCost.stone) < stoneCost.amount) {
+    code = 'insufficient-upgrade-stones';
+    message = 'Requires ' + formatStoneCost(stoneCost) + '.';
   }
-  return { id, rank, maxRank, level: item.level, currency: item.currency, cost, code, message, available: !code,
+  return { id, rank, maxRank, level: item.level, currency: item.currency, cost, stoneCost, code, message, available: !code,
     current: previewEffect(progress, item, rank), next: rank < maxRank ? previewEffect(progress, item, rank + 1) : null };
 }

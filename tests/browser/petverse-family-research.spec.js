@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test';
 import { createProgress, PETS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 
+test.use({ launchOptions: { executablePath: process.env.ARCADE_CHROMIUM || undefined, args: ['--disable-webgl'] } });
+
 test('the Mechanical lab buys a real damage upgrade and persists the rank', async ({ page }) => {
   const save = createProgress();
   save.xp = 360;
   save.wallet.crystals = 15;
+  save.upgradeStones.mythical = 3;
   save.farming.enabled = false;
   save.discovered.push(...PETS.filter(pet => pet.family === 'mechanical' && !pet.seasonMonth).slice(0, 3).map(pet => pet.id));
   await page.route('https://**/*', request => request.abort());
@@ -27,6 +30,7 @@ test('the Mechanical lab buys a real damage upgrade and persists the rank', asyn
   const card = await openResearch();
   await expect(card).toContainText('Current bonus +0%');
   await expect(card).toContainText('Next rank +12%');
+  await expect(card).toContainText('3 Mythical Stones');
   await card.getByRole('button', { name: 'Buy Mechanical research · Drive train' }).press('Enter');
   await expect(card).toContainText('Current bonus +12%');
   await expect(card).toContainText('Next rank +24%');

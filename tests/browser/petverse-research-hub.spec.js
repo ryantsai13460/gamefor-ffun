@@ -3,6 +3,7 @@ import { openMoreMenu } from './petverse-menu.js';
 import { createProgress, PETS } from '../../assets/petverse/model.js';
 import { preferencesKey, soloKey } from '../../assets/petverse/preferences.js';
 import { RESEARCH_NPCS } from '../../assets/petverse/research-sites.js';
+import { stoneCostForUpgrade } from '../../assets/petverse/upgrade-stones.js';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const worldCanvas = game => game.locator('.pv-world canvas');
@@ -20,6 +21,7 @@ test('the research directory, an in-world quest, and an in-world purchase work a
   test.setTimeout(140_000);
   const progress = createProgress();
   progress.wallet.sunbeams = 100;
+  progress.upgradeStones.mythical = 10;
   progress.discovered = PETS.slice(0, 12).map(pet => pet.id);
   progress.variantDiscoveries.push('twigpup:chrome');
   progress.farming.enabled = false;
@@ -92,4 +94,5 @@ test('the research directory, an in-world quest, and an in-world purchase work a
   expect(persisted.researchHub.introduced).toEqual(expect.arrayContaining(['collection-master', 'upgrade-merchant']));
   expect(persisted.researchHub.quests['field-index'].claimed).toBe(true);
   expect(persisted.upgrades.magnetSpeed).toBe(1);
+  expect(persisted.upgradeStones.mythical).toBe(10 - stoneCostForUpgrade({ level: 1 }, 0).amount);
 });

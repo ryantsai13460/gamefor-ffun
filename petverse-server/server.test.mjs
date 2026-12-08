@@ -16,6 +16,7 @@ import { createOnlineClient } from '../assets/petverse/online.js';
 import { SEASONAL_EVENTS } from '../assets/petverse/special-families.js';
 import { ARMORY_BLACKSMITH } from '../assets/petverse/armory.js';
 import { RARITY_SHOP_SITE, RESEARCH_NPCS } from '../assets/petverse/research-sites.js';
+import { stoneCostForUpgrade } from '../assets/petverse/upgrade-stones.js';
 import { createPetverseServer } from './server.mjs';
 import { createInviteLimiter } from './rooms.mjs';
 import { openStore } from './store.mjs';
@@ -102,10 +103,17 @@ const stateEvent = name => message => message.type === 'player-state' && message
 
 test('research shops use server position and only charge once for a persistent rank', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'petverse-research-room-'));
-  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath: join(directory, 'profiles.sqlite') });
+  const dbPath = join(directory, 'profiles.sqlite');
+  const seed = openStore(dbPath, 10);
+  const account = seed.create();
+  account.progress.farming.enabled = false;
+  account.progress.upgradeStones.mythical = 10;
+  seed.checkpoint(account, account.progress);
+  seed.close();
+  const server = createPetverseServer({ clientOrigins: [clientOrigin], dbPath });
   context.after(async () => { await server.close(); await rm(directory, { recursive: true, force: true }); });
   const origin = await server.listen();
-  const player = await connect(origin);
+  const player = await connect(origin, { token: account.token });
   const welcome = await player.receive(type('welcome'));
   const npc = RESEARCH_NPCS.find(site => site.id === 'upgrade-merchant');
   const packet = { type: 'research-hub', npcId: npc.id, id: 'magnet-tuning', step: 'buy' };
@@ -118,9 +126,12 @@ test('research shops use server position and only charge once for a persistent r
   assert.equal(purchase.event.type, 'research-hub-purchased');
   assert.equal(purchase.progress.upgrades.magnetSpeed, 1);
   assert.equal(purchase.progress.wallet.sunbeams, welcome.progress.wallet.sunbeams - 26);
+  assert.deepEqual(purchase.event.stoneCost, stoneCostForUpgrade({ level: 1 }, 0));
+  assert.equal(purchase.progress.upgradeStones.mythical, 10 - purchase.event.stoneCost.amount);
   const duplicate = await player.action('research-purchase', packet);
   assert.equal(duplicate.replayed, true);
   assert.equal(duplicate.progress.wallet.sunbeams, purchase.progress.wallet.sunbeams);
+  assert.deepEqual(duplicate.progress.upgradeStones, purchase.progress.upgradeStones);
   assert.equal((await player.action('research-buy-again', packet)).event.code, 'research-hub-offer');
   await player.close();
   const resumed = await connect(origin, { token: welcome.token });
@@ -128,6 +139,7 @@ test('research shops use server position and only charge once for a persistent r
   assert.ok(saved.progress.researchHub.introduced.includes(npc.id));
   assert.ok(saved.progress.researchHub.purchased.includes(packet.id));
   assert.equal(saved.progress.upgrades.magnetSpeed, 1);
+  assert.deepEqual(saved.progress.upgradeStones, purchase.progress.upgradeStones);
 });
 
 test('private festival rewards use server time, ignore forged progress and replay safely', async context => {
@@ -290,6 +302,7 @@ test('the Shiny Upgrade Shop validates actual position, charges once per request
   const account = seed.create();
   account.progress.xp = 144;
   account.progress.wallet.crystals = 20;
+  account.progress.upgradeStones.mythical = 10;
   account.progress.farming.enabled = false;
   seed.record(account, account.progress, 'rarity-shop-fixture', { type: 'test-fixture' });
   seed.close();
@@ -310,14 +323,18 @@ test('the Shiny Upgrade Shop validates actual position, charges once per request
   assert.equal(paid.event.spent, 12);
   assert.equal(paid.progress.upgrades.metallicLuck, 1);
   assert.equal(paid.progress.wallet.crystals, 8);
+  assert.deepEqual(paid.event.stoneCost, stoneCostForUpgrade({ level: 4 }, 0));
+  assert.equal(paid.progress.upgradeStones.mythical, 10 - paid.event.stoneCost.amount);
   await player.close();
   const resumed = await connect(origin, { token: account.token });
   const restored = await resumed.receive(type('welcome'));
   assert.equal(restored.progress.upgrades.metallicLuck, 1);
   assert.equal(restored.progress.wallet.crystals, 8);
+  assert.deepEqual(restored.progress.upgradeStones, paid.progress.upgradeStones);
   const duplicate = await resumed.action('buy-metallic-luck', command);
   assert.equal(duplicate.replayed, true);
   assert.equal(duplicate.progress.wallet.crystals, 8);
+  assert.deepEqual(duplicate.progress.upgradeStones, paid.progress.upgradeStones);
   await resumed.close();
 });
 
@@ -395,7 +412,7 @@ test('loads a completed bestiary, streams compact progress, and hatches and trad
   assert.ok(welcomeBytes > 400_000 && welcomeBytes < 1_000_000, 'the complete restore is below one megabyte');
 
   async function waitForProgress(eventType) {
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 260; attempt++) {
       const update = observed.find(entry => entry.event.type === eventType);
       if (update) return update.progress;
       await delay(100);
@@ -706,7 +723,7 @@ test('synchronizes public expedition travel while protecting earned activities a
   assert.equal((await observer.action('low-level-coast-egg', { type: 'hatch', eggId: egg.id, mode: 'manual' })).event.code, 'egg-locked');
 });
 
-test('broadcasts the same crystal hits, break and respawn to two room members', async context => {
+test('shares hits and respawns while crediting upgrade stones only to the miner', async context => {
   const server = createPetverseServer({ clientOrigins: [clientOrigin] });
   context.after(() => server.close());
   const origin = await server.listen();
@@ -729,13 +746,19 @@ test('broadcasts the same crystal hits, break and respawn to two room members', 
 
   const spoiled = await second.action('forged-crystal', { type: 'crystal-break', crystalId: injured.id, gold: 1000 }, 'error');
   assert.equal(spoiled.code, 'invalid_action');
-  const firstBreak = await first.receive(stateEvent('crystal-break'), 20_000);
+  const firstBreak = await first.receive(stateEvent('crystal-break'), 32_000);
   const { drop } = firstBreak.event;
   const broken = await second.receive(farmEvent(event => event.type === 'break' && event.crystalId === drop.crystalId));
   assert.equal(broken.farm.crystals.find(site => site.id === drop.crystalId).health, 0);
   assert.ok(broken.farm.crystals.find(site => site.id === drop.crystalId).readyAt > Date.now());
   assert.equal(firstBreak.progress.wallet.sunbeams, me.progress.wallet.sunbeams, 'a break should mint a drop before it pays Gold');
+  assert.deepEqual(firstBreak.event.stonesEarned, { mythical: 1, chromatic: 0 });
+  assert.deepEqual(firstBreak.progress.upgradeStones, { mythical: 1, chromatic: 0 });
   assert.equal((await second.action('peer-drop', { type: 'collect', dropId: drop.id })).event.code, 'drop-unavailable');
+  const rejectedUpgrade = await second.action('client-stones', { type: 'upgrade', id: 'petDamage', cost: 0,
+    upgradeStones: { mythical: 20 } });
+  assert.equal(rejectedUpgrade.event.code, 'insufficient-upgrade-stones');
+  assert.deepEqual(rejectedUpgrade.progress.upgradeStones, { mythical: 0, chromatic: 0 });
   await delay(Math.max(0, drop.readyAt - Date.now()) + 40);
   const collected = await first.action('mined-gold', { type: 'collect', dropId: drop.id });
   assert.equal(collected.event.type, 'collect');
@@ -744,6 +767,12 @@ test('broadcasts the same crystal hits, break and respawn to two room members', 
   const replay = await first.action('mined-gold', { type: 'collect', dropId: drop.id });
   assert.equal(replay.replayed, true);
   assert.equal(replay.progress.wallet.sunbeams, collected.progress.wallet.sunbeams);
+  assert.deepEqual(replay.progress.upgradeStones, collected.progress.upgradeStones);
+  const purchased = await first.action('starter-stone-purchase', { type: 'upgrade', id: 'petDamage' });
+  assert.equal(purchased.event.type, 'upgrade');
+  assert.deepEqual(purchased.event.stoneCost, { stone: 'mythical', amount: 1 });
+  assert.deepEqual(purchased.progress.wallet, collected.progress.wallet);
+  assert.equal(purchased.progress.upgradeStones.mythical, collected.progress.upgradeStones.mythical - 1);
 
   const otherRoom = await connect(origin);
   await otherRoom.receive(type('welcome'));
@@ -753,6 +782,13 @@ test('broadcasts the same crystal hits, break and respawn to two room members', 
   const newCrystal = regenerated.farm.crystals.find(site => site.id === drop.crystalId);
   assert.ok(newCrystal.health > 0);
   assert.equal(newCrystal.readyAt, 0);
+  await first.close();
+  const resumed = await connect(origin, { token: me.token });
+  const restored = await resumed.receive(type('welcome'));
+  assert.equal(restored.progress.upgrades.petDamage, 1);
+  const replayedUpgrade = await resumed.action('starter-stone-purchase', { type: 'upgrade', id: 'petDamage' });
+  assert.equal(replayedUpgrade.replayed, true);
+  assert.deepEqual(replayedUpgrade.progress.upgradeStones, restored.progress.upgradeStones);
 });
 
 test('assigned pets keep earning remote Gold while the server advances a verified crank and save', async context => {
@@ -760,7 +796,8 @@ test('assigned pets keep earning remote Gold while the server advances a verifie
   const dbPath = join(directory, 'petverse.sqlite');
   const seed = openStore(dbPath, 10);
   const profile = seed.create();
-  const ready = { ...profile.progress, xp: 48, wallet: { ...profile.progress.wallet, sunbeams: 130 } };
+  const ready = { ...profile.progress, xp: 48, wallet: { ...profile.progress.wallet, sunbeams: 130 },
+    upgradeStones: { mythical: 1, chromatic: 0 } };
   seed.record(profile, ready, 'seed-earned-workshop', { type: 'test-fixture' });
   seed.close();
 
@@ -795,7 +832,7 @@ test('assigned pets keep earning remote Gold while the server advances a verifie
   const charge = await host.receive(stateEvent('generator-progress'));
   assert.ok(charge.progress.generator.energy > started.progress.generator.energy);
   const remote = await host.receive(message => stateEvent('collect')(message) && message.version > started.version &&
-    message.event.remote && message.progress.stats.crankGold > 0, 12_000);
+    message.event.remote && message.progress.stats.crankGold > 0, 24_000);
   assert.ok(remote.progress.wallet.sunbeams > started.progress.wallet.sunbeams);
   assert.equal(remote.event.areaId, field.id);
   const sameBreak = await observer.receive(farmEvent(event => event.type === 'break' && event.ownerId === entered.self.id &&

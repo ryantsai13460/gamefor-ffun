@@ -17,6 +17,7 @@ function funded() {
   state.xp = 12 * 15 * 14;
   state.rebirths = 5;
   state.wallet = { sunbeams: 2_000_000, crystals: 10_000, ascension: 20 };
+  state.upgradeStones = { mythical: 1_000, chromatic: 1_000 };
   return state;
 }
 
@@ -69,6 +70,7 @@ test('every recipe can be earned in order and all 14 researches buy only their d
       assert.equal(old.wallet.sunbeams - state.wallet.sunbeams, plan.cost.sunbeams);
       assert.equal(old.wallet.crystals - state.wallet.crystals, plan.cost.crystals);
       assert.equal(old.metallicForge.resources[tier.id] - state.metallicForge.resources[tier.id], plan.cost.quantity);
+      assert.deepEqual(state.upgradeStones, old.upgradeStones);
     }
   }
   for (const item of METALLIC_FORGE_UPGRADES.filter(item => !item.tierId)) {
@@ -76,7 +78,16 @@ test('every recipe can be earned in order and all 14 researches buy only their d
       const plan = metallicForgeUpgradePlan(state, item.id, forge);
       assert.equal(plan.rank, rank);
       assert.ok(plan.next);
-      store(fabricate('metallic-research', { id: item.id }), 'metallic-researched');
+      const { stone, amount } = plan.stoneCost;
+      const held = state.upgradeStones[stone];
+      const denied = applyAction({ ...state, upgradeStones: { ...state.upgradeStones, [stone]: amount - 1 } },
+        { type: 'metallic-research', id: item.id }, forge);
+      assert.equal(denied.event.code, 'metallic-requirement');
+      assert.match(denied.event.message, /Requires .*Stone/);
+      const purchased = fabricate('metallic-research', { id: item.id });
+      store(purchased, 'metallic-researched');
+      assert.deepEqual(purchased.event.stoneCost, plan.stoneCost);
+      assert.equal(state.upgradeStones[stone], held - amount);
     }
     assert.equal(metallicForgeUpgradePlan(state, item.id, forge).code, 'metallic-research-complete');
   }

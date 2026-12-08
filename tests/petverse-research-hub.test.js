@@ -42,6 +42,7 @@ test('eight research contacts have individual dialogue and reject actions from o
 test('UTC daily quests track only new activity and each reward can be claimed once', () => {
   let progress = createProgress();
   progress.xp = 24;
+  progress.upgradeStones.mythical = 8;
   const npc = 'daily-quest-master';
   const evening = now + dayMs - 1;
   const daily = view(progress, npc, evening);
@@ -143,6 +144,7 @@ test('the fusion scholarship finances future fusions and uses earned, persistent
   let progress = createProgress();
   progress.wallet.crystals = 0;
   progress.wallet.sunbeams = 1500;
+  progress.upgradeStones.mythical = 8;
   progress.stats.fusions = 10;
   progress.rebirths = 1;
   progress.xp = 240;
@@ -177,6 +179,7 @@ test('the giant researcher sells an earned calibration that affects real Giant a
   progress.xp = 360;
   progress.rebirths = 1;
   progress.wallet.sunbeams = 500;
+  progress.upgradeStones.mythical = 8;
   progress.variantDiscoveries.push('twigpup:giant');
   const giant = { ...progress.inventory[0], variant: 'giant' };
   const npc = 'giant-pet-researcher';
@@ -193,8 +196,16 @@ test('the giant researcher sells an earned calibration that affects real Giant a
 test('upgrade stock honors previously installed ranks and the outpost requires full progression', () => {
   const progress = createProgress();
   const npc = 'upgrade-merchant';
+  const offer = view(progress, npc).offers.find(offer => offer.id === 'magnet-tuning');
+  const denied = action(progress, npc, 'buy', offer.id, { action: { upgradeStones: { mythical: 99 } } });
+  assert.equal(denied.event.type, 'error');
+  assert.match(denied.event.message, /Requires .*Mythical Stone/);
+  assert.strictEqual(denied.progress, progress);
+  progress.upgradeStones.mythical = offer.stoneCost.amount + 1;
   const paid = action(progress, npc, 'buy', 'magnet-tuning');
   assert.equal(paid.event.type, 'research-hub-purchased');
+  assert.deepEqual(paid.event.stoneCost, offer.stoneCost);
+  assert.equal(paid.progress.upgradeStones.mythical, 1);
   assert.equal(paid.progress.wallet.sunbeams, progress.wallet.sunbeams - 26);
   assert.equal(paid.progress.upgrades.magnetSpeed, 1);
   assert.equal(action(paid.progress, npc, 'buy', 'magnet-tuning').event.type, 'error');

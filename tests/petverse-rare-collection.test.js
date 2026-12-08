@@ -10,6 +10,7 @@ import { formatHatchChance, giantCrystalChance, hatchGroupChance, hatchVariantTa
 import { RARITY_SHOP_SITE } from '../assets/petverse/research-sites.js';
 import { FLAGSHIP_PETS } from '../assets/petverse/special-families.js';
 import { ATLAS_EGGS, ATLAS_PETS } from '../assets/petverse/wildlife-atlas.js';
+import { stoneCostForUpgrade } from '../assets/petverse/upgrade-stones.js';
 
 const at = 200_000;
 const ordinary = 'sunmeadow';
@@ -22,6 +23,7 @@ function explorer() {
   progress.xp = 12 * 14 * 13;
   progress.rebirths = 3;
   progress.wallet = { sunbeams: 25_000_000, crystals: 5000, ascension: 0 };
+  progress.upgradeStones = { mythical: 1000, chromatic: 1000 };
   progress.settings.autoEquip = false;
   return progress;
 }
@@ -111,6 +113,9 @@ test('the Shiny Upgrade Shop charges exact earned prices, obeys position and per
       const receipt = applyAction(progress, { type: 'upgrade', id: upgrade.id }, { position: RARITY_SHOP_SITE });
       assert.equal(receipt.event.type, 'upgrade');
       assert.equal(receipt.progress.wallet[upgrade.currency], progress.wallet[upgrade.currency] - price);
+      const stoneCost = stoneCostForUpgrade(upgrade, rank);
+      assert.deepEqual(receipt.event.stoneCost, stoneCost);
+      assert.equal(receipt.progress.upgradeStones[stoneCost.stone], progress.upgradeStones[stoneCost.stone] - stoneCost.amount);
       progress = restoreProgress(receipt.progress);
     }
     assert.equal(progress.upgrades[upgrade.id], upgrade.costs.length);
@@ -163,9 +168,10 @@ test('Shiny and Shiny Chrome awaken as collectible Shiny Giants without losing t
 test('all 500 Wildlife Atlas pets can be earned from their paid eggs and survive a large save', () => {
   let progress = explorer();
   for (const id of ['capacity', 'habitatAnnex', 'habitatReserve', 'wildlifeVault']) {
-    for (const price of UPGRADES.find(item => item.id === id).costs) {
+    const upgrade = UPGRADES.find(item => item.id === id);
+    for (const rank of upgrade.costs.keys()) {
       const purchased = applyAction(progress, { type: 'upgrade', id });
-      assert.equal(purchased.event.spent, price);
+      assert.deepEqual(purchased.event.stoneCost, stoneCostForUpgrade(upgrade, rank));
       progress = purchased.progress;
     }
   }

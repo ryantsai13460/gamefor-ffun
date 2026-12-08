@@ -1,7 +1,8 @@
 import { RESEARCH_NPCS, RESEARCH_REALM } from './research-sites.js?v=20261203-5';
-import { formatHatchChance } from './rarity-shop.js?v=20261207-1';
+import { formatHatchChance } from './rarity-shop.js?v=20261207-4';
 import { METAL_TRAITS, metalTrait, traitDescription } from './variant-research.js?v=20261207-1';
 import { materialResearch } from './appearance-labels.js?v=20261207-1';
+import { formatStoneCost } from './upgrade-stones.js?v=20261207-4';
 
 const locations = { research: 'Training Grounds', metals: 'Training Grounds', market: 'Wayfarer Market', quests: 'Wayfarer Market',
   fusion: 'Fusion Annex', upgrade: 'Wayfarer Market', endgame: RESEARCH_REALM.label, collection: 'Collector’s Court' };
@@ -67,7 +68,9 @@ export function renderResearchNpc(ui, { view, speciesById, upgradesById, onActio
   const shop = el('div', 'pv-cards pv-research-grid');
   for (const offer of offers) {
     const card = el('article', 'pv-card pv-research-card');
-    card.append(el('h4', '', offer.title), el('p', 'pv-summary', offer.description), statLine(amounts(offer.cost, format).join(' · ')));
+    const prices = amounts(offer.cost, format);
+    if (offer.stoneCost) prices.push(formatStoneCost(offer.stoneCost, format));
+    card.append(el('h4', '', offer.title), el('p', 'pv-summary', offer.description), statLine(prices.join(' · ')));
     if (rewardLine(offer.reward)) card.append(statLine('Includes · ' + rewardLine(offer.reward)));
     if (offer.message || statuses[offer.status]) card.append(statLine(offer.message || statuses[offer.status]));
     if (offer.status !== 'purchased') card.append(button('Buy', () => onAction('buy', offer.id),

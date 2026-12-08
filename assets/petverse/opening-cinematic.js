@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three/three.module.min.js';
-import { PETS } from './model.js?v=20261207-3';
-import { animateCompanion, createModelKit, createPet, createTraveler } from './models.js?v=20261207-3';
-import { animateExplorer } from './explorer-model.js?v=20261207-3';
+import { PETS } from './model.js?v=20261207-4';
+import { animateCompanion, createModelKit, createPet, createTraveler } from './models.js?v=20261207-4';
+import { animateExplorer } from './explorer-model.js?v=20261207-4';
 import { animateStoryCharacter, createStoryCharacter } from './story-characters.js?v=20261202-2';
 
 const beats = [

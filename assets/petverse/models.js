@@ -8,11 +8,11 @@ import { animateStrikeEffect, companionAttackProfile } from './companion-strikes
 import { animateGiantCreature, giantModels } from './giant-pet-art.js?v=20261207-3';
 import { creatureSurface } from './creature-surfaces.js?v=20261207-3';
 import { animateMetalSeal, isExtendedCoat, makeMetalSeal, metallicCoatColor } from './metallic-finish.js?v=20261207-3';
-import { metallicProfile } from './metallic-forge.js?v=20261207-3';
+import { metallicProfile } from './metallic-forge.js?v=20261207-4';
 import { animateSpecialCreature, makeSpecialCreature } from './special-family-art.js?v=20261207-3';
 import { animateEarthCreature, earthModels } from './mythic-earth-models.js?v=20261203-1';
 import { animateHydra, makeHydra } from './hydra-model.js?v=20261203-1';
-import { createExplorer } from './explorer-model.js?v=20261207-3';
+import { createExplorer } from './explorer-model.js?v=20261207-4';
 import { animateSkyCreature, skyModels } from './mythic-sky-models.js?v=20261203-1';
 import { animateGardenStarter, gardenStarterModels } from './starter-garden-models.js?v=20261203-1';
 import { animateLandStarter, landStarterModels } from './starter-land-models.js?v=20261207-3';

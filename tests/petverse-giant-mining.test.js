@@ -28,6 +28,7 @@ test('the dedicated mine exposes six valid veins and awards persistent milestone
   const sites = CRYSTAL_SITES.filter(site => site.areaId === GIANT_CRYSTAL_MINE.id);
   assert.equal(sites.length, 6);
   assert.ok(sites.every(isGiantCrystalSite));
+  const miningFamilies = new Map(CRYSTAL_FAMILIES.map(family => [family.id, family]));
   const owner = explorer();
   const world = createFarmingWorld({ stats: petCombatStats, random: () => .99, giantProbability: () => 0 });
   let first;
@@ -39,7 +40,8 @@ test('the dedicated mine exposes six valid veins and awards persistent milestone
       const result = awardCrystalBreak(owner.progress, reward, { now });
       assert.notEqual(result.event.type, 'error');
       assert.ok(result.event.mining?.fragmentsEarned > 0);
-      assert.ok(reward.miningStrikes >= 12);
+      const family = miningFamilies.get(crystalAtId(reward.crystalId).familyId);
+      assert.ok(reward.miningStrikes >= (family.size === 'Colossal' ? 30 : 22));
       owner.progress = result.progress;
       first ??= now;
       last = now;
@@ -54,7 +56,7 @@ test('the dedicated mine exposes six valid veins and awards persistent milestone
   assert.ok(first - start > 3_000);
   assert.ok(first - start < 90_000);
   assert.ok(milestone);
-  assert.ok(hits >= 12);
+  assert.ok(hits >= 22);
   const restored = restoreProgress(owner.progress, { now: last + 250, strict: true });
   const journal = giantMiningStatus(restored);
   assert.equal(restored.giantMining.milestone, owner.progress.giantMining.milestone);
@@ -80,10 +82,29 @@ test('mine equipment is acquired with real resources and increases the measured 
   assert.equal(prepareGiantMiningUpgrade(base, 'hammer').error, 'giant-equipment-funds');
   base.wallet.sunbeams = 400_000;
   base.wallet.crystals = 800;
-  const upgraded = applyAction(base, { type: 'upgrade-giant-mining', id: 'hammer' }, { now: start, position: GIANT_MINE_STATION });
+  const purchase = { type: 'upgrade-giant-mining', id: 'hammer', upgradeStones: { mythical: 9999 } };
+  const context = { now: start, position: GIANT_MINE_STATION };
+  const denied = applyAction(base, purchase, context);
+  assert.equal(denied.event.code, 'giant-equipment-stones');
+  assert.strictEqual(denied.progress, base);
+  const { stoneCost } = giantMiningStatus(base).equipment.find(tool => tool.id === 'hammer');
+  base.upgradeStones[stoneCost.stone] = stoneCost.amount + 1;
+  const upgraded = applyAction(base, purchase, context);
   assert.equal(upgraded.event.rank, 1);
+  assert.deepEqual(upgraded.event.stoneCost, stoneCost);
+  assert.equal(upgraded.progress.upgradeStones.mythical, 1);
   assert.equal(giantMiningModifiers(upgraded.progress).damage, 1.16);
   assert.equal(prepareGiantMiningUpgrade(upgraded.progress, 'hammer').error, 'giant-equipment-milestone');
+  const veteran = restoreProgress({ ...upgraded.progress,
+    giantMining: { ...upgraded.progress.giantMining, breaks: 10, strikes: 160, milestone: 2,
+      equipment: { ...upgraded.progress.giantMining.equipment, hammer: 2 } },
+    wallet: { ...upgraded.progress.wallet, sunbeams: 3_000_000, crystals: 4_000 },
+    upgradeStones: { mythical: 99, chromatic: 3 }
+  });
+  const veteranUpgrade = applyAction(veteran, purchase, context);
+  assert.equal(veteranUpgrade.event.rank, 3);
+  assert.deepEqual(veteranUpgrade.event.stoneCost, { stone: 'chromatic', amount: 3 });
+  assert.deepEqual(veteranUpgrade.progress.upgradeStones, { mythical: 99, chromatic: 0 });
   assert.equal(completeGiantMiningBreak(base, { areaId: 'sunstep', strikes: 20 }), null);
   assert.equal(completeGiantMiningBreak(base, { areaId: GIANT_CRYSTAL_MINE.id, strikes: 0 }), null);
   assert.equal(completeGiantMiningBreak(base, { areaId: GIANT_CRYSTAL_MINE.id, strikes: 999 }).strikesEarned, 64);

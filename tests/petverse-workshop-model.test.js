@@ -4,7 +4,8 @@ import { createFarmingWorld, CRYSTAL_SITES, FARM_AREAS } from '../assets/petvers
 import { advanceGenerator, GENERATOR_SITE, generatorEggCost, generatorPlan, markGeneratorStart } from '../assets/petverse/generator.js';
 import { achievementStatus, applyAction, awardCrystalBreak, collectEligibleDrops, collectionMetrics, createProgress,
   EGGS, fusionOptions, fusionPlan, hatchOdds, magnetStats, petCombatStats, PETS, petPower, progression, restoreProgress, SPAWN,
-  teamSlotStatus, VARIANTS } from '../assets/petverse/model.js';
+  teamSlotStatus, UPGRADES, VARIANTS } from '../assets/petverse/model.js';
+import { stoneCostForUpgrade } from '../assets/petverse/upgrade-stones.js';
 
 const starterEgg = EGGS[0];
 const starterField = FARM_AREAS[0];
@@ -14,6 +15,7 @@ const funded = () => {
   const progress = createProgress();
   progress.wallet.sunbeams = 1000;
   progress.xp = 72;
+  progress.upgradeStones.mythical = 20;
   return progress;
 };
 
@@ -87,11 +89,12 @@ test('damage, attack speed, and travel upgrades affect their own stats and Equip
 
 test('shows paid team-slot requirements and keeps all pets and settings when the team is unequipped', () => {
   const starter = funded();
+  const teamSize = UPGRADES.find(item => item.id === 'teamSize');
   assert.deepEqual(teamSlotStatus(starter), [
     { number: 1, petId: starter.equipped[0] },
     { number: 2, petId: null },
-    { number: 3, requirement: { rank: 1, level: 3, cost: 52, currency: 'sunbeams' } },
-    { number: 4, requirement: { rank: 2, level: 3, cost: 135, currency: 'sunbeams' } }
+    { number: 3, requirement: { rank: 1, level: 3, stoneCost: stoneCostForUpgrade(teamSize, 0) } },
+    { number: 4, requirement: { rank: 2, level: 3, stoneCost: stoneCostForUpgrade(teamSize, 1) } }
   ]);
   const expanded = payFor(starter, 'teamSize');
   assert.deepEqual(teamSlotStatus(expanded)[2], { number: 3, petId: null });

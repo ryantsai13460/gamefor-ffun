@@ -1,5 +1,6 @@
 import { formatHatchChance, giantCrystalChance, hatchGroupChance, HATCH_VARIANT_GROUPS, RARITY_SHOP_UPGRADES,
-  rarityUpgradePreview } from './rarity-shop.js?v=20261207-1';
+  rarityUpgradePreview } from './rarity-shop.js?v=20261207-4';
+import { formatStoneCost, stoneBalance } from './upgrade-stones.js?v=20261207-4';
 
 export function variantChanceLabel(records, group) {
   const { weight, total } = hatchGroupChance(records, group);
@@ -10,7 +11,7 @@ export function renderRarityShop(ui, { site, progress, position, level, onMark, 
   const { el, button, section, row, statLine, format, metric } = ui;
   const inRange = position && Math.hypot(position.x - site.x, position.z - site.z) <= site.radius;
   const area = section('Shiny Upgrade Shop', 'Keeper Opal · Sunstep Meadow');
-  area.append(el('p', 'pv-summary', 'Improve hatch odds, pet movement, and resource pickup with permanent upgrades.'),
+  area.append(el('p', 'pv-summary', 'Spend Stones earned from crystal breaks alongside Gold or Crystals to improve hatch odds, pet movement, and resource pickup.'),
     row(button('Egg nursery', onHatch), ...(!inRange ? [button('Mark Opal’s shop', onMark, { primary: true })] : [])));
 
   const chances = el('dl', 'pv-workshop-stats pv-rare-odds');
@@ -38,7 +39,9 @@ export function renderRarityShop(ui, { site, progress, position, level, onMark, 
     card.append(steps);
     if (plan.rank >= plan.maxRank) card.append(statLine('Fully upgraded'));
     else {
-      card.append(statLine(`${format(plan.cost)} ${plan.currency === 'sunbeams' ? 'Gold' : plan.currency === 'crystals' ? 'Crystals' : 'Ascension'}`));
+      const currency = plan.currency === 'sunbeams' ? 'Gold' : 'Crystals';
+      card.append(statLine(`${format(plan.cost)} ${currency} · ${formatStoneCost(plan.stoneCost, format)}`),
+        statLine(`You have ${formatStoneCost({ ...plan.stoneCost, amount: stoneBalance(progress, plan.stoneCost.stone) }, format)}.`));
       if (plan.message && !plan.available) card.append(el('p', 'pv-summary', plan.message));
       card.append(button('Buy rank', () => onBuy(upgrade.id), { label: `Buy ${upgrade.name}`, primary: true, disabled: !plan.available }));
     }

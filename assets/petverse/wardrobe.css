@@ -65,7 +65,7 @@
   border: 1px solid #65729b;
   border-radius: 12px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 53% 45%, #58638b, #26395c 54%, #14223b 88%);
+  background: radial-gradient(ellipse at 48% 38%, #5c676a, #34454b 62%, #26373e 100%);
 }
 .pv-wardrobe-stage::before {
   content: '';
