@@ -7,8 +7,14 @@
   border-radius: 7px;
   background: var(--accent-wash);
   color: var(--accent);
-  font-weight: 800;
-  line-height: 1;
+}
+
+.plus-mark::before {
+  content: "";
+  width: 64%;
+  height: 64%;
+  background: currentColor;
+  mask: url("./vendor/tabler-dragon/dragon.svg") center / contain no-repeat;
 }
 
 .nav-group .plus-nav { color: var(--accent); }
@@ -24,7 +30,7 @@
   background: radial-gradient(ellipse at top left, var(--accent-wash), transparent 70%), var(--panel);
 }
 
-.plus-launcher > .plus-mark { width: 54px; height: 54px; border-radius: 14px; font-size: 2rem; }
+.plus-launcher > .plus-mark { width: 54px; height: 54px; border-radius: 14px; }
 .plus-launcher .page-heading { margin: 0; }
 .plus-launcher .page-heading p { color: var(--accent); }
 .plus-launcher-description { max-width: 44ch; margin: 0; color: var(--muted); line-height: 1.6; }
