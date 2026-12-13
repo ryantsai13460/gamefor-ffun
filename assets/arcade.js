@@ -42,14 +42,14 @@ const categories = [...library.categoryCounts.keys()].sort((a, b) => a.localeCom
 const altFeatured = ['lantern-shift', 'territorial', 'candy-box-2', 'terrace-workshop', 'tapamine-dash', 'voxelia', '2048', 'ffun-skyline-v1', 'snake', 'memory-match', 'pong'];
 const drawerMedia = matchMedia('(max-width: 860px)');
 const discoveryRoutes = { shorts: 'renderShorts', instagram: 'renderInstagram', community: 'renderCommunity', shopping: 'renderShopping' };
-const routes = new Set(['home', 'explore', 'discover', 'library', 'games', 'categories', 'trending', 'new', 'favorites', 'recent', 'youtube', 'movies', 'music', 'browse', 'cloud-browser', 'web-search', 'blip', 'play-hub', 'settings', 'credits', 'play', 'plus', ...Object.keys(discoveryRoutes)]);
+const routes = new Set(['home', 'explore', 'discover', 'library', 'games', 'categories', 'trending', 'new', 'favorites', 'recent', 'youtube', 'movies', 'music', 'browse', 'cloud-browser', 'web-search', 'blip', 'play-hub', 'settings', 'credits', 'play', 'gamffun-proxy', ...Object.keys(discoveryRoutes)]);
 const gameSearchRoutes = new Set(['games', 'categories', 'trending', 'new', 'favorites', 'recent', 'play-hub']);
 const routeNames = {
   home: 'Home', explore: 'Explore', discover: 'Search the library', library: 'My library', games: 'All Games', categories: 'Categories', trending: 'Trending',
   new: 'New Games', favorites: 'Favorites', recent: 'Recently Played',
   youtube: 'YouTube', movies: 'Movies', music: 'Music', shorts: 'Short Videos', instagram: 'Instagram', community: 'Community', shopping: 'Shopping',
   browse: 'Proxy Gemini', 'cloud-browser': 'Cloud Browser', 'web-search': 'Web Search', blip: 'blip.ai', 'play-hub': 'Play Hub',
-  settings: 'Settings', credits: 'Credits', plus: 'Gamffun Plus'
+  settings: 'Settings', credits: 'Credits', 'gamffun-proxy': 'Gamffun Proxy'
 };
 const labels = { local: 'Built in', embed: 'In-page player', external: 'Catalog only', unverified: 'Play unavailable' };
 const learningGames = ['fraction-kitchen', 'clock-courier', 'memory-match', '2048'];
@@ -166,17 +166,20 @@ function heading(title, description) {
   return block;
 }
 
-function renderPlusLauncher(target) {
+function renderGamffunProxyLauncher(target) {
   const panel = element('section', 'plus-launcher');
-  const mark = element('span', 'plus-mark', '+');
+  const mark = element('span', 'plus-mark');
   mark.setAttribute('aria-hidden', 'true');
-  const title = heading('Gamffun Plus', 'Restricted access');
+  const name = routeNames['gamffun-proxy'];
+  const title = heading(name, 'Restricted access');
   const actions = element('div', 'plus-launcher-actions');
-  const protectedUrl = verifiedSource(document.querySelector('meta[name="gamffun-plus-url"]')?.content);
-  if (protectedUrl) actions.append(link('Open Gamffun Plus', protectedUrl, 'button primary'));
-  actions.append(link('Get membership', 'mailto:ryantsai13460@gmail.com?subject=Gamffun%20Plus%20membership',
+  const protectedUrl = verifiedSource(document.querySelector('meta[name="gamffun-proxy-url"]')?.content)
+    || verifiedSource(document.querySelector('meta[name="gamffun-plus-url"]')?.content);
+  if (protectedUrl) actions.append(link(`Open ${name}`, protectedUrl, 'button primary'));
+  const subject = encodeURIComponent(`${name} membership`);
+  actions.append(link('Get membership', `mailto:ryantsai13460@gmail.com?subject=${subject}`,
     protectedUrl ? 'button' : 'button primary'), link('Back to the arcade', '#home', 'button'));
-  panel.append(mark, title, element('p', 'plus-launcher-description', 'Gamffun Plus is a private edition. Email Ryan to request access.'), actions);
+  panel.append(mark, title, element('p', 'plus-launcher-description', `${name} is a private edition. Email Ryan to request access.`), actions);
   target.append(panel);
 }
 
@@ -226,7 +229,8 @@ function readRoute() {
   const separator = hash.indexOf('?');
   const path = separator < 0 ? hash : hash.slice(0, separator);
   const params = new URLSearchParams(separator < 0 ? '' : hash.slice(separator + 1));
-  const [name, id = ''] = path.split('/');
+  const [requestedName, id = ''] = path.split('/');
+  const name = requestedName === 'plus' ? 'gamffun-proxy' : requestedName;
   return { name: routes.has(name) ? name : 'home', id, params, hash: routes.has(name) ? location.hash : '#home' };
 }
 
@@ -2282,8 +2286,8 @@ async function renderRoute(focus = true) {
       case 'home':
         cleanup = renderHome(target) || (() => {});
         break;
-      case 'plus':
-        renderPlusLauncher(target);
+      case 'gamffun-proxy':
+        renderGamffunProxyLauncher(target);
         break;
       case 'discover':
       case 'library': {
